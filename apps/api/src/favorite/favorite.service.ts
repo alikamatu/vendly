@@ -50,6 +50,7 @@ export class FavoriteService {
         product: {
           include: {
             seller: true,
+            variants: { where: { is_active: true } },
           },
         },
       },

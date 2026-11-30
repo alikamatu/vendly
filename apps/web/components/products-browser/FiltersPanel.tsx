@@ -9,6 +9,7 @@ import { SERVICE_AREA_LABEL, DELIVERY_TIME_LABEL } from '@/hooks/useProductsBrow
 import type { HomeCategory } from '@/hooks/useHomeData';
 import type { ServiceAreaFilter, DeliveryTimeFilter } from '@/lib/api/product';
 import { onboardingApi, type LocationCity } from '@/lib/api/onboarding';
+import { catalogApi, type CatalogSchema } from '@/lib/api/catalog';
 
 interface FiltersPanelProps {
   state: ProductsBrowserState;
@@ -47,6 +48,15 @@ export default function FiltersPanel({
           size="sm"
         />
       </Group>
+
+      <SizeFilter
+        category={state.category}
+        subcategory={state.subcategory}
+        size={state.size}
+        facet={state.facet}
+        onSize={state.setSize}
+        onFacet={state.setFacet}
+      />
 
       {brands.length > 0 && (
         <Group title="Brand">
@@ -230,6 +240,121 @@ function DeliveryFilter({ state }: { state: ProductsBrowserState }) {
 
 const fieldClass =
   'w-full h-10 px-3 rounded-xl bg-surface text-xs text-foreground placeholder:text-muted/60 outline-none transition-colors';
+
+function SizeFilter({
+  category,
+  subcategory,
+  size,
+  facet,
+  onSize,
+  onFacet,
+}: {
+  category: string | null;
+  subcategory: string | null;
+  size: string | null;
+  facet: string | null;
+  onSize: (value: string | null) => void;
+  onFacet: (value: string | null) => void;
+}) {
+  const [schema, setSchema] = useState<CatalogSchema | null>(null);
+  const [children, setChildren] = useState<{ id: string; name: string }[]>([]);
+
+  useEffect(() => {
+    if (!category) {
+      setChildren([]);
+      setSchema(null);
+      return;
+    }
+    let cancelled = false;
+    catalogApi
+      .tree()
+      .then((tree) => {
+        if (cancelled) return;
+        const parent = tree.find((item) => item.name.toLowerCase() === category.toLowerCase());
+        setChildren(parent?.children ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setChildren([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [category]);
+
+  useEffect(() => {
+    const match = children.find((child) => child.name === subcategory);
+    if (!match) {
+      setSchema(null);
+      return;
+    }
+    let cancelled = false;
+    catalogApi
+      .schema(match.id)
+      .then((next) => {
+        if (!cancelled) setSchema(next);
+      })
+      .catch(() => {
+        if (!cancelled) setSchema(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [children, subcategory]);
+
+  if (!schema) return null;
+  const filterable =
+    schema.attributes.filter(
+      (attr) => attr.is_filterable && (attr.type === 'select' || attr.type === 'boolean'),
+    ) ?? [];
+  if (schema.sizes.length === 0 && filterable.length === 0) return null;
+
+  return (
+    <Group title="Category details">
+      {schema && schema.sizes.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {schema.sizes.map((label) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => onSize(size === label ? null : label)}
+              className={`rounded-full px-2.5 py-1 text-[11px] ${
+                size === label ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {filterable.map((attr) => (
+        <div key={attr.key} className="mt-3">
+          <p className="text-muted mb-1.5 text-[10px] font-semibold uppercase tracking-wider">
+            {attr.name}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {(attr.type === 'boolean' ? ['Yes', 'No'] : (attr.options ?? [])).map((option) => {
+              const value = attr.type === 'boolean' ? String(option === 'Yes') : option;
+              const token = `${attr.key}:${value}`;
+              const active = facet === token;
+              return (
+                <button
+                  key={token}
+                  type="button"
+                  onClick={() => onFacet(active ? null : token)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] ${
+                    active ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground'
+                  }`}
+                >
+                  {option}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </Group>
+  );
+}
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (

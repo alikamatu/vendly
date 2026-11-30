@@ -11,11 +11,7 @@ import ProductForm, { ProductFormData } from '@/components/products/ProductForm'
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 
-export default function EditProductPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const pathname = usePathname();
@@ -119,13 +115,15 @@ export default function EditProductPage({
           quantity_available: data.quantity_available,
           status: data.status,
           category: data.category,
+          category_id: data.category_id,
           brand: data.brand || undefined,
           tags: data.tags,
           attributes: data.attributes,
+          variants: data.variants,
         },
         images,
         video,
-        existingImages
+        existingImages,
       );
 
       // Check if user turned on Hot Sales and it wasn't already featured
@@ -140,7 +138,7 @@ export default function EditProductPage({
         } catch (paymentErr: any) {
           console.error('Hot sales payment initialization error:', paymentErr);
           toast.warning(
-            'Product updated, but boost payment could not be started. You can activate it from the product hub.'
+            'Product updated, but boost payment could not be started. You can activate it from the product hub.',
           );
         }
       }
@@ -158,25 +156,25 @@ export default function EditProductPage({
   // Loading skeleton
   if (isFetching || authLoading) {
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-8 h-8 rounded-xl bg-[var(--color-surface)] animate-pulse" />
-          <div className="h-6 w-48 bg-[var(--color-surface)] rounded-lg animate-pulse" />
+      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+        <div className="mb-8 flex items-center gap-3">
+          <div className="h-8 w-8 animate-pulse rounded-xl bg-[var(--color-surface)]" />
+          <div className="h-6 w-48 animate-pulse rounded-lg bg-[var(--color-surface)]" />
         </div>
         <div className="space-y-6">
-          <Card className="p-8 space-y-4">
-            <div className="h-7 w-64 bg-[var(--color-surface)] rounded-lg animate-pulse" />
-            <div className="h-4 w-96 bg-[var(--color-surface)] rounded-lg animate-pulse" />
+          <Card className="space-y-4 p-8">
+            <div className="h-7 w-64 animate-pulse rounded-lg bg-[var(--color-surface)]" />
+            <div className="h-4 w-96 animate-pulse rounded-lg bg-[var(--color-surface)]" />
             <div className="grid grid-cols-3 gap-4 pt-4">
-              <div className="aspect-square bg-[var(--color-surface)] rounded-2xl animate-pulse" />
-              <div className="aspect-square bg-[var(--color-surface)] rounded-2xl animate-pulse" />
-              <div className="aspect-square bg-[var(--color-surface)] rounded-2xl animate-pulse" />
+              <div className="aspect-square animate-pulse rounded-2xl bg-[var(--color-surface)]" />
+              <div className="aspect-square animate-pulse rounded-2xl bg-[var(--color-surface)]" />
+              <div className="aspect-square animate-pulse rounded-2xl bg-[var(--color-surface)]" />
             </div>
           </Card>
-          <Card className="p-8 space-y-4">
-            <div className="h-6 w-40 bg-[var(--color-surface)] rounded-lg animate-pulse" />
-            <div className="h-10 w-full bg-[var(--color-surface)] rounded-xl animate-pulse" />
-            <div className="h-24 w-full bg-[var(--color-surface)] rounded-xl animate-pulse" />
+          <Card className="space-y-4 p-8">
+            <div className="h-6 w-40 animate-pulse rounded-lg bg-[var(--color-surface)]" />
+            <div className="h-10 w-full animate-pulse rounded-xl bg-[var(--color-surface)]" />
+            <div className="h-24 w-full animate-pulse rounded-xl bg-[var(--color-surface)]" />
           </Card>
         </div>
       </div>
@@ -186,17 +184,17 @@ export default function EditProductPage({
   // Error state
   if (fetchError || !product) {
     return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <div className="w-14 h-14 rounded-3xl bg-[var(--color-danger)]/10 text-[var(--color-danger)] flex items-center justify-center mx-auto mb-4 border border-[var(--color-danger)]/20">
-          <AlertCircle className="w-7 h-7" />
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
+        <div className="bg-[var(--color-danger)]/10 border-[var(--color-danger)]/20 mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-3xl border text-[var(--color-danger)]">
+          <AlertCircle className="h-7 w-7" />
         </div>
-        <h2 className="text-xl font-bold text-[var(--color-foreground)] mb-2">Product Not Found</h2>
-        <p className="text-sm text-[var(--color-muted)] mb-6">
+        <h2 className="mb-2 text-xl font-bold text-[var(--color-foreground)]">Product Not Found</h2>
+        <p className="mb-6 text-sm text-[var(--color-muted)]">
           {fetchError || "The product you're trying to edit does not exist or has been removed."}
         </p>
         <Link href="/dashboard/products">
           <Button variant="secondary" className="rounded-xl">
-            <ArrowLeft className="w-4 h-4 mr-2" />
+            <ArrowLeft className="mr-2 h-4 w-4" />
             Back to Products
           </Button>
         </Link>
@@ -220,32 +218,40 @@ export default function EditProductPage({
     tags: Array.isArray(product.tags) ? product.tags : [],
     attributes: product.attributes || {},
     is_featured: Boolean(product.is_featured),
+    sizeRows: Array.isArray(product.variants)
+      ? product.variants
+          .filter((variant: { size_label?: string | null }) => variant.size_label)
+          .map((variant: { size_label: string; quantity_available?: number }) => ({
+            size_label: variant.size_label,
+            quantity: String(variant.quantity_available ?? 0),
+          }))
+      : [],
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10">
       {/* Header */}
       <div className="mb-8">
         <Link
           href={`/dashboard/products/${id}`}
-          className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] hover:text-[var(--color-foreground)] transition-colors mb-4 group"
+          className="group mb-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] transition-colors hover:text-[var(--color-foreground)]"
         >
-          <div className="w-7 h-7 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-center group-hover:border-[var(--color-foreground)]/30 transition-all">
-            <ArrowLeft className="w-3.5 h-3.5" />
+          <div className="group-hover:border-[var(--color-foreground)]/30 flex h-7 w-7 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] transition-all">
+            <ArrowLeft className="h-3.5 w-3.5" />
           </div>
           Back to product hub
         </Link>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-muted)] text-xs font-semibold uppercase tracking-wider mb-2">
-              <Edit3 className="w-3 h-3 text-[var(--color-accent)]" />
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+              <Edit3 className="h-3 w-3 text-[var(--color-accent)]" />
               Editing Product #{id.slice(0, 8)}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-foreground)]">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-3xl">
               {product.title}
             </h1>
-            <p className="text-sm text-[var(--color-muted)] mt-1">
+            <p className="mt-1 text-sm text-[var(--color-muted)]">
               Update photos, pricing, stock levels, and technical attributes.
             </p>
           </div>

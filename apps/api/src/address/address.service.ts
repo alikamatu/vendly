@@ -6,6 +6,7 @@ import {
 import { CreateAddressDto } from './dto/create-address.dto';
 import { UpdateAddressDto } from './dto/update-address.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { toCoord } from '../common/delivery-distance';
 
 @Injectable()
 export class AddressService {
@@ -122,8 +123,10 @@ export class AddressService {
   private present<T extends { latitude: unknown; longitude: unknown }>(
     address: T,
   ) {
-    const has_location = address.latitude != null && address.longitude != null;
+    const latitude = toCoord(address.latitude);
+    const longitude = toCoord(address.longitude);
+    const has_location = latitude != null && longitude != null;
     const { latitude: _lat, longitude: _lng, ...rest } = address;
-    return { ...rest, has_location };
+    return { ...rest, has_location, latitude, longitude };
   }
 }

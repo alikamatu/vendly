@@ -8,6 +8,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { seedCategoryCatalog } from './catalog-seed';
+import { sizesForScheme } from './catalog-rules';
+import type { SizeScheme } from './catalog-data';
 
 const CATEGORY_SELECT = {
   id: true,
@@ -44,8 +47,88 @@ function normalizeFields(fields: any[] | undefined): any[] {
 export class CategoryService {
   constructor(private prisma: PrismaService) {}
 
-  async list() {
+  async tree() {
+    await seedCategoryCatalog(this.prisma);
+    const parents = await this.prisma.category.findMany({
+      where: { parent_id: null, slug: { not: null }, is_active: true },
+      orderBy: { name: 'asc' },
+      include: {
+        children: {
+          where: { is_active: true },
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            size_scheme: true,
+            has_dimensions: true,
+          },
+        },
+      },
+    });
+    return parents.map((parent) => ({
+      id: parent.id,
+      name: parent.name,
+      slug: parent.slug,
+      size_scheme: parent.size_scheme,
+      has_dimensions: parent.has_dimensions,
+      children: parent.children,
+    }));
+  }
+
+  async schemaFor(id: string) {
+    await seedCategoryCatalog(this.prisma);
+    const category = await this.prisma.category.findUnique({
+      where: { id },
+      include: {
+        attributes: { orderBy: { sort_order: 'asc' } },
+        parent: { include: { attributes: { orderBy: { sort_order: 'asc' } } } },
+      },
+    });
+    if (!category || !category.slug) {
+      throw new NotFoundException('Category not found');
+    }
+
+    const merged = new Map<string, (typeof category.attributes)[number]>();
+    for (const attr of category.parent?.attributes ?? [])
+      merged.set(attr.key, attr);
+    for (const attr of category.attributes) merged.set(attr.key, attr);
+    const scheme = (category.size_scheme ||
+      category.parent?.size_scheme ||
+      'none') as SizeScheme;
+
+    return {
+      id: category.id,
+      name: category.name,
+      slug: category.slug,
+      parent: category.parent
+        ? {
+            id: category.parent.id,
+            name: category.parent.name,
+            slug: category.parent.slug,
+          }
+        : null,
+      size_scheme: scheme,
+      sizes: sizesForScheme(scheme),
+      has_dimensions: category.has_dimensions,
+      attributes: [...merged.values()].map((attr) => ({
+        id: attr.id,
+        key: attr.key,
+        name: attr.name,
+        type: attr.type,
+        options: attr.options,
+        unit: attr.unit,
+        is_required: attr.is_required,
+        is_filterable: attr.is_filterable,
+      })),
+    };
+  }
+
+  async list(rootsOnly = false) {
     const categories = await this.prisma.category.findMany({
+      where: rootsOnly
+        ? { parent_id: null, is_active: true, slug: { not: null } }
+        : undefined,
       select: CATEGORY_SELECT,
       orderBy: { name: 'asc' },
     });
@@ -70,7 +153,7 @@ export class CategoryService {
           name: dto.name,
           description: dto.description,
           image_url: dto.image_url,
-          fields: normalizeFields(dto.fields ?? []) as unknown as Prisma.InputJsonValue,
+          fields: normalizeFields(dto.fields ?? []),
         },
         select: CATEGORY_SELECT,
       });
@@ -97,7 +180,9 @@ export class CategoryService {
           image_url: dto.image_url,
           fields:
             dto.fields !== undefined
-              ? (normalizeFields(dto.fields) as unknown as Prisma.InputJsonValue)
+              ? (normalizeFields(
+                  dto.fields,
+                ) as unknown as Prisma.InputJsonValue)
               : undefined,
         },
         select: CATEGORY_SELECT,

@@ -27,6 +27,7 @@ export interface OrderEmailSource {
   delivery_method?: string | null;
   delivery_location?: string | null;
   delivery_notes?: string | null;
+  delivery_fee?: { toString(): string } | number | string | null;
   total_amount: { toString(): string };
   buyer?: { full_name?: string | null; email?: string | null } | null;
   transaction?: {
@@ -134,6 +135,11 @@ export function buildOrderEmailPayloads(
       ? 'Paystack (Paid Online)'
       : 'Cash on Delivery (Pay on Delivery)');
 
+  const deliveryFee = Number(order.delivery_fee ?? 0) || 0;
+  const grandTotal = Number(order.total_amount.toString()) || 0;
+  const itemsSubtotal = Math.max(0, grandTotal - deliveryFee).toFixed(2);
+  const shipping = deliveryFee > 0 ? deliveryFee.toFixed(2) : undefined;
+
   const orderNumber = `ORD-${String(order.id).slice(-6).toUpperCase()}`;
   const customerName =
     order.customer_name || order.buyer?.full_name || 'Customer';
@@ -152,7 +158,8 @@ export function buildOrderEmailPayloads(
     storeName: firstSeller?.store_name || buyerStoreFallback,
     storeLink: firstSeller?.store_link || undefined,
     items,
-    subtotal: order.total_amount.toString(),
+    subtotal: itemsSubtotal,
+    ...(shipping ? { shipping } : {}),
     total: order.total_amount.toString(),
     ...(currency !== undefined ? { currency } : {}),
     paymentMethod,
@@ -200,7 +207,8 @@ export function buildOrderEmailPayloads(
         storeLink: group.storeLink ?? undefined,
         items: group.items,
         subtotal: sellerTotal.toFixed(2),
-        total: sellerTotal.toFixed(2),
+        ...(shipping ? { shipping } : {}),
+        total: (sellerTotal + deliveryFee).toFixed(2),
       },
     };
   });
@@ -222,7 +230,8 @@ export function buildOrderEmailPayloads(
     storeLink: firstSeller?.store_link || undefined,
     status: options.status ?? '',
     items,
-    subtotal: order.total_amount.toString(),
+    subtotal: itemsSubtotal,
+    ...(shipping ? { shipping } : {}),
     total: order.total_amount.toString(),
     ...(currency !== undefined ? { currency } : {}),
     deliveryMethod: order.delivery_method || undefined,

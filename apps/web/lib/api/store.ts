@@ -107,6 +107,32 @@ export const storeApi = {
     return res.data;
   },
 
+  async reversePlace(latitude: number, longitude: number): Promise<ResolvedPlace> {
+    const qs = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+    });
+    const res = await api.get<ResolvedPlace>(`/stores/places/reverse?${qs.toString()}`);
+    return res.data;
+  },
+
+  async searchPlaces(query: string): Promise<PlaceHit[]> {
+    const qs = new URLSearchParams({ q: query });
+    const res = await api.get<PlaceHit[]>(`/stores/places/search?${qs.toString()}`);
+    return res.data;
+  },
+
+  async deliveryReach(storeLink: string, latitude: number, longitude: number) {
+    const qs = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+    });
+    const res = await api.get<DeliveryReach>(
+      `/stores/link/${encodeURIComponent(storeLink)}/delivery-reach?${qs.toString()}`,
+    );
+    return res.data;
+  },
+
   async getTopProVendors(limit = 6): Promise<TopProVendor[]> {
     const res = await api.get<TopProVendor[]>(`/stores/top-pro?limit=${limit}`);
     return res.data;
@@ -159,6 +185,41 @@ export interface BrowseStoresResponse {
   page: number;
   limit: number;
   totalPages: number;
+}
+
+export interface ResolvedPlace {
+  latitude: number;
+  longitude: number;
+  region: string | null;
+  city: string | null;
+  location_id: string | null;
+  area: string | null;
+  address: string | null;
+}
+
+export interface PlaceHit {
+  id: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+  city: string | null;
+  region: string | null;
+}
+
+export interface DeliveryBand {
+  up_to_km: number;
+  fee: number;
+}
+
+export interface DeliveryReach {
+  covers: boolean;
+  km: number | null;
+  limit_km: number | null;
+  service_area: string | null;
+  message: string;
+  delivery_fee: number;
+  delivery_label: string;
+  delivery_ready: boolean;
 }
 
 export interface TopProVendor {

@@ -115,6 +115,9 @@ export class AdminService {
               },
             },
           },
+          payout: {
+            select: { id: true, status: true, reference: true },
+          },
         },
       }),
       this.prisma.transaction.count({ where }),
@@ -123,12 +126,22 @@ export class AdminService {
     return {
       data: transactions.map((t: any) => {
         const store = t.order?.items?.[0]?.product?.seller;
+        const payout = t.payout
+          ? {
+              id: t.payout.id?.toString(),
+              status: t.payout.status,
+              reference: t.payout.reference,
+            }
+          : null;
         return {
           id: t.id.toString(),
           reference: t.reference,
           amount: t.amount?.toString(),
           status: t.status,
           provider: t.provider,
+          payout_status: t.payout_status,
+          escrow_released: Boolean(payout),
+          payout,
           created_at: t.created_at,
           order_id: t.order?.id?.toString(),
           payer: {

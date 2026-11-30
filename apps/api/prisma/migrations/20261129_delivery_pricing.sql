@@ -1,0 +1,6 @@
+ALTER TABLE "seller_profiles"
+  ADD COLUMN IF NOT EXISTS "delivery_free" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "delivery_bands" JSONB NOT NULL DEFAULT '[]';
+
+ALTER TABLE "orders"
+  ADD COLUMN IF NOT EXISTS "delivery_fee" DECIMAL(10, 2) NOT NULL DEFAULT 0;

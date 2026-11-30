@@ -27,7 +27,12 @@ import { toast } from 'sonner';
 import Alert from '@/components/ui/Alert';
 import { isOwnStore } from '@/lib/utils/ownership';
 import UseCurrentLocation from '@/components/location/UseCurrentLocation';
+import AddressAutocomplete, {
+  DeliveryReachNote,
+  useDeliveryReach,
+} from '@/components/location/AddressAutocomplete';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
+import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 
 const MotionDiv = motion.div as any;
 
@@ -50,6 +55,9 @@ interface QuickCheckoutModalProps {
       is_seller_verified?: boolean;
       can_receive_orders?: boolean;
       service_area?: string | null;
+      fulfillment_mode?: 'PICKUP_ONLY' | 'DELIVERY_ONLY' | 'BOTH' | null;
+      delivery_free?: boolean;
+      delivery_bands?: { up_to_km: number; fee: number }[];
     };
   };
   selectedVariant?: {
@@ -76,6 +84,7 @@ export default function QuickCheckoutModal({
 
   const [quantity, setQuantity] = useState(1);
   const [deliveryMethod, setDeliveryMethod] = useState<'PICKUP' | 'DELIVERY'>('DELIVERY');
+  const fulfillmentMode = product.seller?.fulfillment_mode || 'BOTH';
   const [paymentMethod, setPaymentMethod] = useState<'PAYSTACK' | 'CASH'>('PAYSTACK');
 
   const [customerName, setCustomerName] = useState('');
@@ -83,8 +92,17 @@ export default function QuickCheckoutModal({
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
 
+  useEffect(() => {
+    if (fulfillmentMode === 'PICKUP_ONLY') setDeliveryMethod('PICKUP');
+    if (fulfillmentMode === 'DELIVERY_ONLY') setDeliveryMethod('DELIVERY');
+  }, [fulfillmentMode]);
+
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [buyerPoint, setBuyerPoint] = useState<DevicePoint | null>(null);
+  const { reach, checking } = useDeliveryReach(
+    deliveryMethod === 'DELIVERY' ? product.seller?.store_link : null,
+    buyerPoint,
+  );
   const [selectedAddressId, setSelectedAddressId] = useState<string>('new');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -120,7 +138,29 @@ export default function QuickCheckoutModal({
   const isOutOfStock = maxStock !== null && maxStock <= 0;
 
   const subtotal = unitPrice * quantity;
-  const totalAmount = subtotal;
+  const deliveryQuote = (() => {
+    if (deliveryMethod !== 'DELIVERY') {
+      return { amount: 0, label: 'Pickup', ready: true };
+    }
+    if (product.seller?.delivery_free) {
+      return { amount: 0, label: 'Free delivery', ready: true };
+    }
+    const bands = Array.isArray(product.seller?.delivery_bands)
+      ? product.seller.delivery_bands
+      : [];
+    if (bands.length === 0) {
+      return { amount: 0, label: 'Not set by the store', ready: true };
+    }
+    if (!reach || checking) {
+      return { amount: 0, label: 'Choose an address to calculate delivery', ready: false };
+    }
+    return {
+      amount: Number(reach.delivery_fee) || 0,
+      label: reach.delivery_label || 'Delivery',
+      ready: reach.delivery_ready !== false,
+    };
+  })();
+  const totalAmount = subtotal + deliveryQuote.amount;
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -157,10 +197,16 @@ export default function QuickCheckoutModal({
   const handleSelectSavedAddress = (addrId: string) => {
     setSelectedAddressId(addrId);
     if (addrId === 'new') {
+      setBuyerPoint(null);
       setDeliveryLocation('');
     } else {
       const addr = savedAddresses.find((a) => a.id === addrId);
       if (addr) {
+        if (addr.latitude != null && addr.longitude != null) {
+          setBuyerPoint({ latitude: Number(addr.latitude), longitude: Number(addr.longitude) });
+        } else {
+          setBuyerPoint(null);
+        }
         setCustomerName(addr.name);
         setCustomerPhone(sanitizePhoneNumber(addr.phone));
         setDeliveryLocation(`${addr.street}, ${addr.city}${addr.region ? `, ${addr.region}` : ''}`);
@@ -251,7 +297,15 @@ export default function QuickCheckoutModal({
       !buyerPoint &&
       !selectedAddress?.has_location
     ) {
-      setError('Share your current location. This store only delivers nearby.');
+      setError('Choose a delivery address from the suggestions, or share your current location.');
+      return;
+    }
+    if (deliveryMethod === 'DELIVERY' && reach && !reach.covers) {
+      setError(reach.message);
+      return;
+    }
+    if (deliveryMethod === 'DELIVERY' && !deliveryQuote.ready) {
+      setError(deliveryQuote.label);
       return;
     }
 
@@ -540,40 +594,50 @@ export default function QuickCheckoutModal({
                 <h4 className="text-muted text-[11px] font-semibold uppercase tracking-wider">
                   Delivery Method
                 </h4>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryMethod('DELIVERY')}
-                    disabled={isSubmitting}
-                    className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
-                      deliveryMethod === 'DELIVERY'
-                        ? 'bg-foreground text-background font-medium'
-                        : 'bg-background text-muted hover:text-foreground'
-                    }`}
-                  >
-                    <div className="mb-1 flex items-center gap-2">
-                      <Truck className="h-3.5 w-3.5" />
-                      <span className="text-xs">Doorstep</span>
-                    </div>
-                    <p className="text-[10px] opacity-75">Dispatch to address</p>
-                  </button>
+                <div
+                  className={`grid gap-2 ${
+                    offersPickup(fulfillmentMode) && offersDelivery(fulfillmentMode)
+                      ? 'grid-cols-2'
+                      : 'grid-cols-1'
+                  }`}
+                >
+                  {offersDelivery(fulfillmentMode) && (
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryMethod('DELIVERY')}
+                      disabled={isSubmitting}
+                      className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
+                        deliveryMethod === 'DELIVERY'
+                          ? 'bg-foreground text-background font-medium'
+                          : 'bg-background text-muted hover:text-foreground'
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center gap-2">
+                        <Truck className="h-3.5 w-3.5" />
+                        <span className="text-xs">Doorstep</span>
+                      </div>
+                      <p className="text-[10px] opacity-75">Dispatch to address</p>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryMethod('PICKUP')}
-                    disabled={isSubmitting}
-                    className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
-                      deliveryMethod === 'PICKUP'
-                        ? 'bg-foreground text-background font-medium'
-                        : 'bg-background text-muted hover:text-foreground'
-                    }`}
-                  >
-                    <div className="mb-1 flex items-center gap-2">
-                      <Store className="h-3.5 w-3.5" />
-                      <span className="text-xs">Pickup</span>
-                    </div>
-                    <p className="text-[10px] opacity-75">Collect at store</p>
-                  </button>
+                  {offersPickup(fulfillmentMode) && (
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryMethod('PICKUP')}
+                      disabled={isSubmitting}
+                      className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
+                        deliveryMethod === 'PICKUP'
+                          ? 'bg-foreground text-background font-medium'
+                          : 'bg-background text-muted hover:text-foreground'
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center gap-2">
+                        <Store className="h-3.5 w-3.5" />
+                        <span className="text-xs">Pickup</span>
+                      </div>
+                      <p className="text-[10px] opacity-75">Collect at store</p>
+                    </button>
+                  )}
                 </div>
 
                 {deliveryMethod === 'DELIVERY' && (
@@ -606,19 +670,22 @@ export default function QuickCheckoutModal({
                       />
                     )}
 
-                    <div>
-                      <label className="text-muted mb-1 block text-[10px] font-medium uppercase tracking-wider">
-                        Delivery Address / Landmark
-                      </label>
-                      <input
-                        type="text"
-                        value={deliveryLocation}
-                        onChange={(e) => setDeliveryLocation(e.target.value)}
-                        placeholder="e.g. Ring Road Central, near Danquah Circle, Accra"
-                        disabled={isSubmitting}
-                        className="bg-background text-foreground placeholder:text-muted/60 focus:ring-primary/30 h-10 w-full rounded-xl border-0 px-3 text-xs shadow-none focus:outline-none focus:ring-1"
-                      />
-                    </div>
+                    <AddressAutocomplete
+                      appearance="modal"
+                      label="Delivery Address / Landmark"
+                      value={deliveryLocation}
+                      disabled={isSubmitting}
+                      placeholder="Start typing a street, area, or landmark"
+                      onValueChange={(text) => {
+                        setBuyerPoint(null);
+                        setDeliveryLocation(text);
+                      }}
+                      onPlace={(place) => {
+                        setBuyerPoint({ latitude: place.latitude, longitude: place.longitude });
+                        setDeliveryLocation(place.label);
+                      }}
+                    />
+                    <DeliveryReachNote reach={reach} checking={checking} />
 
                     <div>
                       <label className="text-muted mb-1 block text-[10px] font-medium uppercase tracking-wider">
@@ -685,9 +752,19 @@ export default function QuickCheckoutModal({
                     GH₵ {subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
-                <div className="text-muted flex justify-between">
-                  <span>Delivery &amp; Logistics</span>
-                  <span className="font-medium text-emerald-600">Free / Included</span>
+                <div className="text-muted flex justify-between gap-3">
+                  <span>Delivery</span>
+                  <span
+                    className={`text-right font-medium ${
+                      deliveryQuote.amount === 0 && deliveryQuote.ready
+                        ? 'text-emerald-600'
+                        : 'text-foreground'
+                    }`}
+                  >
+                    {deliveryQuote.ready
+                      ? `${deliveryQuote.label} · GH₵ ${deliveryQuote.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                      : deliveryQuote.label}
+                  </span>
                 </div>
                 <div className="border-border/20 text-foreground flex items-center justify-between border-t pt-2 text-sm font-semibold">
                   <span>Total to Pay</span>

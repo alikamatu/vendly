@@ -43,8 +43,11 @@ import { useRecentlyViewed } from '@/hooks/useRecentlyViewed';
 import { recordShoppingHabit } from '@/lib/cookies/shopping-habits';
 import VariantPicker, {
   matchVariant,
+  needsVariantChoice,
+  normalizeChoiceVariants,
   type ProductVariant as Variant,
 } from '@/components/product-detail/VariantPicker';
+import VariantChoiceModal from '@/components/product-detail/VariantChoiceModal';
 import QuickCheckoutModal from '@/components/product-detail/QuickCheckoutModal';
 import ShareProductModal from '@/components/product-detail/ShareProductModal';
 import ReportModal from '@/components/report/ReportModal';
@@ -77,6 +80,8 @@ export default function ProductDetailClient({
   const { record: recordRecentlyViewed } = useRecentlyViewed();
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [selectedVariantAttrs, setSelectedVariantAttrs] = useState<Record<string, string>>({});
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  const [choiceIntent, setChoiceIntent] = useState<'cart' | 'buy'>('cart');
   const [isQuickCheckoutOpen, setIsQuickCheckoutOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -188,6 +193,15 @@ export default function ProductDetailClient({
         if (formatted) entries.push(['weight', formatted]);
         continue;
       }
+      if (Array.isArray(value)) {
+        const text = value.map(String).filter(Boolean).join(', ');
+        if (text) entries.push([key, text]);
+        continue;
+      }
+      if (typeof value === 'boolean') {
+        entries.push([key, value ? 'Yes' : 'No']);
+        continue;
+      }
       if (typeof value === 'object') continue;
       const text = String(value).trim();
       if (text) entries.push([key, text]);
@@ -199,11 +213,9 @@ export default function ProductDetailClient({
     return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
-  const variants: Variant[] = useMemo(
-    () => (Array.isArray(product?.variants) ? product.variants : []),
-    [product],
-  );
+  const variants: Variant[] = useMemo(() => normalizeChoiceVariants(product?.variants), [product]);
   const hasVariants = variants.length > 0;
+  const choiceRequired = needsVariantChoice(variants);
   const matchedVariant = useMemo(
     () => (hasVariants ? matchVariant(variants, selectedVariantAttrs) : null),
     [hasVariants, variants, selectedVariantAttrs],
@@ -223,31 +235,27 @@ export default function ProductDetailClient({
   const canPurchase =
     !isOwner &&
     storeAcceptsOrders &&
-    (hasVariants
-      ? !!matchedVariant && matchedVariant.quantity_available > 0
-      : typeof product?.quantity_available !== 'number' || product.quantity_available > 0);
-
-  const handleAddToCart = () => {
-    if (!product?.seller) return;
-    if (isOwner) {
-      toast.error('You cannot purchase your own product.');
-      return;
-    }
-    if (!storeAcceptsOrders) {
-      toast.error('This store is pending seller verification and cannot receive orders yet.');
-      return;
-    }
-    if (hasVariants && !matchedVariant) return;
-    const price =
-      typeof effectivePrice === 'number' ? String(effectivePrice) : (effectivePrice ?? '0');
+    (choiceRequired
+      ? variants.some((variant) => variant.quantity_available > 0)
+      : hasVariants
+        ? !!matchedVariant && matchedVariant.quantity_available > 0
+        : typeof product?.quantity_available !== 'number' || product.quantity_available > 0);
+  const commitAdd = (
+    variant: Variant | null,
+    label: string | null,
+    price: string,
+    stock: number | null | undefined,
+    imageUrl?: string | null,
+  ) => {
+    if (!product?.seller) return false;
     const added = addItem({
       productId: String(product.id),
-      variantId: matchedVariant?.id ?? null,
-      variantLabel,
+      variantId: variant?.id ?? null,
+      variantLabel: label,
       title: product.title ?? 'Product',
       price,
-      imageUrl: matchedVariant?.image_url || product.image_urls?.[0] || '/placeholder-product.png',
-      maxStock: typeof effectiveStock === 'number' ? effectiveStock : null,
+      imageUrl: imageUrl || product.image_urls?.[0] || '/placeholder-product.png',
+      maxStock: typeof stock === 'number' ? stock : null,
       storeLink: product.seller.store_link ?? '',
       storeName: product.seller.store_name ?? 'Store',
       logoUrl: product.seller.logo_url ?? null,
@@ -266,6 +274,37 @@ export default function ProductDetailClient({
       setAddedFeedback(true);
       setTimeout(() => setAddedFeedback(false), 2000);
     }
+    return added;
+  };
+
+  const openChoice = (intent: 'cart' | 'buy') => {
+    setChoiceIntent(intent);
+    setChoiceOpen(true);
+  };
+
+  const handleAddToCart = () => {
+    if (!product?.seller) return;
+    if (isOwner) {
+      toast.error('You cannot purchase your own product.');
+      return;
+    }
+    if (!storeAcceptsOrders) {
+      toast.error('This store is pending seller verification and cannot receive orders yet.');
+      return;
+    }
+    if (choiceRequired) {
+      openChoice('cart');
+      return;
+    }
+    const price =
+      typeof effectivePrice === 'number' ? String(effectivePrice) : (effectivePrice ?? '0');
+    commitAdd(
+      matchedVariant,
+      variantLabel,
+      price,
+      typeof effectiveStock === 'number' ? effectiveStock : null,
+      matchedVariant?.image_url,
+    );
   };
 
   // Auto-open Quick Checkout if returning from auth redirect (?buyNow=1)
@@ -287,11 +326,32 @@ export default function ProductDetailClient({
       toast.error('This store is pending seller verification and cannot receive orders yet.');
       return;
     }
-    if (hasVariants && !matchedVariant) {
-      toast.error('Please select all product options first.');
+    if (choiceRequired) {
+      openChoice('buy');
       return;
     }
     setIsQuickCheckoutOpen(true);
+  };
+
+  const handleChoiceConfirm = (choice: {
+    variant: Variant;
+    selected: Record<string, string>;
+    label: string;
+    price: string;
+  }) => {
+    setSelectedVariantAttrs(choice.selected);
+    setChoiceOpen(false);
+    if (choiceIntent === 'buy') {
+      setIsQuickCheckoutOpen(true);
+      return;
+    }
+    commitAdd(
+      choice.variant,
+      choice.label,
+      choice.price,
+      choice.variant.quantity_available,
+      choice.variant.image_url,
+    );
   };
 
   const handleToggleFavorite = () => {
@@ -888,6 +948,21 @@ export default function ProductDetailClient({
       </div>
 
       {/* Quick Checkout Modal (Mobile-first, Borderless, Shadowless, No blur) */}
+      {product && choiceRequired && (
+        <VariantChoiceModal
+          open={choiceOpen}
+          onClose={() => setChoiceOpen(false)}
+          title={product.title ?? 'Product'}
+          price={product.price ?? 0}
+          currency={product.currency ? `${product.currency} ` : 'GH₵'}
+          imageUrl={product.image_urls?.[0]}
+          variants={variants}
+          initialSelected={selectedVariantAttrs}
+          confirmLabel={choiceIntent === 'buy' ? 'Continue' : 'Add to cart'}
+          onConfirm={handleChoiceConfirm}
+        />
+      )}
+
       {product && (
         <QuickCheckoutModal
           isOpen={isQuickCheckoutOpen}

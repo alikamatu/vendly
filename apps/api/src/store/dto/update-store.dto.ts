@@ -62,6 +62,12 @@ export class UpdateStoreDto {
   @IsOptional()
   location_id?: any;
 
+  @IsOptional()
+  latitude?: string | number;
+
+  @IsOptional()
+  longitude?: string | number;
+
   @IsString()
   @IsOptional()
   area?: string;
@@ -79,5 +85,15 @@ export class UpdateStoreDto {
 
   @IsString()
   @IsOptional()
+  fulfillment_mode?: string;
+
+  @IsString()
+  @IsOptional()
   avg_delivery_time?: any;
+
+  @IsOptional()
+  delivery_free?: any;
+
+  @IsOptional()
+  delivery_bands?: any;
 }

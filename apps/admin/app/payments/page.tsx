@@ -351,6 +351,18 @@ function TransactionsTab() {
     setNotice(null);
     try {
       const res = await VendlyPaymentService.releaseOrderEscrow(tx.order_id);
+      setTransactions((current) =>
+        current.map((item) =>
+          item.id === tx.id
+            ? {
+                ...item,
+                escrow_released: true,
+                payout_status: 'PROCESSING',
+                payout: item.payout ?? { status: 'PROCESSING' },
+              }
+            : item,
+        ),
+      );
       setNotice({ kind: 'success', text: res.message || 'Escrow released to seller.' });
       await fetchData();
     } catch (err: unknown) {
@@ -671,6 +683,9 @@ function TransactionsTab() {
                         <Badge variant={isCash ? 'warning' : 'info'}>
                           {isCash ? 'Cash on Delivery' : 'Paystack'}
                         </Badge>
+                        {(tx.escrow_released || tx.payout) && (
+                          <Badge variant="success">Escrow paid</Badge>
+                        )}
                       </div>
                       <p className="text-muted-foreground flex items-center gap-2 text-[11px]">
                         <span>{dateTime(tx.created_at)}</span>
@@ -781,18 +796,21 @@ function TransactionsTab() {
                         Verify Paystack
                       </Button>
                     )}
-                    {tx.status === 'SUCCESS' && tx.order_id && !tx.payout && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void handleReleaseEscrow(tx)}
-                        disabled={isBusy}
-                        className="h-7 gap-1 border-emerald-500/30 px-2 text-[10px] text-emerald-600 hover:bg-emerald-500/10"
-                      >
-                        <Unlock className="h-3 w-3" />
-                        Release Escrow
-                      </Button>
-                    )}
+                    {tx.status === 'SUCCESS' &&
+                      tx.order_id &&
+                      !tx.escrow_released &&
+                      !tx.payout && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleReleaseEscrow(tx)}
+                          disabled={isBusy}
+                          className="h-7 gap-1 border-emerald-500/30 px-2 text-[10px] text-emerald-600 hover:bg-emerald-500/10"
+                        >
+                          <Unlock className="h-3 w-3" />
+                          Release Escrow
+                        </Button>
+                      )}
                     {tx.status === 'SUCCESS' && !isCash && (
                       <Button
                         variant="outline"

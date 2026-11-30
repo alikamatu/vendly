@@ -44,6 +44,14 @@ export class CreateProductDto {
   @IsNotEmpty()
   category: string;
 
+  @IsString()
+  @IsOptional()
+  category_id?: string;
+
+  @IsOptional()
+  @IsString()
+  variants?: string;
+
   @IsArray()
   @IsOptional()
   @IsString({ each: true })

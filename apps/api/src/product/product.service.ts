@@ -27,6 +27,10 @@ import {
   findSubcategoryDefinition,
   normalizeProductAttributes,
 } from './category-taxonomy';
+import {
+  applyCatalogProduct,
+  parseSizeStocks,
+} from '../category/catalog-apply';
 
 type Decimal = Prisma.Decimal;
 const Decimal = Prisma.Decimal;
@@ -372,8 +376,18 @@ export class ProductService {
         tags: normalizedTags,
         is_featured: false,
         attributes: parsedAttributes,
+        ...(dto.category_id ? { category_id: dto.category_id } : {}),
       } as any,
     });
+
+    if (dto.category_id || dto.variants) {
+      await applyCatalogProduct(this.prisma, (product as any).id, {
+        categoryId: dto.category_id,
+        attributes: parsedAttributes,
+        variants: dto.variants ? parseSizeStocks(dto.variants) : [],
+        publishing: (dto.status || 'draft') === 'active',
+      });
+    }
 
     this.auditLogs.record({
       actorId: userId,
@@ -406,6 +420,8 @@ export class ProductService {
       limit?: number;
       category?: string;
       subcategory?: string;
+      size?: string;
+      facet?: string;
       sellerId?: string;
       status?: string;
       minDiscount?: number;
@@ -441,6 +457,8 @@ export class ProductService {
       limit = 20,
       category,
       subcategory,
+      size,
+      facet,
       sellerId,
       status,
       search,
@@ -543,6 +561,42 @@ export class ProductService {
       where.OR = or;
     }
 
+    if (facet && facet.includes(':')) {
+      const splitAt = facet.indexOf(':');
+      const facetKey = facet.slice(0, splitAt).trim();
+      const facetValue = facet.slice(splitAt + 1).trim();
+      if (/^[a-z0-9_]+$/i.test(facetKey) && facetValue) {
+        const equals =
+          facetValue === 'true'
+            ? true
+            : facetValue === 'false'
+              ? false
+              : facetValue;
+        const existingAnd = Array.isArray(where.AND)
+          ? where.AND
+          : where.AND
+            ? [where.AND]
+            : [];
+        where.AND = [
+          ...existingAnd,
+          { attributes: { path: [facetKey], equals } },
+        ];
+      }
+    }
+
+    if (size && size.trim().length > 0) {
+      where.variants = {
+        some: {
+          is_active: true,
+          quantity_available: { gt: 0 },
+          OR: [
+            { size_label: { equals: size.trim(), mode: 'insensitive' } },
+            { attributes: { path: ['size'], equals: size.trim() } },
+          ],
+        },
+      };
+    }
+
     if (subcategory && subcategory.trim().length > 0) {
       const def = findSubcategoryDefinition(subcategory, category);
       const canonicalSub = def?.name || subcategory.trim();
@@ -600,6 +654,19 @@ export class ProductService {
       },
     } satisfies Prisma.SellerProfileSelect;
 
+    const browseVariantSelect = {
+      where: { is_active: true },
+      select: {
+        id: true,
+        attributes: true,
+        price: true,
+        quantity_available: true,
+        image_url: true,
+        is_active: true,
+        size_label: true,
+      },
+    } satisfies Prisma.Product$variantsArgs;
+
     const decorateBrowseProducts = <
       T extends {
         id: string;
@@ -635,6 +702,7 @@ export class ProductService {
           seller: {
             select: browseSellerSelect,
           },
+          variants: browseVariantSelect,
         },
         orderBy: this.resolveOrderBy(
           sort === 'discount_desc' || sort === 'featured' ? 'newest' : sort,
@@ -692,6 +760,7 @@ export class ProductService {
           seller: {
             select: browseSellerSelect,
           },
+          variants: browseVariantSelect,
         },
         orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
       });
@@ -718,6 +787,7 @@ export class ProductService {
           seller: {
             select: browseSellerSelect,
           },
+          variants: browseVariantSelect,
         },
         orderBy: this.resolveOrderBy(sort),
         skip,
@@ -801,6 +871,9 @@ export class ProductService {
           location: true,
           service_area: true,
           avg_delivery_time: true,
+          fulfillment_mode: true,
+          delivery_free: true,
+          delivery_bands: true,
           is_seller_verified: true,
           user: {
             select: {
@@ -1498,8 +1571,23 @@ export class ProductService {
             ? dto.is_featured === 'true'
             : undefined,
         attributes: parsedAttributes as Prisma.InputJsonValue,
+        ...(dto.category_id ? { category_id: dto.category_id } : {}),
       },
     });
+
+    if (dto.category_id || dto.variants) {
+      await applyCatalogProduct(this.prisma, id, {
+        categoryId:
+          dto.category_id ||
+          (product as { category_id?: string | null }).category_id,
+        attributes: (parsedAttributes || product.attributes || {}) as Record<
+          string,
+          unknown
+        >,
+        variants: dto.variants ? parseSizeStocks(dto.variants) : [],
+        publishing: (dto.status || product.status) === 'active',
+      });
+    }
 
     this.auditLogs.record({
       actorId: userId,

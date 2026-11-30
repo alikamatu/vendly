@@ -15,6 +15,7 @@ import { aiApi, type AiBuyerSearchResponse } from '@/lib/api/ai';
 import { isBrandAllowedPublicly } from '@/lib/brand-guard';
 import { getProductPath } from '@/lib/product-slug';
 import { POPULAR_SUBTABS, getSubtabsForCategory } from '@/lib/catalog-subcategories';
+import { catalogApi, type CatalogParent } from '@/lib/api/catalog';
 import type { HomeCategory } from '@/hooks/useHomeData';
 import type { ViewMode } from './ViewToggle';
 
@@ -194,10 +195,30 @@ function ProductsBrowserInner({
     state.setSubcategory(subName);
   };
 
-  const activeCategorySubtabs = useMemo(
-    () => (state.category ? getSubtabsForCategory(state.category) : []),
-    [state.category],
-  );
+  const [catalogTree, setCatalogTree] = useState<CatalogParent[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    catalogApi
+      .tree()
+      .then((tree) => {
+        if (!cancelled) setCatalogTree(Array.isArray(tree) ? tree : []);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogTree(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const categoryChips = catalogTree?.length
+    ? catalogTree.map((parent) => ({ id: parent.id, name: parent.name }))
+    : categories;
+  const activeCategorySubtabs = state.category
+    ? (catalogTree
+        ?.find((parent) => parent.name.toLowerCase() === state.category!.toLowerCase())
+        ?.children.map((child) => child.name) ?? getSubtabsForCategory(state.category))
+    : [];
 
   const handleClearAll = () => {
     setAiResult(null);
@@ -284,7 +305,7 @@ function ProductsBrowserInner({
             );
           })}
 
-          {categories.length > 0 && (
+          {categoryChips.length > 0 && (
             <span className="bg-foreground/15 mx-1 h-4 w-px shrink-0" aria-hidden="true" />
           )}
 
@@ -300,7 +321,7 @@ function ProductsBrowserInner({
             All
           </button>
 
-          {categories.map((cat) => {
+          {categoryChips.map((cat) => {
             const active = !aiResult && state.category === cat.name;
             return (
               <button
@@ -521,7 +542,7 @@ function ProductsBrowserInner({
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         state={state}
-        categories={categories}
+        categories={categoryChips}
         brands={brands}
       />
     </div>

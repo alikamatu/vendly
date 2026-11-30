@@ -10,7 +10,16 @@ import { useFavorites } from '@/lib/contexts/favorite-context';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { isOwnStore } from '@/lib/utils/ownership';
 import { getProductPath } from '@/lib/product-slug';
+import { productApi } from '@/lib/api/product';
 import { toast } from 'sonner';
+import VariantChoiceModal, {
+  type VariantChoice,
+} from '@/components/product-detail/VariantChoiceModal';
+import {
+  needsVariantChoice,
+  normalizeChoiceVariants,
+  type ProductVariant,
+} from '@/components/product-detail/VariantPicker';
 
 const MotionButton = motion.button as any;
 const MotionSpan = motion.span as any;
@@ -34,6 +43,7 @@ interface ProductCardProps {
       is_seller_verified?: boolean;
       can_receive_orders?: boolean;
     };
+    variants?: ProductVariant[];
   };
   index: number;
 }
@@ -52,6 +62,9 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const { user } = useAuth();
   const { toggleFavorite, isFavorited } = useFavorites();
   const [added, setAdded] = useState(false);
+  const [resolvingChoice, setResolvingChoice] = useState(false);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  const [choiceVariants, setChoiceVariants] = useState<ProductVariant[]>([]);
   const [isHovered, setIsHovered] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [logoError, setLogoError] = useState(false);
@@ -68,7 +81,44 @@ export default function ProductCard({ product, index }: ProductCardProps) {
     toast.success(favorited ? 'Removed from favorites' : 'Saved to favorites');
   };
 
-  const handleAddToCart = (e: React.MouseEvent) => {
+  const placeInCart = (choice?: {
+    variantId?: string | null;
+    label?: string | null;
+    price?: string | null;
+    maxStock?: number | null;
+    imageUrl?: string | null;
+  }) => {
+    const price = choice?.price
+      ? String(choice.price)
+      : typeof product.price === 'number'
+        ? String(product.price)
+        : (product.price ?? '0');
+    const addedOk = addItem({
+      productId: String(product.id),
+      variantId: choice?.variantId ?? null,
+      variantLabel: choice?.label ?? null,
+      title: product.title,
+      price,
+      imageUrl: choice?.imageUrl || product.image_urls?.[0] || '/placeholder-product.png',
+      videoUrl: product.video_url,
+      maxStock:
+        typeof choice?.maxStock === 'number'
+          ? choice.maxStock
+          : typeof product.quantity_available === 'number'
+            ? product.quantity_available
+            : null,
+      storeLink: product.seller.store_link ?? '',
+      storeName: product.seller.store_name ?? 'Store',
+      logoUrl: product.seller.logo_url ?? null,
+    });
+    if (addedOk) {
+      setAdded(true);
+      toast.success('Added to cart');
+      setTimeout(() => setAdded(false), 1800);
+    }
+  };
+
+  const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (isOwnProduct) {
@@ -79,22 +129,45 @@ export default function ProductCard({ product, index }: ProductCardProps) {
       toast.error('This store is pending seller verification and cannot receive orders yet.');
       return;
     }
-    const addedOk = addItem({
-      productId: String(product.id),
-      title: product.title,
-      price: typeof product.price === 'number' ? String(product.price) : (product.price ?? '0'),
-      imageUrl: product.image_urls?.[0] ?? '/placeholder-product.png',
-      videoUrl: product.video_url,
-      maxStock: typeof product.quantity_available === 'number' ? product.quantity_available : null,
-      storeLink: product.seller.store_link ?? '',
-      storeName: product.seller.store_name ?? 'Store',
-      logoUrl: product.seller.logo_url ?? null,
-    });
-    if (addedOk) {
-      setAdded(true);
-      toast.success('Added to cart');
-      setTimeout(() => setAdded(false), 1800);
+    let variants = normalizeChoiceVariants(product.variants);
+    if (product.variants == null) {
+      setResolvingChoice(true);
+      try {
+        const full = await productApi.getProductById(String(product.id));
+        variants = normalizeChoiceVariants(full?.variants);
+      } catch {
+        variants = [];
+      } finally {
+        setResolvingChoice(false);
+      }
     }
+    if (needsVariantChoice(variants)) {
+      setChoiceVariants(variants);
+      setChoiceOpen(true);
+      return;
+    }
+    const only = variants.length === 1 ? variants[0] : undefined;
+    placeInCart(
+      only
+        ? {
+            variantId: only.id,
+            price: only.price,
+            maxStock: only.quantity_available,
+            imageUrl: only.image_url,
+          }
+        : undefined,
+    );
+  };
+
+  const handleChoiceConfirm = (choice: VariantChoice) => {
+    setChoiceOpen(false);
+    placeInCart({
+      variantId: choice.variant.id,
+      label: choice.label,
+      price: choice.price,
+      maxStock: choice.variant.quantity_available,
+      imageUrl: choice.variant.image_url,
+    });
   };
 
   const handleMouseEnter = () => {
@@ -201,6 +274,7 @@ export default function ProductCard({ product, index }: ProductCardProps) {
               <MotionButton
                 type="button"
                 aria-label="Add to cart"
+                disabled={resolvingChoice}
                 onClick={handleAddToCart}
                 whileHover={{ scale: 1.08 }}
                 whileTap={{ scale: 0.92 }}
@@ -299,6 +373,15 @@ export default function ProductCard({ product, index }: ProductCardProps) {
           </div>
         </div>
       </Card>
+      <VariantChoiceModal
+        open={choiceOpen}
+        onClose={() => setChoiceOpen(false)}
+        title={product.title}
+        price={product.price}
+        imageUrl={product.image_urls?.[0]}
+        variants={choiceVariants}
+        onConfirm={handleChoiceConfirm}
+      />
     </motion.div>
   );
 }

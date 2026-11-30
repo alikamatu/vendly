@@ -43,7 +43,7 @@ const csp = [
   // video URLs silently fall back to `default-src 'self'` and the browser
   // blocks them with no visible UI — videos just don't play.
   `media-src 'self' data: blob: ${CLOUDINARY}`,
-  `connect-src 'self' ${API_HOST} https://api.verndly.com https://www.api.verndly.com https://vendly-lfr6.onrender.com ${CLOUDINARY} ${PAYSTACK} ${SENTRY_INGEST} ${VERCEL_LIVE} ${VERCEL_LIVE_WS}${isProd ? '' : ' ws: wss: http://localhost:* https://localhost:* http://127.0.0.1:* http://192.168.*:* http://10.*:* http://172.*:*'}`,
+  `connect-src 'self' ${API_HOST} https://api.verndly.com https://www.api.verndly.com https://vendly-lfr6.onrender.com ${CLOUDINARY} ${PAYSTACK} ${SENTRY_INGEST} ${VERCEL_LIVE} ${VERCEL_LIVE_WS}${isProd ? '' : ' ws: wss: http://localhost:* https://localhost:* http://127.0.0.1:*'}`,
   `frame-src 'self' ${PAYSTACK} ${VERCEL_LIVE}`,
   "object-src 'none'",
   "base-uri 'self'",
@@ -59,7 +59,7 @@ const securityHeaders = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   {
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), geolocation=(), payment=(self)',
+    value: 'camera=(), microphone=(), geolocation=(self), payment=(self)',
   },
   // HSTS only makes sense over HTTPS — Next serves it on every response but
   // browsers ignore it on http://, so it's safe to always set.

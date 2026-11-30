@@ -20,7 +20,7 @@ import Alert from '@/components/ui/Alert';
 import { isOwnStore } from '@/lib/utils/ownership';
 import { useCart } from '@/lib/contexts/cart-context';
 import { useAuth } from '@/lib/contexts/auth-context';
-import { storeApi } from '@/lib/api/store';
+import { storeApi, type DeliveryBand } from '@/lib/api/store';
 import { productApi } from '@/lib/api/product';
 import { orderApi } from '@/lib/api/order';
 import { addressApi, Address } from '@/lib/api/address';
@@ -29,7 +29,12 @@ import PaymentProcessingModal from '@/components/orders/PaymentProcessingModal';
 import { guardPhoneKeyDown, sanitizePhoneNumber, validatePhoneNumber } from '@/lib/utils/phone';
 import clsx from '@/utils/clsx';
 import UseCurrentLocation from '@/components/location/UseCurrentLocation';
+import AddressAutocomplete, {
+  DeliveryReachNote,
+  useDeliveryReach,
+} from '@/components/location/AddressAutocomplete';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
+import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 
 // ─── Input sanitizers ────────────────────────────────────────────────────────
 
@@ -39,7 +44,8 @@ const sanitizeName = (raw: string) =>
     .replace(/\s+/g, ' ')
     .slice(0, 60);
 
-const sanitizeFreeText = (raw: string, max = 200) => raw.replace(/[ -  ]/g, '').slice(0, max);
+const sanitizeFreeText = (raw: string, max = 200) =>
+  raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F<>]/g, '').slice(0, max);
 
 const validateName = (v: string) => (v.trim().length < 2 ? 'Please enter your full name' : null);
 const validatePhone = (v: string) => validatePhoneNumber(v);
@@ -73,7 +79,16 @@ export default function CheckoutPage() {
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | 'new'>('new');
   const [serviceArea, setServiceArea] = useState<string | null>(null);
+  const [fulfillmentMode, setFulfillmentMode] = useState<string>('BOTH');
+  const [deliveryPricing, setDeliveryPricing] = useState<{
+    free: boolean;
+    bands: DeliveryBand[];
+  }>({ free: false, bands: [] });
   const [buyerPoint, setBuyerPoint] = useState<DevicePoint | null>(null);
+  const { reach, checking } = useDeliveryReach(
+    formData.deliveryMethod === 'DELIVERY' ? storeLink : null,
+    buyerPoint,
+  );
 
   const [paymentModalState, setPaymentModalState] = useState<
     'verifying' | 'success' | 'failed' | null
@@ -173,6 +188,26 @@ export default function CheckoutPage() {
       try {
         const store = await storeApi.getStoreBySlug(storeLink);
         setServiceArea(store.service_area ?? null);
+        const mode = store.fulfillment_mode || 'BOTH';
+        setFulfillmentMode(mode);
+        setFormData((prev) => {
+          if (mode === 'PICKUP_ONLY') {
+            return { ...prev, deliveryMethod: 'PICKUP', deliveryLocation: 'Store Pickup' };
+          }
+          if (mode === 'DELIVERY_ONLY') {
+            return {
+              ...prev,
+              deliveryMethod: 'DELIVERY',
+              deliveryLocation:
+                prev.deliveryLocation === 'Store Pickup' ? '' : prev.deliveryLocation,
+            };
+          }
+          return prev;
+        });
+        setDeliveryPricing({
+          free: Boolean(store.delivery_free),
+          bands: Array.isArray(store.delivery_bands) ? store.delivery_bands : [],
+        });
         const acceptsOrders =
           store.can_receive_orders !== false &&
           store.is_seller_verified !== false &&
@@ -209,6 +244,7 @@ export default function CheckoutPage() {
     (id: string | 'new', addressesList = savedAddresses) => {
       setSelectedAddressId(id);
       if (id === 'new') {
+        setBuyerPoint(null);
         setFormData((prev) => ({
           ...prev,
           deliveryLocation: '',
@@ -218,6 +254,11 @@ export default function CheckoutPage() {
       } else {
         const addr = addressesList.find((a) => a.id === id);
         if (addr) {
+          if (addr.latitude != null && addr.longitude != null) {
+            setBuyerPoint({ latitude: Number(addr.latitude), longitude: Number(addr.longitude) });
+          } else {
+            setBuyerPoint(null);
+          }
           setFormData((prev) => ({
             ...prev,
             customerName: addr.name,
@@ -247,6 +288,12 @@ export default function CheckoutPage() {
           if (addresses.length > 0) {
             const defaultAddr = addresses.find((a) => a.is_default) || addresses[0];
             setSelectedAddressId(defaultAddr.id);
+            if (defaultAddr.latitude != null && defaultAddr.longitude != null) {
+              setBuyerPoint({
+                latitude: Number(defaultAddr.latitude),
+                longitude: Number(defaultAddr.longitude),
+              });
+            }
             setFormData((prev) => ({
               ...prev,
               customerName: prev.customerName || defaultAddr.name || '',
@@ -311,7 +358,15 @@ export default function CheckoutPage() {
       formData.deliveryMethod === 'DELIVERY' && storeDeliversNearby(serviceArea);
     const selectedAddress = savedAddresses.find((addr) => addr.id === selectedAddressId);
     if (nearbyDelivery && !buyerPoint && !selectedAddress?.has_location) {
-      setError('Share your current location. This store only delivers nearby.');
+      setError('Choose a delivery address from the suggestions, or share your current location.');
+      return;
+    }
+    if (formData.deliveryMethod === 'DELIVERY' && reach && !reach.covers) {
+      setError(reach.message);
+      return;
+    }
+    if (formData.deliveryMethod === 'DELIVERY' && !deliveryQuote.ready) {
+      setError(deliveryQuote.label);
       return;
     }
     if (!formValid) {
@@ -421,6 +476,26 @@ export default function CheckoutPage() {
   }
 
   const subtotal = group.totalPrice;
+  const deliveryQuote = (() => {
+    if (formData.deliveryMethod !== 'DELIVERY') {
+      return { amount: 0, label: 'Pickup', ready: true };
+    }
+    if (deliveryPricing.free) {
+      return { amount: 0, label: 'Free delivery', ready: true };
+    }
+    if (deliveryPricing.bands.length === 0) {
+      return { amount: 0, label: 'Not set by the store', ready: true };
+    }
+    if (!reach || checking) {
+      return { amount: 0, label: 'Choose an address to calculate delivery', ready: false };
+    }
+    return {
+      amount: Number(reach.delivery_fee) || 0,
+      label: reach.delivery_label || 'Delivery',
+      ready: reach.delivery_ready !== false,
+    };
+  })();
+  const amountDue = subtotal + deliveryQuote.amount;
 
   return (
     <div className="bg-background text-foreground min-h-screen">
@@ -500,93 +575,106 @@ export default function CheckoutPage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    deliveryMethod: 'PICKUP',
-                    deliveryLocation: 'Store Pickup',
-                  }))
-                }
-                className={clsx(
-                  'flex items-start gap-3 rounded-2xl p-4 text-left transition-all',
-                  formData.deliveryMethod === 'PICKUP'
-                    ? 'bg-foreground/[0.08] text-foreground'
-                    : 'bg-surface/40 hover:bg-surface/70 text-muted-foreground',
-                )}
-              >
-                <div
-                  className={clsx(
-                    'shrink-0 rounded-xl p-2.5',
-                    formData.deliveryMethod === 'PICKUP'
-                      ? 'bg-foreground text-background'
-                      : 'bg-surface text-muted-foreground',
-                  )}
-                >
-                  <Store className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-foreground text-xs font-semibold">Store Pickup</span>
-                    {formData.deliveryMethod === 'PICKUP' && (
-                      <CheckCircle2 className="text-foreground h-4 w-4" />
-                    )}
-                  </div>
-                  <p className="text-muted-foreground mt-0.5 text-[11px]">
-                    Collect directly from the seller premises
-                  </p>
-                  <span className="mt-1 block text-[10px] font-semibold text-emerald-600">
-                    Free
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setFormData((prev) => ({
-                    ...prev,
-                    deliveryMethod: 'DELIVERY',
-                    deliveryLocation: '',
-                  }));
-                  if (savedAddresses.length > 0 && selectedAddressId !== 'new') {
-                    handleAddressSelect(selectedAddressId);
+            <div
+              className={clsx(
+                'grid grid-cols-1 gap-3',
+                offersPickup(fulfillmentMode) &&
+                  offersDelivery(fulfillmentMode) &&
+                  'sm:grid-cols-2',
+              )}
+            >
+              {offersPickup(fulfillmentMode) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      deliveryMethod: 'PICKUP',
+                      deliveryLocation: 'Store Pickup',
+                    }))
                   }
-                }}
-                className={clsx(
-                  'flex items-start gap-3 rounded-2xl p-4 text-left transition-all',
-                  formData.deliveryMethod === 'DELIVERY'
-                    ? 'bg-foreground/[0.08] text-foreground'
-                    : 'bg-surface/40 hover:bg-surface/70 text-muted-foreground',
-                )}
-              >
-                <div
                   className={clsx(
-                    'shrink-0 rounded-xl p-2.5',
-                    formData.deliveryMethod === 'DELIVERY'
-                      ? 'bg-foreground text-background'
-                      : 'bg-surface text-muted-foreground',
+                    'flex items-start gap-3 rounded-2xl p-4 text-left transition-all',
+                    formData.deliveryMethod === 'PICKUP'
+                      ? 'bg-foreground/[0.08] text-foreground'
+                      : 'bg-surface/40 hover:bg-surface/70 text-muted-foreground',
                   )}
                 >
-                  <Truck className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-foreground text-xs font-semibold">Courier Delivery</span>
-                    {formData.deliveryMethod === 'DELIVERY' && (
-                      <CheckCircle2 className="text-foreground h-4 w-4" />
+                  <div
+                    className={clsx(
+                      'shrink-0 rounded-xl p-2.5',
+                      formData.deliveryMethod === 'PICKUP'
+                        ? 'bg-foreground text-background'
+                        : 'bg-surface text-muted-foreground',
                     )}
+                  >
+                    <Store className="h-4 w-4" />
                   </div>
-                  <p className="text-muted-foreground mt-0.5 text-[11px]">
-                    Dispatched directly to your address
-                  </p>
-                  <span className="mt-1 block text-[10px] font-semibold text-emerald-600">
-                    Included
-                  </span>
-                </div>
-              </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-foreground text-xs font-semibold">Store Pickup</span>
+                      {formData.deliveryMethod === 'PICKUP' && (
+                        <CheckCircle2 className="text-foreground h-4 w-4" />
+                      )}
+                    </div>
+                    <p className="text-muted-foreground mt-0.5 text-[11px]">
+                      Collect directly from the seller premises
+                    </p>
+                    <span className="mt-1 block text-[10px] font-semibold text-emerald-600">
+                      Free
+                    </span>
+                  </div>
+                </button>
+              )}
+
+              {offersDelivery(fulfillmentMode) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      deliveryMethod: 'DELIVERY',
+                      deliveryLocation: '',
+                    }));
+                    if (savedAddresses.length > 0 && selectedAddressId !== 'new') {
+                      handleAddressSelect(selectedAddressId);
+                    }
+                  }}
+                  className={clsx(
+                    'flex items-start gap-3 rounded-2xl p-4 text-left transition-all',
+                    formData.deliveryMethod === 'DELIVERY'
+                      ? 'bg-foreground/[0.08] text-foreground'
+                      : 'bg-surface/40 hover:bg-surface/70 text-muted-foreground',
+                  )}
+                >
+                  <div
+                    className={clsx(
+                      'shrink-0 rounded-xl p-2.5',
+                      formData.deliveryMethod === 'DELIVERY'
+                        ? 'bg-foreground text-background'
+                        : 'bg-surface text-muted-foreground',
+                    )}
+                  >
+                    <Truck className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-foreground text-xs font-semibold">
+                        Courier Delivery
+                      </span>
+                      {formData.deliveryMethod === 'DELIVERY' && (
+                        <CheckCircle2 className="text-foreground h-4 w-4" />
+                      )}
+                    </div>
+                    <p className="text-muted-foreground mt-0.5 text-[11px]">
+                      Dispatched directly to your address
+                    </p>
+                    <span className="mt-1 block text-[10px] font-semibold text-emerald-600">
+                      Priced by distance
+                    </span>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
 
@@ -700,27 +788,37 @@ export default function CheckoutPage() {
                   onPoint={setBuyerPoint}
                 />
                 <p className="text-muted-foreground text-[11px]">
-                  Nearby stores are matched by distance. Pickup does not need this.
+                  Or search the address below. Pickup does not need a location.
                 </p>
               </div>
             )}
 
             {formData.deliveryMethod === 'DELIVERY' && selectedAddressId === 'new' && (
-              <Input
+              <AddressAutocomplete
                 label="Delivery Address / Landmark"
-                placeholder="e.g. Room 4B, Pentagon Hall, Legon"
+                placeholder="Start typing a street, area, or landmark"
                 value={formData.deliveryLocation}
-                onChange={(e) =>
+                onValueChange={(text) => {
+                  setBuyerPoint(null);
                   setFormData((prev) => ({
                     ...prev,
-                    deliveryLocation: sanitizeFreeText(e.target.value, 120),
-                  }))
-                }
+                    deliveryLocation: sanitizeFreeText(text, 180),
+                  }));
+                }}
+                onPlace={(place) => {
+                  setBuyerPoint({ latitude: place.latitude, longitude: place.longitude });
+                  setFormData((prev) => ({
+                    ...prev,
+                    deliveryLocation: sanitizeFreeText(place.label, 180),
+                  }));
+                }}
                 error={
                   formData.deliveryLocation ? fieldErrors.deliveryLocation || undefined : undefined
                 }
-                required
               />
+            )}
+            {formData.deliveryMethod === 'DELIVERY' && (
+              <DeliveryReachNote reach={reach} checking={checking} />
             )}
 
             <Textarea
@@ -848,14 +946,26 @@ export default function CheckoutPage() {
                 <span className="text-foreground font-medium">GH₵ {subtotal.toFixed(2)}</span>
               </div>
 
-              <div className="text-muted-foreground flex justify-between">
-                <span>Delivery &amp; Logistics</span>
-                <span className="font-medium text-emerald-600">Free / Included</span>
+              <div className="text-muted-foreground flex justify-between gap-3">
+                <span>Delivery</span>
+                <span
+                  className={`text-right font-medium ${
+                    deliveryQuote.amount === 0 && deliveryQuote.ready
+                      ? 'text-emerald-600'
+                      : 'text-foreground'
+                  }`}
+                >
+                  {deliveryQuote.ready
+                    ? `${deliveryQuote.label} · GH₵ ${deliveryQuote.amount.toFixed(2)}`
+                    : deliveryQuote.label}
+                </span>
               </div>
 
               <div className="border-border/60 flex items-center justify-between border-t pt-3 text-sm">
                 <span className="text-foreground font-bold">Total to Pay</span>
-                <span className="text-foreground text-lg font-bold">GH₵ {subtotal.toFixed(2)}</span>
+                <span className="text-foreground text-lg font-bold">
+                  GH₵ {amountDue.toFixed(2)}
+                </span>
               </div>
             </div>
 
@@ -899,7 +1009,7 @@ export default function CheckoutPage() {
                 {isSubmitting
                   ? 'Processing Order...'
                   : formData.paymentMethod === 'PAYSTACK'
-                    ? `Pay GH₵ ${subtotal.toFixed(2)} Now`
+                    ? `Pay GH₵ ${amountDue.toFixed(2)} Now`
                     : 'Confirm & Place Order'}
               </Button>
             </div>

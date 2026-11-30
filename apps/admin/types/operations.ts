@@ -239,6 +239,8 @@ export interface OrderTransaction {
   status: string;
   provider: string;
   provider_ref?: string | null;
+  payout_status?: string | null;
+  payout?: { id: string; status: string } | null;
   created_at: string;
 }
 
@@ -615,6 +617,8 @@ export interface EnhancedTransaction {
   status: string;
   provider: string;
   provider_ref?: string | null;
+  payout_status?: string | null;
+  escrow_released?: boolean;
   created_at: string;
   order_id?: string;
   payer?: {
@@ -626,8 +630,10 @@ export interface EnhancedTransaction {
     subaccount?: string;
   };
   payout?: {
+    id?: string;
     status: string;
-  };
+    reference?: string;
+  } | null;
 }
 
 export interface GlobalOverviewStats {

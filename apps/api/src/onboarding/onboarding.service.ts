@@ -41,6 +41,7 @@ export class OnboardingService {
           area: null,
           service_area: null,
           avg_delivery_time: null,
+          fulfillment_mode: 'BOTH',
           accepted_payment_methods: [],
           payment_timing: null,
           payout_ready: false,
@@ -70,6 +71,7 @@ export class OnboardingService {
         area: store.area,
         service_area: store.service_area,
         avg_delivery_time: store.avg_delivery_time,
+        fulfillment_mode: store.fulfillment_mode,
         accepted_payment_methods: store.accepted_payment_methods,
         payment_timing: store.payment_timing,
         payout_ready: Boolean(
@@ -128,8 +130,11 @@ export class OnboardingService {
       throw new BadRequestException('Invalid location selected');
     }
 
+    const offersDelivery = dto.fulfillment_mode !== 'PICKUP_ONLY';
     const needsPoint =
-      dto.service_area === 'SAME_CITY' || dto.service_area === 'NEARBY_STATES';
+      offersDelivery &&
+      (dto.service_area === 'SAME_CITY' ||
+        dto.service_area === 'NEARBY_STATES');
     if (needsPoint && (dto.latitude == null || dto.longitude == null)) {
       throw new BadRequestException(
         'Share your current location. Nearby delivery is matched by distance.',
@@ -144,8 +149,9 @@ export class OnboardingService {
         area: dto.area || null,
         latitude: dto.latitude ?? null,
         longitude: dto.longitude ?? null,
-        service_area: dto.service_area,
-        avg_delivery_time: dto.avg_delivery_time,
+        service_area: dto.service_area ?? store.service_area,
+        avg_delivery_time: dto.avg_delivery_time ?? store.avg_delivery_time,
+        fulfillment_mode: dto.fulfillment_mode,
         location_set: true,
       },
     });

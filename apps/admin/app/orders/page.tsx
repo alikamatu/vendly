@@ -231,11 +231,14 @@ export default function OrdersPage() {
                       {formatCurrency(order.total_amount)}
                     </TableCell>
                     <TableCell>
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.bg} ${style.text} ${style.border}`}
-                      >
-                        {order.status}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.bg} ${style.text} ${style.border}`}
+                        >
+                          {order.status}
+                        </span>
+                        {order.transaction?.payout && <Badge variant="success">Escrow paid</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">
                       {order.delivery_method || 'Standard'}
@@ -279,6 +282,11 @@ export default function OrdersPage() {
                 <div>
                   <span className="text-muted-foreground text-[11px]">Status</span>
                   <p className="text-foreground mt-0.5 font-semibold">{selectedOrder.status}</p>
+                  {selectedOrder.transaction?.payout && (
+                    <Badge variant="success" className="mt-1">
+                      Escrow paid
+                    </Badge>
+                  )}
                 </div>
                 <div>
                   <span className="text-muted-foreground text-[11px]">Total Paid</span>

@@ -33,6 +33,10 @@ export interface ProductsBrowserState {
   setCategory: (v: string | null) => void;
   subcategory: string | null;
   setSubcategory: (v: string | null) => void;
+  size: string | null;
+  setSize: (v: string | null) => void;
+  facet: string | null;
+  setFacet: (v: string | null) => void;
   brand: string | null;
   setBrand: (v: string | null) => void;
   minPrice: number | null;
@@ -104,6 +108,8 @@ export function useProductsBrowser(
   const [search, setSearchValue] = useState(initial.search);
   const [category, setCategory] = useState<string | null>(initial.category);
   const [subcategory, setSubcategory] = useState<string | null>(initial.subcategory);
+  const [size, setSize] = useState<string | null>(initial.size);
+  const [facet, setFacet] = useState<string | null>(initial.facet);
   const [brand, setBrand] = useState<string | null>(initial.brand);
   const [minPrice, setMinPrice] = useState<number | null>(initial.minPrice);
   const [maxPrice, setMaxPrice] = useState<number | null>(initial.maxPrice);
@@ -144,6 +150,8 @@ export function useProductsBrowser(
     setCommittedSearch(next.search);
     setCategory(next.category);
     setSubcategory(next.subcategory);
+    setSize(next.size);
+    setFacet(next.facet);
     setBrand(next.brand);
     setMinPrice(next.minPrice);
     setMaxPrice(next.maxPrice);
@@ -186,6 +194,8 @@ export function useProductsBrowser(
     if (committedSearch) qs.set('q', committedSearch);
     if (category) qs.set('category', category);
     if (subcategory) qs.set('subcategory', subcategory);
+    if (size) qs.set('size', size);
+    if (facet) qs.set('facet', facet);
     if (brand) qs.set('brand', brand);
     if (minPrice != null) qs.set('min_price', String(minPrice));
     if (maxPrice != null) qs.set('max_price', String(maxPrice));
@@ -209,6 +219,8 @@ export function useProductsBrowser(
     committedSearch,
     category,
     subcategory,
+    size,
+    facet,
     brand,
     minPrice,
     maxPrice,
@@ -273,6 +285,9 @@ export function useProductsBrowser(
       JSON.stringify([
         committedSearch,
         category,
+        subcategory,
+        size,
+        facet,
         brand,
         minPrice,
         maxPrice,
@@ -290,6 +305,9 @@ export function useProductsBrowser(
     [
       committedSearch,
       category,
+      subcategory,
+      size,
+      facet,
       brand,
       minPrice,
       maxPrice,
@@ -325,6 +343,8 @@ export function useProductsBrowser(
       search: committedSearch || undefined,
       category: category || undefined,
       subcategory: subcategory || undefined,
+      size: size || undefined,
+      facet: facet || undefined,
       brand: brand || undefined,
       min_price: minPrice ?? undefined,
       max_price: maxPrice ?? undefined,
@@ -393,6 +413,8 @@ export function useProductsBrowser(
     committedSearch,
     category,
     subcategory,
+    size,
+    facet,
     brand,
     minPrice,
     maxPrice,
@@ -449,6 +471,18 @@ export function useProductsBrowser(
         label: subcategory,
         onClear: () => wrap(setSubcategory)(null),
       });
+    if (size)
+      chips.push({
+        key: 'size',
+        label: `Size ${size}`,
+        onClear: () => wrap(setSize)(null),
+      });
+    if (facet)
+      chips.push({
+        key: 'facet',
+        label: facet.split(':').slice(1).join(':') || facet,
+        onClear: () => wrap(setFacet)(null),
+      });
     if (brand) chips.push({ key: 'brand', label: brand, onClear: () => wrap(setBrand)(null) });
     if (condition)
       chips.push({
@@ -492,6 +526,8 @@ export function useProductsBrowser(
     committedSearch,
     category,
     subcategory,
+    size,
+    facet,
     brand,
     condition,
     minPrice,
@@ -510,6 +546,8 @@ export function useProductsBrowser(
     setCommittedSearch('');
     setCategory(null);
     setSubcategory(null);
+    setSize(null);
+    setFacet(null);
     setBrand(null);
     setMinPrice(null);
     setMaxPrice(null);
@@ -532,9 +570,19 @@ export function useProductsBrowser(
     setCategory: wrap((v: string | null) => {
       setCategory(v);
       setSubcategory(null);
+      setSize(null);
+      setFacet(null);
     }),
     subcategory,
-    setSubcategory: wrap(setSubcategory),
+    setSubcategory: wrap((v: string | null) => {
+      setSubcategory(v);
+      setSize(null);
+      setFacet(null);
+    }),
+    size,
+    setSize: wrap(setSize),
+    facet,
+    setFacet: wrap(setFacet),
     brand,
     setBrand: wrap(setBrand),
     minPrice,
@@ -601,6 +649,8 @@ function readParams(sp: URLSearchParams) {
     search: sp.get('q') ?? '',
     category: sp.get('category'),
     subcategory: sp.get('subcategory'),
+    size: sp.get('size'),
+    facet: sp.get('facet'),
     brand: sp.get('brand'),
     minPrice: num(sp.get('min_price')),
     maxPrice: num(sp.get('max_price')),

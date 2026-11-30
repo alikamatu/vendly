@@ -1,6 +1,7 @@
 import { api } from './index';
 
 export type ServiceArea = 'SAME_CITY' | 'NEARBY_STATES' | 'NATIONWIDE';
+export type FulfillmentMode = 'PICKUP_ONLY' | 'DELIVERY_ONLY' | 'BOTH';
 
 export type DeliveryTime =
   | 'SAME_DAY'
@@ -24,6 +25,7 @@ export interface OnboardingStatus {
     area: string | null;
     service_area: ServiceArea | null;
     avg_delivery_time: DeliveryTime | null;
+    fulfillment_mode: FulfillmentMode | null;
     accepted_payment_methods: string[];
     payment_timing: string | null;
   };
@@ -65,8 +67,9 @@ export const onboardingApi = {
       area?: string;
       latitude?: number;
       longitude?: number;
-      service_area: ServiceArea;
-      avg_delivery_time: DeliveryTime;
+      service_area?: ServiceArea;
+      avg_delivery_time?: DeliveryTime;
+      fulfillment_mode: FulfillmentMode;
     },
   ) {
     const res = await api.patch<{ message: string; location_set: boolean }>(

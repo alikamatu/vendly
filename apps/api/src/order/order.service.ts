@@ -18,8 +18,11 @@ import { OrderEventsService } from '../events/order-events.service';
 import {
   deliveryLimitKm,
   haversineKm,
+  parseDeliveryBands,
+  quoteDeliveryFee,
   toCoord,
 } from '../common/delivery-distance';
+import { syncProductQuantity } from '../category/catalog-apply';
 
 export const DEFAULT_ESCROW_RELEASE_DAYS = 3;
 
@@ -61,10 +64,9 @@ export class OrderService {
       structured_location?: { city: string; region: string } | null;
     },
     dto: CreateOrderDto,
-  ) {
-    if ((dto.deliveryMethod || '').toUpperCase() === 'PICKUP') return;
+  ): Promise<number | null> {
+    if ((dto.deliveryMethod || '').toUpperCase() === 'PICKUP') return null;
     const limitKm = deliveryLimitKm(seller.service_area);
-    if (limitKm == null) return;
 
     let buyerLat = toCoord(dto.buyerLatitude);
     let buyerLng = toCoord(dto.buyerLongitude);
@@ -93,6 +95,15 @@ export class OrderService {
 
     const sellerLat = toCoord(seller.latitude);
     const sellerLng = toCoord(seller.longitude);
+    const km =
+      sellerLat != null &&
+      sellerLng != null &&
+      buyerLat != null &&
+      buyerLng != null
+        ? haversineKm(sellerLat, sellerLng, buyerLat, buyerLng)
+        : null;
+
+    if (limitKm == null) return km;
 
     if (sellerLat != null && sellerLng != null) {
       if (buyerLat == null || buyerLng == null) {
@@ -100,13 +111,12 @@ export class OrderService {
           'Share your current location to order delivery from this store. It only delivers nearby.',
         );
       }
-      const km = haversineKm(sellerLat, sellerLng, buyerLat, buyerLng);
-      if (km > limitKm) {
+      if (km != null && km > limitKm) {
         throw new BadRequestException(
           `This store only delivers within ${limitKm} km. This address is about ${Math.round(km)} km away. Pickup is still available.`,
         );
       }
-      return;
+      return km;
     }
 
     const sellerCity = seller.structured_location?.city?.trim().toLowerCase();
@@ -122,9 +132,9 @@ export class OrderService {
       Boolean(sellerRegion) &&
       buyerRegion!.trim().toLowerCase() === sellerRegion;
 
-    if (seller.service_area === 'SAME_CITY' && sameCity) return;
+    if (seller.service_area === 'SAME_CITY' && sameCity) return km;
     if (seller.service_area === 'NEARBY_STATES' && (sameCity || sameRegion))
-      return;
+      return km;
 
     throw new BadRequestException(
       'This store only delivers nearby. Share your current location so the distance can be checked, or choose pickup.',
@@ -172,7 +182,15 @@ export class OrderService {
       throw new ForbiddenException('You cannot purchase your own products.');
     }
 
-    await this.assertDeliveryReach(userId, seller, dto);
+    const method = (dto.deliveryMethod || '').toUpperCase();
+    if (seller.fulfillment_mode === 'PICKUP_ONLY' && method !== 'PICKUP') {
+      throw new BadRequestException('This store only offers pickup.');
+    }
+    if (seller.fulfillment_mode === 'DELIVERY_ONLY' && method === 'PICKUP') {
+      throw new BadRequestException('This store only offers delivery.');
+    }
+
+    const distanceKm = await this.assertDeliveryReach(userId, seller, dto);
 
     const buyer = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -346,12 +364,22 @@ export class OrderService {
       });
     }
 
+    const deliveryQuote = quoteDeliveryFee({
+      method: dto.deliveryMethod,
+      free: Boolean(seller.delivery_free),
+      bands: parseDeliveryBands(seller.delivery_bands),
+      km: distanceKm,
+    });
+    const deliveryFee = new Prisma.Decimal(deliveryQuote.fee.toFixed(2));
+    totalAmount = totalAmount.add(deliveryFee);
+
     // 3. Create order in a transaction
     const order = await this.prisma.$transaction(async (tx) => {
       const newOrder = await tx.order.create({
         data: {
           buyer_id: userId,
           total_amount: totalAmount,
+          delivery_fee: deliveryFee,
           status: requiresPaystack ? 'AWAITING_PAYMENT' : 'PENDING',
           customer_name: dto.customerName,
           customer_phone: dto.customerPhone,
@@ -401,6 +429,16 @@ export class OrderService {
               'Sorry — that item just sold out or has insufficient stock.',
             );
           }
+        }
+        const variantProductIds = new Set<string>();
+        for (const variantId of requestedVariantQty.keys()) {
+          const variant = variants.find(
+            (row: { id: string; product_id: string }) => row.id === variantId,
+          );
+          if (variant) variantProductIds.add(variant.product_id);
+        }
+        for (const productId of variantProductIds) {
+          await syncProductQuantity(tx, productId);
         }
       }
 
@@ -1140,41 +1178,42 @@ export class OrderService {
       // Finalize inventory ONLY when transitioning from AWAITING_PAYMENT
       // (COD orders already decremented stock atomically at order creation).
       if (order.status === 'AWAITING_PAYMENT') {
-        await this.prisma
-          .$transaction(async (tx) => {
-            for (const item of order.items) {
-              if (item.variant_id) {
-                const updatedVar = await tx.productVariant.updateMany({
-                  where: {
-                    id: item.variant_id,
-                    quantity_available: { gte: item.quantity },
-                  },
-                  data: { quantity_available: { decrement: item.quantity } },
-                });
-                if (updatedVar.count === 0) {
-                  await tx.productVariant.update({
-                    where: { id: item.variant_id },
-                    data: { quantity_available: 0 },
-                  });
-                }
-              } else if (item.product_id) {
-                const updatedProd = await tx.product.updateMany({
-                  where: {
-                    id: item.product_id,
-                    quantity_available: { gte: item.quantity },
-                  },
-                  data: { quantity_available: { decrement: item.quantity } },
-                });
-                if (updatedProd.count === 0) {
-                  await tx.product.update({
-                    where: { id: item.product_id },
-                    data: { quantity_available: 0 },
-                  });
-                }
+        await this.prisma.$transaction(async (tx) => {
+          const variantProductIds = new Set<string>();
+          for (const item of order.items) {
+            if (item.variant_id) {
+              const updatedVar = await tx.productVariant.updateMany({
+                where: {
+                  id: item.variant_id,
+                  quantity_available: { gte: item.quantity },
+                },
+                data: { quantity_available: { decrement: item.quantity } },
+              });
+              if (updatedVar.count === 0) {
+                throw new BadRequestException(
+                  'Sorry — someone else just bought the last of that item.',
+                );
+              }
+              if (item.product_id) variantProductIds.add(item.product_id);
+            } else if (item.product_id) {
+              const updatedProd = await tx.product.updateMany({
+                where: {
+                  id: item.product_id,
+                  quantity_available: { gte: item.quantity },
+                },
+                data: { quantity_available: { decrement: item.quantity } },
+              });
+              if (updatedProd.count === 0) {
+                throw new BadRequestException(
+                  'Sorry — that item just sold out or has insufficient stock.',
+                );
               }
             }
-          })
-          .catch(() => {});
+          }
+          for (const productId of variantProductIds) {
+            await syncProductQuantity(tx, productId);
+          }
+        });
       }
 
       // Settle ledger, 4% platform fee and vendor balance records

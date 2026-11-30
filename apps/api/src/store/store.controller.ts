@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Post,
   Body,
@@ -17,6 +18,7 @@ import { CacheInterceptor, CacheKey, CacheTTL } from '@nestjs/cache-manager';
 import { Query } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { StoreService } from './store.service';
+import { PlacesService } from './places.service';
 import { CreateStoreDto } from './dto/create-store.dto';
 import { UpdateStoreDto } from './dto/update-store.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -26,7 +28,10 @@ import { actorFromReq } from '../audit/audit-log.service';
 
 @Controller('stores')
 export class StoreController {
-  constructor(private readonly storeService: StoreService) {}
+  constructor(
+    private readonly storeService: StoreService,
+    private readonly placesService: PlacesService,
+  ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -111,6 +116,52 @@ export class StoreController {
   @Roles('SELLER')
   async getStoreStats(@Request() req) {
     return this.storeService.getStoreStats(req.user.id);
+  }
+
+  @Get('places/search')
+  async searchPlaces(@Query('q') q?: string) {
+    return this.placesService.search(q || '');
+  }
+
+  @Get('places/reverse')
+  async reversePlace(
+    @Query('latitude') latitude?: string,
+    @Query('longitude') longitude?: string,
+  ) {
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (
+      !Number.isFinite(lat) ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lng) ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      throw new BadRequestException('A valid location is required.');
+    }
+    return this.placesService.reverse(lat, lng);
+  }
+
+  @Get('link/:link/delivery-reach')
+  async deliveryReach(
+    @Param('link') link: string,
+    @Query('latitude') latitude?: string,
+    @Query('longitude') longitude?: string,
+  ) {
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (
+      !Number.isFinite(lat) ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lng) ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      throw new BadRequestException('A valid location is required.');
+    }
+    return this.storeService.deliveryReach(link, lat, lng);
   }
 
   @Get('link/:link')

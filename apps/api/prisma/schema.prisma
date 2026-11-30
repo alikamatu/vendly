@@ -127,6 +127,9 @@ model SellerProfile {
   payment_timing           PaymentTiming?
   service_area             ServiceArea?
   avg_delivery_time        DeliveryTime?
+  fulfillment_mode         FulfillmentMode           @default(BOTH)
+  delivery_free            Boolean                   @default(false)
+  delivery_bands           Json                      @default("[]")
   created_at               DateTime                  @default(now())
   updated_at               DateTime                  @updatedAt
   products                 Product[]
@@ -180,9 +183,11 @@ model Product {
   tags               String[]                  @default([])
   created_at         DateTime                  @default(now())
   updated_at         DateTime                  @updatedAt
+  category_id        String?                   @db.Uuid
   favorited_by       Favorite[]
   order_items        OrderItem[]
   promotion_payments ProductPromotionPayment[]
+  catalog_category   Category?                 @relation(fields: [category_id], references: [id], onDelete: SetNull)
   seller             SellerProfile             @relation(fields: [seller_id], references: [id])
   reviews            Review[]                  @relation("ProductReviews")
   variants           ProductVariant[]
@@ -193,6 +198,7 @@ model Product {
   rating_count Int   @default(0)
 
   @@index([category])
+  @@index([category_id])
   @@index([seller_id, title])
   @@index([attributes(ops: JsonbPathOps)], type: Gin)
   @@index([rating_avg])
@@ -233,6 +239,7 @@ model Order {
   delivery_location String?
   delivery_method   String?
   delivery_notes    String?
+  delivery_fee      Decimal        @default(0) @db.Decimal(10, 2)
   items             OrderItem[]
   transaction       Transaction?
   buyer             User           @relation("BuyerOrders", fields: [buyer_id], references: [id])
@@ -356,6 +363,8 @@ model ProductVariant {
   sku                String?     @db.VarChar(100)
   /// Structured attributes that distinguish this variant (e.g. {"size":"M","color":"red"}).
   attributes         Json        @default("{}")
+  /// Preset size label for the category size scheme, e.g. "M" or "42".
+  size_label         String?
   /// Optional per-variant price override. NULL → falls back to product.price.
   price              Decimal?    @db.Decimal(10, 2)
   quantity_available Int         @default(0)
@@ -367,21 +376,50 @@ model ProductVariant {
   order_items        OrderItem[]
 
   @@unique([product_id, sku])
+  @@unique([product_id, size_label])
   @@index([product_id])
   @@map("product_variants")
 }
 
 model Category {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String   @unique
-  description String?
-  image_url   String?
-  fields      Json?    @default("[]")
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
-  brands      Brand[]
+  id            String                @id @default(uuid()) @db.Uuid
+  name          String                @unique
+  slug          String?               @unique
+  description   String?
+  image_url     String?
+  fields        Json?                 @default("[]")
+  parent_id     String?               @db.Uuid
+  size_scheme   String?
+  has_dimensions Boolean              @default(false)
+  is_active     Boolean               @default(true)
+  created_at    DateTime              @default(now())
+  updated_at    DateTime              @updatedAt
+  parent        Category?             @relation("CategoryTree", fields: [parent_id], references: [id], onDelete: Cascade)
+  children      Category[]            @relation("CategoryTree")
+  attributes    AttributeDefinition[]
+  products      Product[]
+  brands        Brand[]
 
+  @@index([parent_id])
   @@map("categories")
+}
+
+model AttributeDefinition {
+  id            String   @id @default(uuid()) @db.Uuid
+  category_id   String   @db.Uuid
+  name          String
+  key           String
+  type          String
+  options       Json?
+  unit          String?
+  is_required   Boolean  @default(false)
+  is_filterable Boolean  @default(false)
+  sort_order    Int      @default(0)
+  category      Category @relation(fields: [category_id], references: [id], onDelete: Cascade)
+
+  @@unique([category_id, key])
+  @@index([category_id])
+  @@map("attribute_definitions")
 }
 
 model Brand {
@@ -617,6 +655,12 @@ enum ServiceArea {
   SAME_CITY
   NEARBY_STATES
   NATIONWIDE
+}
+
+enum FulfillmentMode {
+  PICKUP_ONLY
+  DELIVERY_ONLY
+  BOTH
 }
 
 enum DeliveryTime {

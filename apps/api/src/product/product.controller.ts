@@ -166,6 +166,8 @@ export class ProductController {
     @Query('limit') limit?: string,
     @Query('category') category?: string,
     @Query('subcategory') subcategory?: string,
+    @Query('size') size?: string,
+    @Query('facet') facet?: string,
     @Query('min_discount') minDiscount?: string,
     @Query('search') search?: string,
     @Query('brand') brand?: string,
@@ -254,6 +256,8 @@ export class ProductController {
         subcategory && subcategory.trim().length > 0
           ? subcategory.trim()
           : undefined,
+      size: size && size.trim().length > 0 ? size.trim() : undefined,
+      facet: facet && facet.includes(':') ? facet.trim() : undefined,
       minDiscount: parsedMinDiscount,
       search: search && search.trim().length > 0 ? search : undefined,
       brand,

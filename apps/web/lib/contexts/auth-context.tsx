@@ -38,6 +38,9 @@ export interface User {
     accepted_payment_methods: string[];
     payment_timing: string | null;
     service_area: string | null;
+    fulfillment_mode?: 'PICKUP_ONLY' | 'DELIVERY_ONLY' | 'BOTH';
+    delivery_free?: boolean;
+    delivery_bands?: { up_to_km: number; fee: number }[];
     has_location?: boolean;
     avg_delivery_time: string | null;
     bank_name: string | null;

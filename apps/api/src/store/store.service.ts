@@ -19,6 +19,13 @@ import { EmailService } from '../email/email.service';
 import { NotificationService } from '../notification/notification.service';
 import { Actor, AuditLogService } from '../audit/audit-log.service';
 import { verifyCode } from '../auth/totp.util';
+import {
+  deliveryLimitKm,
+  haversineKm,
+  parseDeliveryBands,
+  quoteDeliveryFee,
+  toCoord,
+} from '../common/delivery-distance';
 
 interface PendingPayoutChangeChallenge {
   otpHash: string;
@@ -230,6 +237,13 @@ export class StoreService {
       'service_area',
       'avg_delivery_time',
     ];
+    const fulfillmentModes = ['PICKUP_ONLY', 'DELIVERY_ONLY', 'BOTH'];
+    if (
+      typeof dto.fulfillment_mode === 'string' &&
+      fulfillmentModes.includes(dto.fulfillment_mode)
+    ) {
+      data.fulfillment_mode = dto.fulfillment_mode;
+    }
     for (const key of stringFields) {
       if (dto[key] !== undefined && dto[key] !== '') {
         data[key] = dto[key];
@@ -271,6 +285,14 @@ export class StoreService {
     }
 
     // Parse accepted_payment_methods (may arrive as JSON string from FormData)
+    if (dto.delivery_free !== undefined && dto.delivery_free !== '') {
+      data.delivery_free =
+        dto.delivery_free === true || dto.delivery_free === 'true';
+    }
+    if (dto.delivery_bands !== undefined && dto.delivery_bands !== '') {
+      data.delivery_bands = parseDeliveryBands(dto.delivery_bands);
+    }
+
     if (dto.accepted_payment_methods !== undefined) {
       if (typeof dto.accepted_payment_methods === 'string') {
         try {
@@ -288,9 +310,11 @@ export class StoreService {
     }
 
     const nextArea = data.service_area ?? store.service_area;
+    const nextMode = data.fulfillment_mode ?? store.fulfillment_mode;
     const nextLat = data.latitude ?? store.latitude;
     const nextLng = data.longitude ?? store.longitude;
     if (
+      nextMode !== 'PICKUP_ONLY' &&
       (nextArea === 'SAME_CITY' || nextArea === 'NEARBY_STATES') &&
       (nextLat == null || nextLng == null)
     ) {
@@ -357,6 +381,9 @@ export class StoreService {
         payment_timing: updated.payment_timing,
         service_area: updated.service_area,
         avg_delivery_time: updated.avg_delivery_time,
+        fulfillment_mode: updated.fulfillment_mode,
+        delivery_free: updated.delivery_free,
+        delivery_bands: parseDeliveryBands(updated.delivery_bands),
         bank_name: updated.bank_name,
         bank_code: updated.bank_code,
         account_number: updated.account_number,
@@ -1017,6 +1044,9 @@ export class StoreService {
       accepted_payment_methods: store.accepted_payment_methods,
       service_area: store.service_area,
       avg_delivery_time: store.avg_delivery_time,
+      fulfillment_mode: store.fulfillment_mode,
+      delivery_free: store.delivery_free,
+      delivery_bands: parseDeliveryBands(store.delivery_bands),
       is_pro: proActive,
       pro_expires_at: store.user?.pro_expires_at ?? null,
       is_verified: sellerVerified,
@@ -1024,6 +1054,79 @@ export class StoreService {
       can_receive_orders: sellerVerified,
       member_since: store.user?.created_at ?? store.created_at,
       products_count: store._count.products,
+    };
+  }
+
+  async deliveryReach(link: string, latitude: number, longitude: number) {
+    const store = await this.prisma.sellerProfile.findUnique({
+      where: { store_link: link },
+      select: {
+        service_area: true,
+        latitude: true,
+        longitude: true,
+        delivery_free: true,
+        delivery_bands: true,
+      },
+    });
+    if (!store) throw new NotFoundException('Store not found');
+
+    const limitKm = deliveryLimitKm(store.service_area);
+    const sellerLat = toCoord(store.latitude);
+    const sellerLng = toCoord(store.longitude);
+    const km =
+      sellerLat != null && sellerLng != null
+        ? Math.round(haversineKm(sellerLat, sellerLng, latitude, longitude))
+        : null;
+
+    const quote = quoteDeliveryFee({
+      method: 'DELIVERY',
+      free: store.delivery_free,
+      bands: parseDeliveryBands(store.delivery_bands),
+      km,
+    });
+    const pricing = {
+      delivery_fee: quote.fee,
+      delivery_label: quote.label,
+      delivery_ready: quote.ready,
+    };
+
+    if (limitKm == null) {
+      return {
+        covers: true,
+        km,
+        limit_km: null,
+        service_area: store.service_area,
+        message:
+          km == null
+            ? 'This store does not limit delivery by distance.'
+            : store.service_area === 'NATIONWIDE'
+              ? `About ${km} km away. This store delivers nationwide.`
+              : `About ${km} km away. This store does not limit delivery by distance.`,
+        ...pricing,
+      };
+    }
+
+    if (km == null) {
+      return {
+        covers: true,
+        km: null,
+        limit_km: limitKm,
+        service_area: store.service_area,
+        message: `This store delivers within ${limitKm} km, but it has not shared a map point yet.`,
+        ...pricing,
+      };
+    }
+
+    const covers = km <= limitKm;
+    return {
+      covers,
+      km,
+      limit_km: limitKm,
+      service_area: store.service_area,
+      message: covers
+        ? `About ${km} km away. This store delivers within ${limitKm} km.`
+        : `About ${km} km away. This store only delivers within ${limitKm} km. Pickup is still available.`,
+      ...pricing,
     };
   }
 }

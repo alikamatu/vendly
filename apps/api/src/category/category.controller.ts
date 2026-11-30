@@ -53,7 +53,17 @@ export class CategoryPublicController {
 
   @Get()
   async list() {
-    return this.categoryService.list();
+    return this.categoryService.list(true);
+  }
+
+  @Get('tree')
+  async tree() {
+    return this.categoryService.tree();
+  }
+
+  @Get(':id/schema')
+  async schema(@Param('id') id: string) {
+    return this.categoryService.schemaFor(id);
   }
 
   @Get(':id')

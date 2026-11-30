@@ -11,6 +11,7 @@ import {
   Sparkles,
   Clock,
   Truck,
+  Store,
   CalendarDays,
   Star,
   Info,
@@ -48,6 +49,7 @@ export interface StorefrontHeaderData {
   business_hours?: string | null;
   social_links?: Record<string, string> | null;
   service_area?: 'SAME_CITY' | 'NEARBY_STATES' | 'NATIONWIDE' | null;
+  fulfillment_mode?: 'PICKUP_ONLY' | 'DELIVERY_ONLY' | 'BOTH' | null;
   avg_delivery_time?:
     | 'SAME_DAY'
     | 'NEXT_DAY'
@@ -325,10 +327,14 @@ export default function StorefrontHeader({ store, productsCount }: StorefrontHea
               <Chip icon={ShoppingBag}>
                 {productsCount} {productsCount === 1 ? 'Product' : 'Products'}
               </Chip>
-              {store.avg_delivery_time && (
+              {store.fulfillment_mode === 'PICKUP_ONLY' && <Chip icon={Store}>Pickup only</Chip>}
+              {store.fulfillment_mode === 'DELIVERY_ONLY' && (
+                <Chip icon={Truck}>Delivery only</Chip>
+              )}
+              {store.avg_delivery_time && store.fulfillment_mode !== 'PICKUP_ONLY' && (
                 <Chip icon={Clock}>{DELIVERY_LABEL[store.avg_delivery_time]}</Chip>
               )}
-              {store.service_area && (
+              {store.service_area && store.fulfillment_mode !== 'PICKUP_ONLY' && (
                 <Chip icon={Truck}>{SERVICE_AREA_LABEL[store.service_area]}</Chip>
               )}
               {memberSince && <Chip icon={CalendarDays}>Joined {memberSince}</Chip>}

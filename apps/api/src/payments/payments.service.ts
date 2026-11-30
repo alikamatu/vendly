@@ -758,6 +758,11 @@ export class PaymentsService {
           }),
     });
 
+    await this.paymentsRepository.updateTransactionPayoutStatus(
+      transactionId,
+      'PROCESSING',
+    );
+
     if (isEligibleForAuto) {
       try {
         await this.processTransferToSeller(
@@ -1589,6 +1594,13 @@ export class PaymentsService {
         processed_at: processedAt,
       },
     );
+
+    if (payout.transaction_id) {
+      await this.paymentsRepository.updateTransactionPayoutStatus(
+        payout.transaction_id,
+        'SUCCESS',
+      );
+    }
 
     // Ledger debit entry if not already recorded
     const ledgerRef = `LEDGER_PAYOUT_${payout.reference}`;

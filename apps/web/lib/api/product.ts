@@ -21,6 +21,8 @@ export interface BrowseProductsParams {
   search?: string;
   category?: string;
   subcategory?: string;
+  size?: string;
+  facet?: string;
   brand?: string;
   min_price?: number;
   max_price?: number;
@@ -101,7 +103,9 @@ export interface CreateProductInput {
   quantity_available?: string;
   status?: string;
   category: string;
+  category_id?: string;
   brand?: string;
+  variants?: { size_label: string; quantity: number }[];
   tags?: string[];
   attributes?: Record<string, any>;
   is_featured?: boolean;
@@ -124,6 +128,8 @@ export const productApi = {
     if (data.quantity_available) formData.append('quantity_available', data.quantity_available);
     if (data.status) formData.append('status', data.status);
     formData.append('category', data.category);
+    if (data.category_id) formData.append('category_id', data.category_id);
+    if (data.variants?.length) formData.append('variants', JSON.stringify(data.variants));
     if (data.brand) formData.append('brand', data.brand);
 
     if (data.tags) {
@@ -286,6 +292,8 @@ export const productApi = {
     if (data.quantity_available) formData.append('quantity_available', data.quantity_available);
     if (data.status) formData.append('status', data.status);
     if (data.category) formData.append('category', data.category);
+    if (data.category_id) formData.append('category_id', data.category_id);
+    if (data.variants?.length) formData.append('variants', JSON.stringify(data.variants));
     if (data.brand !== undefined) formData.append('brand', data.brand || '');
 
     if (data.tags) {

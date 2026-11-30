@@ -4,6 +4,7 @@ import {
   IsString,
   IsNumber,
   IsEnum,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -11,6 +12,12 @@ export enum ServiceAreaDto {
   SAME_CITY = 'SAME_CITY',
   NEARBY_STATES = 'NEARBY_STATES',
   NATIONWIDE = 'NATIONWIDE',
+}
+
+export enum FulfillmentModeDto {
+  PICKUP_ONLY = 'PICKUP_ONLY',
+  DELIVERY_ONLY = 'DELIVERY_ONLY',
+  BOTH = 'BOTH',
 }
 
 export enum DeliveryTimeDto {
@@ -40,11 +47,17 @@ export class CompleteLocationDto {
   @IsOptional()
   longitude?: number;
 
+  @IsEnum(FulfillmentModeDto, { message: 'Choose pickup, delivery, or both' })
+  @IsNotEmpty({ message: 'Choose pickup, delivery, or both' })
+  fulfillment_mode: FulfillmentModeDto;
+
+  @ValidateIf((dto) => dto.fulfillment_mode !== FulfillmentModeDto.PICKUP_ONLY)
   @IsEnum(ServiceAreaDto, { message: 'Invalid service area' })
   @IsNotEmpty({ message: 'Service area is required' })
-  service_area: ServiceAreaDto;
+  service_area?: ServiceAreaDto;
 
+  @ValidateIf((dto) => dto.fulfillment_mode !== FulfillmentModeDto.PICKUP_ONLY)
   @IsEnum(DeliveryTimeDto, { message: 'Invalid delivery time' })
   @IsNotEmpty({ message: 'Average delivery time is required' })
-  avg_delivery_time: DeliveryTimeDto;
+  avg_delivery_time?: DeliveryTimeDto;
 }

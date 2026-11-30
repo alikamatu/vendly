@@ -122,7 +122,13 @@ export class AdminOrderService {
             },
           },
           transaction: {
-            select: { reference: true, status: true, provider: true },
+            select: {
+              reference: true,
+              status: true,
+              provider: true,
+              payout_status: true,
+              payout: { select: { id: true, status: true } },
+            },
           },
         },
         orderBy: { created_at: 'desc' },

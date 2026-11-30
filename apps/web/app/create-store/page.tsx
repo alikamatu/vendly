@@ -41,6 +41,8 @@ import VerndlyAiOverlay from '@/components/ai/VerndlyAiOverlay';
 import VerndlyAiOnboardingBar from '@/components/onboarding/VerndlyAiOnboardingBar';
 import RegionCityPicker from '@/components/onboarding/RegionCityPicker';
 import ServiceAreaSelect from '@/components/onboarding/ServiceAreaSelect';
+import FulfillmentSelect from '@/components/onboarding/FulfillmentSelect';
+import type { FulfillmentMode } from '@/lib/api/onboarding';
 import UseCurrentLocation from '@/components/location/UseCurrentLocation';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
 import DeliveryTimeSelect from '@/components/onboarding/DeliveryTimeSelect';
@@ -394,6 +396,7 @@ export default function CreateStorePage() {
   const [region, setRegion] = useState('');
   const [area, setArea] = useState('');
   const [serviceArea, setServiceArea] = useState<ServiceArea | null>('SAME_CITY');
+  const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>('BOTH');
   const [sellerPoint, setSellerPoint] = useState<DevicePoint | null>(null);
   const [deliveryTime, setDeliveryTime] = useState<DeliveryTime | null>('SAME_DAY');
 
@@ -568,6 +571,7 @@ export default function CreateStorePage() {
           if (cd.location?.region) setRegion(cd.location.region);
           if (cd.area) setArea(cd.area);
           if (cd.service_area) setServiceArea(cd.service_area);
+          if (cd.fulfillment_mode) setFulfillmentMode(cd.fulfillment_mode);
           if (cd.avg_delivery_time) setDeliveryTime(cd.avg_delivery_time);
           if (cd.accepted_payment_methods?.length) {
             setPaymentMethods(cd.accepted_payment_methods);
@@ -705,15 +709,16 @@ export default function CreateStorePage() {
       toast.error('Please select your city in Ghana');
       return;
     }
-    if (!serviceArea) {
+    const delivers = fulfillmentMode !== 'PICKUP_ONLY';
+    if (delivers && !serviceArea) {
       toast.error('Please choose a delivery coverage radius');
       return;
     }
-    if (!deliveryTime) {
+    if (delivers && !deliveryTime) {
       toast.error('Please select an average delivery speed');
       return;
     }
-    if (storeDeliversNearby(serviceArea) && !sellerPoint) {
+    if (delivers && storeDeliversNearby(serviceArea) && !sellerPoint) {
       toast.error('Share your current location. Nearby delivery is matched by distance.');
       return;
     }
@@ -723,8 +728,9 @@ export default function CreateStorePage() {
       await onboardingApi.completeLocation(token, {
         location_id: locationId,
         area: area.trim() || undefined,
-        service_area: serviceArea,
-        avg_delivery_time: deliveryTime,
+        service_area: delivers ? serviceArea || undefined : undefined,
+        avg_delivery_time: delivers ? deliveryTime || undefined : undefined,
+        fulfillment_mode: fulfillmentMode,
         latitude: sellerPoint?.latitude,
         longitude: sellerPoint?.longitude,
       });
@@ -1180,6 +1186,8 @@ export default function CreateStorePage() {
                         </div>
                       )}
 
+                      <FulfillmentSelect value={fulfillmentMode} onChange={setFulfillmentMode} />
+
                       <RegionCityPicker
                         key={locationPickerKey}
                         initialRegion={region}
@@ -1202,19 +1210,44 @@ export default function CreateStorePage() {
                         />
                       </div>
 
-                      <UseCurrentLocation saved={sellerPoint != null} onPoint={setSellerPoint} />
-
-                      {/* Service Area */}
-                      <ServiceAreaSelect
-                        value={serviceArea}
-                        onChange={(val) => setServiceArea(val)}
+                      <UseCurrentLocation
+                        saved={sellerPoint != null}
+                        onPoint={async (point) => {
+                          setSellerPoint(point);
+                          const place = await storeApi.reversePlace(
+                            point.latitude,
+                            point.longitude,
+                          );
+                          if (place.region) setRegion(place.region);
+                          if (place.location_id) setLocationId(place.location_id);
+                          else if (place.region) setLocationId('');
+                          if (place.area) setArea(place.area);
+                          if (place.region || place.location_id) {
+                            setLocationPickerKey((key) => key + 1);
+                          }
+                          if (!place.location_id) {
+                            toast.error(
+                              'Location saved. Choose the matching city if it was not filled.',
+                            );
+                          }
+                        }}
                       />
+                      <p className="text-muted -mt-3 ml-1 text-xs">
+                        This point is your pickup spot and the start of delivery distance.
+                      </p>
 
-                      {/* Delivery Time */}
-                      <DeliveryTimeSelect
-                        value={deliveryTime}
-                        onChange={(val) => setDeliveryTime(val)}
-                      />
+                      {fulfillmentMode !== 'PICKUP_ONLY' && (
+                        <>
+                          <ServiceAreaSelect
+                            value={serviceArea}
+                            onChange={(val) => setServiceArea(val)}
+                          />
+                          <DeliveryTimeSelect
+                            value={deliveryTime}
+                            onChange={(val) => setDeliveryTime(val)}
+                          />
+                        </>
+                      )}
 
                       {/* Step 2 Actions */}
                       <div className="flex items-center gap-3 pt-3">

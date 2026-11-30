@@ -34,6 +34,16 @@ export class PaymentsRepository {
     });
   }
 
+  async updateTransactionPayoutStatus(
+    id: string,
+    payoutStatus: 'PENDING' | 'PROCESSING' | 'SUCCESS' | 'FAILED',
+  ) {
+    return this.prisma.transaction.update({
+      where: { id },
+      data: { payout_status: payoutStatus },
+    });
+  }
+
   async updateOrderStatus(id: string, status: string) {
     return this.prisma.order.update({
       where: { id },

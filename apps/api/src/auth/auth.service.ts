@@ -532,6 +532,9 @@ export class AuthService {
               user.seller_profile.accepted_payment_methods,
             payment_timing: user.seller_profile.payment_timing,
             service_area: user.seller_profile.service_area,
+            fulfillment_mode: user.seller_profile.fulfillment_mode,
+            delivery_free: user.seller_profile.delivery_free,
+            delivery_bands: user.seller_profile.delivery_bands,
             has_location:
               user.seller_profile.latitude != null &&
               user.seller_profile.longitude != null,

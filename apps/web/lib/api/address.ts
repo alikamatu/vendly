@@ -10,6 +10,8 @@ export interface Address {
   region: string | null;
   is_default: boolean;
   has_location?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export const addressApi = {

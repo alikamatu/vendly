@@ -32,6 +32,8 @@ import { productApi } from '@/lib/api/product';
 import { aiApi, AiPolishListingResult } from '@/lib/api/ai';
 import { useAuth } from '@/lib/contexts/auth-context';
 import VariantEditor from '@/components/dashboard/VariantEditor';
+import CatalogProductFields from '@/components/products/CatalogProductFields';
+import { catalogApi, type CatalogParent, type CatalogSchema } from '@/lib/api/catalog';
 import { resolveSizeFieldOptions } from '@/lib/shoe-sizing';
 import { toast } from 'sonner';
 import VerndlyAiIcon from '@/components/ai/VerndlyAiIcon';
@@ -64,9 +66,12 @@ export interface ProductFormData {
   quantity_available: string;
   status: 'draft' | 'active';
   category: string;
+  category_id?: string;
   brand: string;
   tags: string[];
-  attributes: Record<string, string>;
+  attributes: Record<string, any>;
+  variants?: { size_label: string; quantity: number }[];
+  sizeRows?: { size_label: string; quantity: string }[];
   is_featured: boolean;
 }
 
@@ -87,6 +92,22 @@ export interface ProductFormProps {
 }
 
 const DISCOUNT_PRESETS = [5, 10, 15, 20, 25, 50];
+
+function readCatalogAttributes(
+  raw: Record<string, any> | undefined,
+): Record<string, string | string[] | boolean> {
+  const next: Record<string, string | string[] | boolean> = {};
+  if (!raw) return next;
+  for (const [key, value] of Object.entries(raw)) {
+    if (['subcategory', 'dimensions', 'weight', 'color', 'size', 'sku', 'warranty'].includes(key)) {
+      continue;
+    }
+    if (typeof value === 'boolean' || typeof value === 'string') next[key] = value;
+    else if (typeof value === 'number') next[key] = String(value);
+    else if (Array.isArray(value)) next[key] = value.map(String);
+  }
+  return next;
+}
 
 const getInitialPricing = (data?: Partial<ProductFormData>) => {
   if (!data) return { basePrice: '', discountPercent: '' };
@@ -138,6 +159,20 @@ export default function ProductForm({
     attributes: initialData?.attributes || {},
     is_featured: Boolean(initialData?.is_featured),
   });
+
+  const [catalogTree, setCatalogTree] = useState<CatalogParent[]>([]);
+  const [catalogSubcategory, setCatalogSubcategory] = useState(
+    typeof initialData?.attributes?.subcategory === 'string'
+      ? initialData.attributes.subcategory
+      : '',
+  );
+  const [catalogAttributes, setCatalogAttributes] = useState<
+    Record<string, string | string[] | boolean>
+  >(() => readCatalogAttributes(initialData?.attributes));
+  const [sizeRows, setSizeRows] = useState<{ size_label: string; quantity: string }[]>(
+    initialData?.sizeRows || [],
+  );
+  const [catalogSchema, setCatalogSchema] = useState<CatalogSchema | null>(null);
 
   const [tagInput, setTagInput] = useState('');
   const [images, setImages] = useState<File[]>([]);
@@ -258,6 +293,10 @@ export default function ProductForm({
         }
       })
       .catch(() => toast.error('Failed to load categories'));
+    catalogApi
+      .tree()
+      .then((tree) => setCatalogTree(Array.isArray(tree) ? tree : []))
+      .catch(() => setCatalogTree([]));
   }, [isEdit]);
 
   useEffect(() => {
@@ -273,9 +312,15 @@ export default function ProductForm({
   }, [formData.category, categories]);
 
   const categoryOptions: SelectOption[] = useMemo(
-    () => categories.map((c) => ({ value: c.name, label: c.name })),
-    [categories],
+    () =>
+      (catalogTree.length ? catalogTree : categories).map((c) => ({
+        value: c.name,
+        label: c.name,
+      })),
+    [catalogTree, categories],
   );
+  const catalogParent = catalogTree.find((parent) => parent.name === formData.category);
+  const catalogChild = catalogParent?.children.find((child) => child.name === catalogSubcategory);
 
   const brandOptions: SelectOption[] = useMemo(
     () => categoryBrands.map((b) => ({ value: b.name, label: b.name })),
@@ -292,6 +337,9 @@ export default function ProductForm({
         },
         {},
       );
+      setCatalogSubcategory('');
+      setCatalogAttributes({});
+      setSizeRows([]);
       setFormData((prev) => ({
         ...prev,
         category: catName,
@@ -513,15 +561,35 @@ export default function ProductForm({
     const finalSellingPrice = hasValidDiscount ? calculatedSellingPrice : baseNum.toFixed(2);
     const finalOriginalPrice = hasValidDiscount ? baseNum.toFixed(2) : '';
 
+    const parent = catalogTree.find((entry) => entry.name === formData.category);
+    const child = parent?.children.find((entry) => entry.name === catalogSubcategory);
+    const catalogPayload = { ...catalogAttributes };
+    if (formData.brand.trim() && (catalogPayload.brand == null || catalogPayload.brand === '')) {
+      catalogPayload.brand = formData.brand.trim();
+    }
+    const sizePayload = sizeRows
+      .map((row) => ({ size_label: row.size_label, quantity: Number(row.quantity) }))
+      .filter((row) => row.size_label);
+    const stockTotal = sizePayload.reduce(
+      (sum, row) => sum + (Number.isFinite(row.quantity) ? row.quantity : 0),
+      0,
+    );
     const payloadData: ProductFormData = {
       ...formData,
       title: formData.title.trim(),
       description: formData.description.trim(),
       price: finalSellingPrice,
       original_price: finalOriginalPrice,
-      quantity_available: String(qtyNum),
+      quantity_available: sizePayload.length ? String(stockTotal) : String(qtyNum),
       category: formData.category || categories[0]?.name || 'General',
+      category_id: child?.id,
       status: formData.status || 'active',
+      attributes: child ? { ...catalogPayload, subcategory: child.name } : formData.attributes,
+      brand: (typeof catalogPayload.brand === 'string'
+        ? catalogPayload.brand
+        : formData.brand
+      ).trim(),
+      variants: sizePayload.length ? sizePayload : undefined,
     };
 
     await onSubmit({
@@ -887,7 +955,60 @@ export default function ProductForm({
           )}
         </div>
 
-        {selectedCategory?.fields && selectedCategory.fields.length > 0 && (
+        {catalogParent && catalogParent.children.length > 0 && (
+          <div className="space-y-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
+              Subcategory
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {catalogParent.children.map((child) => {
+                const selected = catalogSubcategory === child.name;
+                return (
+                  <button
+                    key={child.id}
+                    type="button"
+                    onClick={() => {
+                      if (
+                        catalogSubcategory &&
+                        catalogSubcategory !== child.name &&
+                        (Object.keys(catalogAttributes).length > 0 || sizeRows.length > 0) &&
+                        !window.confirm(
+                          'Changing the subcategory clears details and sizes that no longer apply.',
+                        )
+                      ) {
+                        return;
+                      }
+                      setCatalogSubcategory(selected ? '' : child.name);
+                      if (!selected) {
+                        setCatalogAttributes({});
+                        setSizeRows([]);
+                      }
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      selected
+                        ? 'bg-[var(--color-foreground)] text-[var(--color-background)]'
+                        : 'bg-[var(--color-surface)] text-[var(--color-muted)]'
+                    }`}
+                  >
+                    {child.name}
+                  </button>
+                );
+              })}
+            </div>
+            {catalogChild && (
+              <CatalogProductFields
+                categoryId={catalogChild.id}
+                attributes={catalogAttributes}
+                sizes={sizeRows}
+                onAttributesChange={setCatalogAttributes}
+                onSizesChange={setSizeRows}
+                onSchema={setCatalogSchema}
+              />
+            )}
+          </div>
+        )}
+
+        {!catalogChild && selectedCategory?.fields && selectedCategory.fields.length > 0 && (
           <div className="border-[var(--color-border)]/50 space-y-4 border-t pt-2">
             <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
               {formData.category} Specifications
@@ -1106,22 +1227,24 @@ export default function ProductForm({
         </div>
 
         <div className="grid grid-cols-1 gap-4 pt-1 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
-              Quantity Available{' '}
-              <span className="font-normal text-[var(--color-muted)]">(Optional)</span>
-            </label>
-            <Input
-              type="number"
-              min="0"
-              step="1"
-              value={formData.quantity_available}
-              onChange={(e) => setFormData({ ...formData, quantity_available: e.target.value })}
-              placeholder="1"
-              className="h-12 rounded-2xl text-xs font-normal"
-            />
-            <p className="text-[10px] text-[var(--color-muted)]">Defaults to 1 unit in stock</p>
-          </div>
+          {(!catalogSchema || catalogSchema.size_scheme === 'none') && (
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
+                Quantity Available{' '}
+                <span className="font-normal text-[var(--color-muted)]">(Optional)</span>
+              </label>
+              <Input
+                type="number"
+                min="0"
+                step="1"
+                value={formData.quantity_available}
+                onChange={(e) => setFormData({ ...formData, quantity_available: e.target.value })}
+                placeholder="1"
+                className="h-12 rounded-2xl text-xs font-normal"
+              />
+              <p className="text-[10px] text-[var(--color-muted)]">Defaults to 1 unit in stock</p>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
@@ -1356,7 +1479,7 @@ export default function ProductForm({
         </div>
       </Card>
 
-      {isEdit && productId && (
+      {isEdit && productId && (!catalogSchema || catalogSchema.size_scheme === 'none') && (
         <Card
           className="relative z-10 space-y-6 overflow-visible rounded-3xl border border-[var(--color-border)] p-6 md:p-8"
           hoverEffect={false}

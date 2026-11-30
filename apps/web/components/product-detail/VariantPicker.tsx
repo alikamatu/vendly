@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import React, { useMemo } from "react";
+import React, { useMemo } from 'react';
 
 export interface ProductVariant {
   id: string;
@@ -23,20 +23,53 @@ interface Props {
  * combinations that don't exist or are out of stock, so the buyer can't pick
  * an invalid variant.
  */
-export default function VariantPicker({ variants, selected, onChange }: Props) {
-  const axes = useMemo(() => {
-    const axisSet = new Map<string, Set<string>>();
-    for (const v of variants) {
-      for (const [k, val] of Object.entries(v.attributes || {})) {
-        if (!axisSet.has(k)) axisSet.set(k, new Set());
-        axisSet.get(k)!.add(val);
-      }
+export function variantAxes(variants: ProductVariant[]) {
+  const axisSet = new Map<string, Set<string>>();
+  for (const variant of variants) {
+    for (const [key, value] of Object.entries(variant.attributes || {})) {
+      if (value == null || String(value).trim() === '') continue;
+      if (!axisSet.has(key)) axisSet.set(key, new Set());
+      axisSet.get(key)!.add(String(value));
     }
-    return Array.from(axisSet.entries()).map(([key, set]) => ({
-      key,
-      values: Array.from(set).sort(),
-    }));
-  }, [variants]);
+  }
+  return Array.from(axisSet.entries()).map(([key, set]) => ({
+    key,
+    values: Array.from(set).sort(),
+  }));
+}
+
+/** True when the buyer must pick size, colour, or another variant axis. */
+export function needsVariantChoice(variants: ProductVariant[]) {
+  return variantAxes(variants).length > 0;
+}
+
+export function normalizeChoiceVariants(raw: unknown): ProductVariant[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((row: any) => row && typeof row === 'object' && row.is_active !== false)
+    .map((row: any) => {
+      const attributes: Record<string, string> = {};
+      const source = row.attributes && typeof row.attributes === 'object' ? row.attributes : {};
+      for (const [key, value] of Object.entries(source)) {
+        if (value == null || typeof value === 'object') continue;
+        const text = String(value).trim();
+        if (text) attributes[key] = text;
+      }
+      if (row.size_label && !attributes.size) attributes.size = String(row.size_label);
+      return {
+        id: String(row.id),
+        sku: row.sku ?? null,
+        attributes,
+        price: row.price != null ? String(row.price) : null,
+        quantity_available: Number(row.quantity_available) || 0,
+        image_url: row.image_url ?? null,
+        is_active: true,
+      };
+    });
+}
+
+export default function VariantPicker({ variants, selected, onChange }: Props) {
+  const axes = useMemo(() => variantAxes(variants), [variants]);
 
   if (!variants.length || !axes.length) return null;
 
@@ -59,35 +92,38 @@ export default function VariantPicker({ variants, selected, onChange }: Props) {
     <div className="space-y-3">
       {axes.map((axis) => (
         <div key={axis.key}>
-          <div className="text-[10px] uppercase tracking-wider text-muted mb-1.5">
+          <div className="text-muted mb-1.5 text-[10px] uppercase tracking-wider">
             {axis.key}
             {selected[axis.key] && (
-              <span className="ml-2 text-foreground/80 normal-case">
-                {selected[axis.key]}
-              </span>
+              <span className="text-foreground/80 ml-2 normal-case">{selected[axis.key]}</span>
             )}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {axis.values.map((val) => {
               const active = selected[axis.key] === val;
               const available = isAvailable(axis.key, val);
+              const stock = variants
+                .filter((variant) => variant.is_active && variant.attributes[axis.key] === val)
+                .reduce((sum, variant) => sum + variant.quantity_available, 0);
               return (
                 <button
                   key={val}
                   type="button"
                   disabled={!available}
-                  onClick={() =>
-                    onChange({ ...selected, [axis.key]: val })
-                  }
-                  className={`px-3 py-1.5 rounded-lg text-xs border transition ${
+                  onClick={() => onChange({ ...selected, [axis.key]: val })}
+                  className={`rounded-lg border px-3 py-1.5 text-xs transition ${
                     active
-                      ? "border-primary bg-primary/10 text-primary"
+                      ? 'border-primary bg-primary/10 text-primary'
                       : available
-                        ? "border-border hover:border-foreground/40"
-                        : "border-border/40 text-muted/50 line-through cursor-not-allowed"
+                        ? 'border-border hover:border-foreground/40'
+                        : 'border-border/40 text-muted/50 cursor-not-allowed'
                   }`}
                 >
                   {val}
+                  {!available && <span className="ml-1 text-[10px]">Out of stock</span>}
+                  {available && stock > 0 && stock <= 3 && (
+                    <span className="ml-1 text-[10px]">Only {stock} left</span>
+                  )}
                 </button>
               );
             })}

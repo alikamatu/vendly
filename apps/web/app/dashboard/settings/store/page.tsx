@@ -44,6 +44,7 @@ import { storeApi } from '@/lib/api/store';
 import { aiApi, AiDraftStorefrontResult } from '@/lib/api/ai';
 import { onboardingApi, LocationCity } from '@/lib/api/onboarding';
 import UseCurrentLocation from '@/components/location/UseCurrentLocation';
+import FulfillmentSelect, { type FulfillmentMode } from '@/components/onboarding/FulfillmentSelect';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
 import { toast } from 'sonner';
 import { guardPhoneKeyDown, sanitizePhoneNumber } from '@/lib/utils/phone';
@@ -162,6 +163,32 @@ const MOMO_PROVIDERS = [
   { id: 'airteltigo', name: 'AirtelTigo Money', code: 'ATL' },
 ];
 
+function asDeliveryBands(value: unknown): { up_to_km: number; fee: number }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((row) => ({
+      up_to_km: Number((row as { up_to_km?: unknown })?.up_to_km),
+      fee: Number((row as { fee?: unknown })?.fee),
+    }))
+    .filter(
+      (row) =>
+        Number.isFinite(row.up_to_km) &&
+        row.up_to_km > 0 &&
+        Number.isFinite(row.fee) &&
+        row.fee >= 0,
+    )
+    .slice(0, 4);
+}
+
+function defaultDeliveryBands(serviceArea: string) {
+  const far = serviceArea === 'NEARBY_STATES' ? 80 : serviceArea === 'NATIONWIDE' ? 100 : 25;
+  return [
+    { up_to_km: 5, fee: 15 },
+    { up_to_km: 15, fee: 25 },
+    { up_to_km: far, fee: 40 },
+  ];
+}
+
 /* ─── Page ───────────────────────────────────────────────────────────── */
 export default function StoreSettingsPage() {
   const { user, token, refreshUser } = useAuth();
@@ -192,6 +219,9 @@ export default function StoreSettingsPage() {
     payment_timing: seller?.payment_timing || '',
     service_area: seller?.service_area || '',
     avg_delivery_time: seller?.avg_delivery_time || '',
+    fulfillment_mode: (seller?.fulfillment_mode || 'BOTH') as FulfillmentMode,
+    delivery_free: Boolean(seller?.delivery_free),
+    delivery_bands: asDeliveryBands(seller?.delivery_bands),
     bank_name: seller?.bank_name || '',
     bank_code: seller?.bank_code || '',
     account_number: seller?.account_number || '',
@@ -414,6 +444,9 @@ export default function StoreSettingsPage() {
       payment_timing: seller.payment_timing || '',
       service_area: seller.service_area || '',
       avg_delivery_time: seller.avg_delivery_time || '',
+      fulfillment_mode: (seller.fulfillment_mode || 'BOTH') as FulfillmentMode,
+      delivery_free: Boolean(seller.delivery_free),
+      delivery_bands: asDeliveryBands(seller.delivery_bands),
       bank_name: seller.bank_name || '',
       bank_code: seller.bank_code || '',
       account_number: seller.account_number || '',
@@ -484,7 +517,12 @@ export default function StoreSettingsPage() {
     setIsLoading(true);
     setMessage(null);
 
-    if (storeDeliversNearby(formData.service_area) && !seller?.has_location && !sellerPoint) {
+    if (
+      formData.fulfillment_mode !== 'PICKUP_ONLY' &&
+      storeDeliversNearby(formData.service_area) &&
+      !seller?.has_location &&
+      !sellerPoint
+    ) {
       toast.error('Share your current location. Nearby delivery is matched by distance.');
       setIsLoading(false);
       return;
@@ -809,6 +847,11 @@ export default function StoreSettingsPage() {
           </div>
 
           <div className="space-y-6">
+            <FulfillmentSelect
+              value={formData.fulfillment_mode}
+              onChange={(mode) => setFormData({ ...formData, fulfillment_mode: mode })}
+            />
+
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
@@ -921,101 +964,284 @@ export default function StoreSettingsPage() {
 
             <UseCurrentLocation
               saved={Boolean(seller?.has_location) || sellerPoint != null}
-              onPoint={setSellerPoint}
+              onPoint={async (point) => {
+                setSellerPoint(point);
+                const place = await storeApi.reversePlace(point.latitude, point.longitude);
+                if (place.region) setSelectedRegion(place.region);
+                setFormData((current) => ({
+                  ...current,
+                  location_id: place.location_id || (place.region ? '' : current.location_id),
+                  area: place.area || current.area,
+                  location: place.address || current.location,
+                }));
+                if (!place.location_id) {
+                  toast.error('Location saved. Choose the matching city if it was not filled.');
+                }
+              }}
             />
+            <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
+              This point is your pickup spot and the start of delivery distance.
+            </p>
 
-            {/* Service Area */}
-            <div className="space-y-3">
-              <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
-                Service Area
-              </label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {SERVICE_AREAS.map((sa) => {
-                  const isSelected = formData.service_area === sa.id;
-                  const Icon = sa.icon;
-                  return (
-                    <button
-                      key={sa.id}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, service_area: sa.id })}
-                      className="flex flex-col items-center gap-2 rounded-2xl border-2 p-4 text-center transition-all duration-200"
-                      style={{
-                        borderColor: isSelected
-                          ? 'var(--color-accent)'
-                          : 'color-mix(in srgb, var(--color-border) 40%, transparent)',
-                        backgroundColor: isSelected
-                          ? 'color-mix(in srgb, var(--color-accent) 5%, transparent)'
-                          : 'color-mix(in srgb, var(--color-background) 50%, transparent)',
-                      }}
+            {formData.fulfillment_mode !== 'PICKUP_ONLY' && (
+              <>
+                {/* Service Area */}
+                <div className="space-y-3">
+                  <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
+                    Service Area
+                  </label>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {SERVICE_AREAS.map((sa) => {
+                      const isSelected = formData.service_area === sa.id;
+                      const Icon = sa.icon;
+                      return (
+                        <button
+                          key={sa.id}
+                          type="button"
+                          onClick={() => setFormData({ ...formData, service_area: sa.id })}
+                          className="flex flex-col items-center gap-2 rounded-2xl border-2 p-4 text-center transition-all duration-200"
+                          style={{
+                            borderColor: isSelected
+                              ? 'var(--color-accent)'
+                              : 'color-mix(in srgb, var(--color-border) 40%, transparent)',
+                            backgroundColor: isSelected
+                              ? 'color-mix(in srgb, var(--color-accent) 5%, transparent)'
+                              : 'color-mix(in srgb, var(--color-background) 50%, transparent)',
+                          }}
+                        >
+                          <div
+                            className="rounded-xl p-2 transition-colors duration-200"
+                            style={{
+                              backgroundColor: isSelected
+                                ? 'color-mix(in srgb, var(--color-accent) 15%, transparent)'
+                                : 'color-mix(in srgb, var(--color-muted) 10%, transparent)',
+                              color: isSelected ? 'var(--color-accent)' : 'var(--color-muted)',
+                            }}
+                          >
+                            <Icon size={16} />
+                          </div>
+                          <p
+                            className="text-[11px] font-normal"
+                            style={{ color: 'var(--color-foreground)' }}
+                          >
+                            {sa.label}
+                          </p>
+                          <p
+                            className="text-[9px] font-medium leading-tight"
+                            style={{ color: 'var(--color-muted)' }}
+                          >
+                            {sa.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
+                    Delivery pricing
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        delivery_free: !prev.delivery_free,
+                        delivery_bands:
+                          prev.delivery_free && prev.delivery_bands.length === 0
+                            ? defaultDeliveryBands(prev.service_area)
+                            : prev.delivery_bands,
+                      }))
+                    }
+                    className="flex w-full items-center justify-between rounded-2xl border-2 px-4 py-3 text-left"
+                    style={{
+                      borderColor: formData.delivery_free
+                        ? 'var(--color-accent)'
+                        : 'color-mix(in srgb, var(--color-border) 40%, transparent)',
+                      backgroundColor: formData.delivery_free
+                        ? 'color-mix(in srgb, var(--color-accent) 5%, transparent)'
+                        : 'transparent',
+                    }}
+                  >
+                    <span className="text-[11px]" style={{ color: 'var(--color-foreground)' }}>
+                      {formData.delivery_free
+                        ? 'Free delivery is on for every address'
+                        : 'Charge by distance'}
+                    </span>
+                    <span
+                      className="text-[10px] font-semibold"
+                      style={{ color: 'var(--color-accent)' }}
                     >
-                      <div
-                        className="rounded-xl p-2 transition-colors duration-200"
-                        style={{
-                          backgroundColor: isSelected
-                            ? 'color-mix(in srgb, var(--color-accent) 15%, transparent)'
-                            : 'color-mix(in srgb, var(--color-muted) 10%, transparent)',
-                          color: isSelected ? 'var(--color-accent)' : 'var(--color-muted)',
-                        }}
-                      >
-                        <Icon size={16} />
-                      </div>
+                      {formData.delivery_free ? 'Free' : 'Priced'}
+                    </span>
+                  </button>
+                  {!formData.delivery_free && (
+                    <div className="space-y-2">
+                      {formData.delivery_bands.map((band, index) => (
+                        <div key={index} className="flex items-center gap-2">
+                          <span className="text-[10px]" style={{ color: 'var(--color-muted)' }}>
+                            Up to
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={band.up_to_km}
+                            onChange={(event) => {
+                              const up_to_km = Number(event.target.value);
+                              setFormData((prev) => ({
+                                ...prev,
+                                delivery_bands: prev.delivery_bands.map((item, itemIndex) =>
+                                  itemIndex === index ? { ...item, up_to_km } : item,
+                                ),
+                              }));
+                            }}
+                            className="h-10 w-20 rounded-xl px-3 text-[11px] outline-none"
+                            style={{
+                              backgroundColor:
+                                'color-mix(in srgb, var(--color-background) 50%, transparent)',
+                              color: 'var(--color-foreground)',
+                            }}
+                          />
+                          <span className="text-[10px]" style={{ color: 'var(--color-muted)' }}>
+                            km
+                          </span>
+                          <span className="text-[10px]" style={{ color: 'var(--color-muted)' }}>
+                            GH₵
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.5"
+                            value={band.fee}
+                            onChange={(event) => {
+                              const fee = Number(event.target.value);
+                              setFormData((prev) => ({
+                                ...prev,
+                                delivery_bands: prev.delivery_bands.map((item, itemIndex) =>
+                                  itemIndex === index ? { ...item, fee } : item,
+                                ),
+                              }));
+                            }}
+                            className="h-10 w-24 rounded-xl px-3 text-[11px] outline-none"
+                            style={{
+                              backgroundColor:
+                                'color-mix(in srgb, var(--color-background) 50%, transparent)',
+                              color: 'var(--color-foreground)',
+                            }}
+                          />
+                          {formData.delivery_bands.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  delivery_bands: prev.delivery_bands.filter(
+                                    (_, itemIndex) => itemIndex !== index,
+                                  ),
+                                }))
+                              }
+                              className="text-[10px]"
+                              style={{ color: 'var(--color-muted)' }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      {formData.delivery_bands.length < 4 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => {
+                              const last = prev.delivery_bands[prev.delivery_bands.length - 1];
+                              return {
+                                ...prev,
+                                delivery_bands: [
+                                  ...prev.delivery_bands,
+                                  {
+                                    up_to_km: (last?.up_to_km || 5) + 10,
+                                    fee: (last?.fee || 0) + 10,
+                                  },
+                                ],
+                              };
+                            })
+                          }
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--color-accent)' }}
+                        >
+                          Add a farther band
+                        </button>
+                      )}
+                      {formData.delivery_bands.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              delivery_bands: defaultDeliveryBands(prev.service_area),
+                            }))
+                          }
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--color-accent)' }}
+                        >
+                          Add distance prices
+                        </button>
+                      )}
                       <p
-                        className="text-[11px] font-normal"
-                        style={{ color: 'var(--color-foreground)' }}
-                      >
-                        {sa.label}
-                      </p>
-                      <p
-                        className="text-[9px] font-medium leading-tight"
+                        className="text-[10px] leading-relaxed"
                         style={{ color: 'var(--color-muted)' }}
                       >
-                        {sa.description}
+                        Checkout measures the buyer’s address and uses the first band that covers
+                        that distance. A GH₵ 0 band is free for that range. Pickup stays free.
                       </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                    </div>
+                  )}
+                </div>
 
-            {/* Average Delivery Time */}
-            <div className="space-y-3">
-              <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
-                Average Delivery Time
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {DELIVERY_TIMES.map((dt) => {
-                  const isSelected = formData.avg_delivery_time === dt.id;
-                  const Icon = dt.icon;
-                  return (
-                    <button
-                      key={dt.id}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, avg_delivery_time: dt.id })}
-                      className="inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 text-left transition-all duration-200"
-                      style={{
-                        borderColor: isSelected
-                          ? 'var(--color-accent)'
-                          : 'color-mix(in srgb, var(--color-border) 40%, transparent)',
-                        backgroundColor: isSelected
-                          ? 'color-mix(in srgb, var(--color-accent) 5%, transparent)'
-                          : 'color-mix(in srgb, var(--color-background) 50%, transparent)',
-                      }}
-                    >
-                      <Icon
-                        size={14}
-                        style={{ color: isSelected ? 'var(--color-accent)' : 'var(--color-muted)' }}
-                      />
-                      <span
-                        className="text-[11px] font-normal"
-                        style={{ color: 'var(--color-foreground)' }}
-                      >
-                        {dt.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                {/* Average Delivery Time */}
+                <div className="space-y-3">
+                  <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
+                    Average Delivery Time
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {DELIVERY_TIMES.map((dt) => {
+                      const isSelected = formData.avg_delivery_time === dt.id;
+                      const Icon = dt.icon;
+                      return (
+                        <button
+                          key={dt.id}
+                          type="button"
+                          onClick={() => setFormData({ ...formData, avg_delivery_time: dt.id })}
+                          className="inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 text-left transition-all duration-200"
+                          style={{
+                            borderColor: isSelected
+                              ? 'var(--color-accent)'
+                              : 'color-mix(in srgb, var(--color-border) 40%, transparent)',
+                            backgroundColor: isSelected
+                              ? 'color-mix(in srgb, var(--color-accent) 5%, transparent)'
+                              : 'color-mix(in srgb, var(--color-background) 50%, transparent)',
+                          }}
+                        >
+                          <Icon
+                            size={14}
+                            style={{
+                              color: isSelected ? 'var(--color-accent)' : 'var(--color-muted)',
+                            }}
+                          />
+                          <span
+                            className="text-[11px] font-normal"
+                            style={{ color: 'var(--color-foreground)' }}
+                          >
+                            {dt.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">

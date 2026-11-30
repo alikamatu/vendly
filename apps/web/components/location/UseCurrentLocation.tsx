@@ -10,7 +10,7 @@ export default function UseCurrentLocation({
   onPoint,
 }: {
   saved?: boolean;
-  onPoint: (point: DevicePoint) => void;
+  onPoint: (point: DevicePoint) => void | Promise<void>;
 }) {
   const [reading, setReading] = useState(false);
   const ready = Boolean(saved);
@@ -22,9 +22,9 @@ export default function UseCurrentLocation({
       onClick={() => {
         setReading(true);
         readDeviceLocation()
-          .then((point) => {
-            onPoint(point);
+          .then(async (point) => {
             toast.success('Location saved on this device.');
+            await onPoint(point);
           })
           .catch((err: unknown) => {
             toast.error(err instanceof Error ? err.message : 'Could not read your location.');
