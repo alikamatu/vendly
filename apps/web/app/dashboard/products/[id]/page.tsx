@@ -147,8 +147,8 @@ export default function ManageProductPage() {
     if (!token) return;
     setDeleting(true);
     try {
-      await productApi.deleteProduct(token, product.id);
-      toast.success('Product removed permanently.');
+      const result = await productApi.deleteProduct(token, product.id);
+      toast.success(result.message || 'Product removed permanently.');
       router.push('/dashboard/products');
     } catch (e: any) {
       toast.error(e?.message || "Couldn't delete product");
@@ -841,7 +841,7 @@ export default function ManageProductPage() {
         onClose={() => setConfirmDelete(false)}
         onConfirm={handleDelete}
         title="Delete Product Listing"
-        description="Are you sure you want to permanently delete this product? All media and variant configurations will be deleted immediately. This action cannot be undone."
+        description="If this product has no orders it is deleted. If it already appears on orders it is archived so those orders stay intact. It cannot be removed while an order is paid, processing, or in escrow."
         confirmText="Delete Listing"
         variant="danger"
         isLoading={deleting}

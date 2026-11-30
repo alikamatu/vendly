@@ -24,11 +24,20 @@ export interface CartItem {
 }
 
 /** Composite key — items with different variantIds are distinct cart entries. */
-function cartKey(productId: string, variantId?: string | null) {
-  return variantId ? `${productId}::${variantId}` : productId;
+function cartKey(productId: string, variantId?: string | null, variantLabel?: string | null) {
+  const base = variantId ? `${productId}::${variantId}` : productId;
+  const label = (variantLabel || '').trim();
+  return label ? `${base}::${label}` : base;
+}
+export function cartItemKey(item: {
+  productId: string;
+  variantId?: string | null;
+  variantLabel?: string | null;
+}) {
+  return cartKey(item.productId, item.variantId, item.variantLabel);
 }
 function itemKey(i: CartItem) {
-  return cartKey(i.productId, i.variantId ?? null);
+  return cartItemKey(i);
 }
 
 type CartState = CartItem[];
@@ -123,13 +132,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         toast.error('You cannot purchase your own product.');
         return false;
       }
-      const key = cartKey(item.productId, item.variantId ?? null);
+      const key = cartItemKey(item);
+      const reserved = items
+        .filter(
+          (row) =>
+            row.productId === item.productId &&
+            (row.variantId ?? null) === (item.variantId ?? null) &&
+            itemKey(row) !== key,
+        )
+        .reduce((sum, row) => sum + row.quantity, 0);
       const incomingMax =
         typeof item.maxStock === 'number' && Number.isFinite(item.maxStock)
           ? Math.max(0, Math.floor(item.maxStock))
           : null;
 
-      if (incomingMax !== null && incomingMax <= 0) {
+      if (incomingMax !== null && (incomingMax <= 0 || reserved >= incomingMax)) {
         toast.error(`${item.title} is out of stock.`);
         return false;
       }
@@ -143,7 +160,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             : null;
 
       if (existing) {
-        if (effectiveMax !== null && existing.quantity >= effectiveMax) {
+        const room = effectiveMax !== null ? effectiveMax - reserved : null;
+        if (room !== null && existing.quantity >= room) {
           toast.error(
             effectiveMax === 1
               ? `Only 1 of "${item.title}" is available in stock.`
@@ -156,8 +174,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             itemKey(i) === key
               ? {
                   ...i,
-                  quantity:
-                    effectiveMax !== null ? Math.min(effectiveMax, i.quantity + 1) : i.quantity + 1,
+                  quantity: room !== null ? Math.min(room, i.quantity + 1) : i.quantity + 1,
                   ...(effectiveMax !== null ? { maxStock: effectiveMax } : {}),
                 }
               : i,

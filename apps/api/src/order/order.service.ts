@@ -357,6 +357,7 @@ export class OrderService {
 
       orderItemsData.push({
         product_id: product.id,
+        seller_id: product.seller_id,
         product_title: product.title,
         variant_id: variantId,
         quantity: item.quantity,
@@ -619,25 +620,20 @@ export class OrderService {
       throw new NotFoundException('Seller profile not found');
     }
 
-    // Find orders containing items from this seller
-    // Note: The schema has Order -> OrderItem -> Product -> Seller
+    // Find orders containing items sold by this seller.
     const orders = await this.prisma.order.findMany({
       where: {
         status: { not: 'AWAITING_PAYMENT' }, // Sellers only see orders ready to be processed
         items: {
           some: {
-            product: {
-              seller_id: seller.id,
-            },
+            seller_id: seller.id,
           },
         },
       },
       include: {
         items: {
           where: {
-            product: {
-              seller_id: seller.id,
-            },
+            seller_id: seller.id,
           },
           include: {
             product: {
@@ -704,9 +700,7 @@ export class OrderService {
       include: {
         items: {
           where: {
-            product: {
-              seller_id: seller.id,
-            },
+            seller_id: seller.id,
           },
           include: {
             product: true,
@@ -776,9 +770,7 @@ export class OrderService {
       include: {
         items: {
           where: {
-            product: {
-              seller_id: seller.id,
-            },
+            seller_id: seller.id,
           },
         },
         transaction: {
@@ -1099,9 +1091,7 @@ export class OrderService {
 
     if (!isAdmin) {
       if (!seller) throw new NotFoundException('Seller profile not found');
-      const ownsItem = order.items.some(
-        (it) => it.product?.seller_id === seller.id,
-      );
+      const ownsItem = order.items.some((it) => it.seller_id === seller.id);
       if (!ownsItem)
         throw new BadRequestException('Unauthorized access to this order');
     }
@@ -1434,6 +1424,7 @@ export class OrderService {
       include: {
         items: {
           include: {
+            seller: { select: { user_id: true } },
             product: {
               select: {
                 seller: {
@@ -1452,7 +1443,9 @@ export class OrderService {
 
     const isBuyer = order.buyer_id === userId;
     const isSeller = order.items.some(
-      (item: any) => item.product?.seller?.user_id === userId,
+      (item) =>
+        item.seller?.user_id === userId ||
+        item.product?.seller?.user_id === userId,
     );
     if (!isBuyer && !isSeller) {
       throw new BadRequestException('You are not authorized for this order');
@@ -1901,7 +1894,7 @@ export class OrderService {
       include: {
         return_request: true,
         items: {
-          where: { product: { seller_id: seller.id } },
+          where: { seller_id: seller.id },
         },
       },
     });
@@ -2044,7 +2037,7 @@ export class OrderService {
       where: { id: orderId },
       include: {
         return_request: true,
-        items: { where: { product: { seller_id: seller.id } } },
+        items: { where: { seller_id: seller.id } },
       },
     });
     if (!order || order.items.length === 0) {

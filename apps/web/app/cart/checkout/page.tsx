@@ -18,7 +18,7 @@ import Input from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
 import Alert from '@/components/ui/Alert';
 import { isOwnStore } from '@/lib/utils/ownership';
-import { useCart } from '@/lib/contexts/cart-context';
+import { useCart, cartItemKey } from '@/lib/contexts/cart-context';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { storeApi, type DeliveryBand } from '@/lib/api/store';
 import { productApi } from '@/lib/api/product';
@@ -156,11 +156,11 @@ export default function CheckoutPage() {
     if (!group || isCheckingStock) return [];
     const issues: Array<{ key: string; title: string; requested: number; available: number }> = [];
     for (const item of group.items) {
-      const key = item.variantId ? `${item.productId}::${item.variantId}` : item.productId;
-      const avail = liveStocks[key];
+      const stockKey = item.variantId ? `${item.productId}::${item.variantId}` : item.productId;
+      const avail = liveStocks[stockKey];
       if (typeof avail === 'number' && item.quantity > avail) {
         issues.push({
-          key,
+          key: cartItemKey(item),
           title: item.title,
           requested: item.quantity,
           available: Math.max(0, avail),
@@ -406,8 +406,7 @@ export default function CheckoutPage() {
       );
 
       group.items.forEach((item) => {
-        const key = item.variantId ? `${item.productId}::${item.variantId}` : item.productId;
-        removeItem(key);
+        removeItem(cartItemKey(item));
       });
 
       const orderId = result.orderId || result.id;

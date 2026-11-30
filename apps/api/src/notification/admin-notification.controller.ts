@@ -1,18 +1,25 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  Patch,
   Post,
   Query,
   UseGuards,
-  DefaultValuePipe,
-  ParseIntPipe,
 } from '@nestjs/common';
 import { NotificationService } from './notification.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
-import { IsIn, IsOptional, IsString as IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString as IsString,
+  MaxLength,
+} from 'class-validator';
 
 class BroadcastDto {
   @IsString()
@@ -31,6 +38,20 @@ class BroadcastDto {
   @IsOptional()
   @IsIn(['USER', 'SELLER', 'ADMIN'])
   role?: 'USER' | 'SELLER' | 'ADMIN';
+}
+
+class UpdateNotificationDto {
+  @IsOptional()
+  @IsBoolean()
+  archived?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  saved?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  is_read?: boolean;
 }
 
 class DirectDto {
@@ -65,10 +86,33 @@ export class AdminNotificationController {
   @Get()
   list(
     @Query('cursor') cursor?: string,
-    @Query('take', new DefaultValuePipe(50), ParseIntPipe) take?: number,
+    @Query('take') takeRaw?: string,
+    @Query('limit') limitRaw?: string,
     @Query('userId') userId?: string,
+    @Query('view') view?: string,
   ) {
-    return this.service.adminList({ cursor, take, userId });
+    const parsed = Number(limitRaw || takeRaw || 50);
+    const take = Number.isFinite(parsed) ? parsed : 50;
+    const folder =
+      view === 'archived' || view === 'saved' || view === 'inbox'
+        ? view
+        : 'inbox';
+    return this.service.adminList({ cursor, take, userId, view: folder });
+  }
+
+  @Patch('read-all')
+  markAllRead() {
+    return this.service.adminMarkAllRead();
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() dto: UpdateNotificationDto) {
+    return this.service.adminUpdate(id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.service.adminDelete(id);
   }
 
   @Post('broadcast')
@@ -80,7 +124,7 @@ export class AdminNotificationController {
   direct(@Body() dto: DirectDto) {
     return this.service.create({
       userId: dto.userId,
-      type: 'ADMIN_BROADCAST' as any,
+      type: 'ADMIN_BROADCAST',
       title: dto.title,
       body: dto.body,
       link: dto.link,

@@ -107,14 +107,23 @@ describe('AdminProductService (Full Super Admin Control)', () => {
     );
   });
 
-  it('blocks normal delete when orders exist, but force-deletes while preserving OrderItem.product_title', async () => {
+  it('blocks deletion while an order is paid or in escrow, archives finished-order products, and force-deletes while preserving OrderItem.product_title', async () => {
     const { service, prisma, txMock, auditLogs } = createHarness();
-    prisma.orderItem.count.mockResolvedValueOnce(3);
+    prisma.orderItem.count.mockResolvedValueOnce(2);
 
     await expect(service.remove('prod-1', actor, false)).rejects.toThrow(
-      BadRequestException,
+      /paid, processing, or in escrow/,
     );
 
+    prisma.orderItem.count.mockResolvedValueOnce(0);
+    prisma.orderItem.count.mockResolvedValueOnce(3);
+    const archived = await service.remove('prod-1', actor, false);
+    expect(archived.message).toContain('archived');
+    expect(prisma.product.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'archived' } }),
+    );
+
+    prisma.orderItem.count.mockResolvedValueOnce(0);
     prisma.orderItem.count.mockResolvedValueOnce(3);
     const res = await service.remove('prod-1', actor, true);
     expect(res.message).toContain('order history preserved');
@@ -147,7 +156,9 @@ describe('AdminProductService (Full Super Admin Control)', () => {
       data: { category: 'Phones' },
     });
 
-    prisma.orderItem.findMany.mockResolvedValueOnce([{ product_id: 'prod-1' }]);
+    prisma.orderItem.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ product_id: 'prod-1' }]);
     const delRes = await service.bulk(
       { ids: ['prod-1'], action: AdminBulkAction.DELETE, force: true },
       actor,

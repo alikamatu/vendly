@@ -548,6 +548,8 @@ export interface AdminNotification {
   link: string | null;
   is_read: boolean;
   read_at: string | null;
+  archived_at?: string | null;
+  saved_at?: string | null;
   created_at: string;
   user?: { id: string; full_name: string; email: string };
 }

@@ -167,7 +167,7 @@ export function ConfirmModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
             onClick={isLoading ? undefined : onClose}
-            className="backdrop-blur-xs fixed inset-0 bg-black/75"
+            className="fixed inset-0 bg-zinc-950/45 dark:bg-black/75"
           />
 
           {/* Modal Container */}
@@ -177,7 +177,7 @@ export function ConfirmModal({
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
-              'bg-card text-card-foreground border-border relative z-10 flex w-full flex-col overflow-hidden rounded-2xl border shadow-2xl',
+              'admin-dialog text-card-foreground relative z-10 flex w-full flex-col overflow-hidden rounded-2xl',
               maxWidthClasses[maxWidth],
             )}
           >

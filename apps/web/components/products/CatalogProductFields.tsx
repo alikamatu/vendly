@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { swatchBackground } from '@/components/product-detail/ColourSwatches';
 import {
   catalogApi,
   type CatalogAttributeDef,
@@ -168,6 +169,93 @@ export default function CatalogProductFields({
   );
 }
 
+function MultiSelectField({
+  label,
+  options,
+  value,
+  allowCustom,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  value: string[];
+  allowCustom: boolean;
+  onChange: (value: string | string[] | boolean) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const choices = Array.from(new Set([...options, ...value]));
+
+  const addCustom = () => {
+    const name = draft.trim().replace(/\s+/g, ' ');
+    if (!name || value.some((item) => item.toLowerCase() === name.toLowerCase())) {
+      setDraft('');
+      return;
+    }
+    onChange([...value, name]);
+    setDraft('');
+  };
+
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <span className="text-muted text-xs font-semibold">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map((option) => {
+          const on = value.some((item) => item.toLowerCase() === option.toLowerCase());
+          const background = allowCustom ? swatchBackground(option) : null;
+          return (
+            <button
+              key={option}
+              type="button"
+              onClick={() =>
+                onChange(
+                  on
+                    ? value.filter((item) => item.toLowerCase() !== option.toLowerCase())
+                    : [...value, option],
+                )
+              }
+              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${
+                on ? 'bg-foreground text-background' : 'bg-background text-muted'
+              }`}
+            >
+              {allowCustom && (
+                <span
+                  className="h-3.5 w-3.5 rounded-full border border-black/10"
+                  style={{ background: background || '#e5e5e5' }}
+                />
+              )}
+              {option}
+            </button>
+          );
+        })}
+      </div>
+      {allowCustom && (
+        <div className="flex gap-2">
+          <input
+            value={draft}
+            maxLength={40}
+            placeholder="Add a colour"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                addCustom();
+              }
+            }}
+            className="bg-background text-foreground w-full rounded-xl px-3 py-2 text-sm outline-none"
+          />
+          <button
+            type="button"
+            onClick={addCustom}
+            className="bg-foreground text-background shrink-0 rounded-xl px-3 text-xs font-semibold"
+          >
+            Add
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AttributeField({
   attr,
   value,
@@ -198,30 +286,14 @@ function AttributeField({
     );
   }
   if (attr.type === 'multi_select') {
-    const selected = Array.isArray(value) ? value : [];
     return (
-      <div className="space-y-1 sm:col-span-2">
-        <span className="text-muted text-xs font-semibold">{label}</span>
-        <div className="flex flex-wrap gap-1.5">
-          {(attr.options ?? []).map((option) => {
-            const on = selected.includes(option);
-            return (
-              <button
-                key={option}
-                type="button"
-                onClick={() =>
-                  onChange(on ? selected.filter((item) => item !== option) : [...selected, option])
-                }
-                className={`rounded-full px-3 py-1 text-xs ${
-                  on ? 'bg-foreground text-background' : 'bg-background text-muted'
-                }`}
-              >
-                {option}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <MultiSelectField
+        label={label}
+        options={attr.options ?? []}
+        value={Array.isArray(value) ? value : []}
+        allowCustom={attr.key === 'colour' || attr.key === 'color'}
+        onChange={onChange}
+      />
     );
   }
   if (attr.type === 'boolean') {

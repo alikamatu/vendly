@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
+import ColourSwatches from '@/components/product-detail/ColourSwatches';
 import VariantPicker, {
   matchVariant,
+  offeredColours,
+  variantAxes,
   type ProductVariant,
 } from '@/components/product-detail/VariantPicker';
 
@@ -27,7 +30,9 @@ interface Props {
   currency?: string;
   imageUrl?: string | null;
   variants: ProductVariant[];
+  attributes?: Record<string, unknown> | null;
   initialSelected?: Record<string, string>;
+  initialColour?: string | null;
   confirmLabel?: string;
   onConfirm: (choice: VariantChoice) => void;
 }
@@ -40,46 +45,76 @@ export default function VariantChoiceModal({
   currency = 'GH₵',
   imageUrl,
   variants,
+  attributes,
   initialSelected,
+  initialColour,
   confirmLabel = 'Add to cart',
   onConfirm,
 }: Props) {
   const [selected, setSelected] = useState<Record<string, string>>({});
+  const [colour, setColour] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const onCloseRef = useRef(onClose);
+  const initialSelectedRef = useRef(initialSelected);
+  const initialColourRef = useRef(initialColour);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    initialSelectedRef.current = initialSelected;
+    initialColourRef.current = initialColour;
+  });
 
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!open) return;
-    setSelected(initialSelected ?? {});
+    const starting = initialSelectedRef.current ?? {};
+    setSelected(starting);
+    setColour(initialColourRef.current ?? starting.colour ?? starting.color ?? null);
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, onClose]);
+  }, [open]);
 
+  const colours = useMemo(() => offeredColours({ attributes, variants }), [attributes, variants]);
+  const colourOnVariant = variants.some(
+    (variant) => variant.attributes.colour || variant.attributes.color,
+  );
+  const colourKey = variants.some(
+    (variant) => variant.attributes.color && !variant.attributes.colour,
+  )
+    ? 'color'
+    : 'colour';
+  const axes = useMemo(() => variantAxes(variants), [variants]);
   const matched = useMemo(
     () => (open ? matchVariant(variants, selected) : null),
     [open, variants, selected],
   );
-  const ready = !!matched && matched.quantity_available > 0;
+  const pickedColour = colourOnVariant ? selected[colourKey] : colour;
+  const ready =
+    (colours.length <= 1 || Boolean(pickedColour)) &&
+    (axes.length === 0 || (!!matched && matched.quantity_available > 0));
   const displayPrice = matched?.price != null && Number(matched.price) > 0 ? matched.price : price;
 
   const confirm = () => {
-    if (!matched || matched.quantity_available <= 0) return;
-    const label = Object.entries(selected)
-      .map(([key, value]) => `${key}: ${value}`)
-      .join(' · ');
+    if (!ready) return;
+    const variant =
+      matched && matched.quantity_available > 0
+        ? matched
+        : variants.find((row) => row.quantity_available > 0) || variants[0];
+    if (!variant) return;
+    const labelParts = Object.entries(selected).map(([key, value]) => `${key}: ${value}`);
+    if (!colourOnVariant && colour) labelParts.unshift(`colour: ${colour}`);
     onConfirm({
-      variant: matched,
-      selected,
-      label,
+      variant,
+      selected: colour && !colourOnVariant ? { ...selected, colour } : selected,
+      label: labelParts.join(' · '),
       price: String(displayPrice),
     });
   };
@@ -135,7 +170,24 @@ export default function VariantChoiceModal({
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2 sm:px-5">
-              <VariantPicker variants={variants} selected={selected} onChange={setSelected} />
+              {colours.length > 1 && (
+                <div className="mb-4">
+                  <ColourSwatches
+                    colours={colours}
+                    selected={colourOnVariant ? selected[colourKey] : colour}
+                    onSelect={(next) => {
+                      if (colourOnVariant) setSelected({ ...selected, [colourKey]: next });
+                      else setColour(next);
+                    }}
+                  />
+                </div>
+              )}
+              <VariantPicker
+                hideAxes={colours.length > 1 ? ['colour', 'color'] : []}
+                variants={variants}
+                selected={selected}
+                onChange={setSelected}
+              />
               {!ready && (
                 <p className="text-muted mt-3 text-[11px]">
                   Select an in-stock option to continue.

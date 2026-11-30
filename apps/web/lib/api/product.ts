@@ -360,7 +360,9 @@ export const productApi = {
   },
 
   async deleteProduct(token: string, id: string) {
-    const res = await api.delete<{ message: string }>(`/products/${id}`, { token });
+    const res = await api.delete<{ message: string; archived?: boolean }>(`/products/${id}`, {
+      token,
+    });
     return res.data;
   },
 

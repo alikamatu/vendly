@@ -99,7 +99,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 initial={{ opacity: 0, y: 20, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
-                className="bg-card border-border pointer-events-auto flex items-start gap-3 rounded-xl border p-3.5 text-[13px] shadow-lg backdrop-blur-md"
+                className="bg-card text-card-foreground border-border pointer-events-auto flex items-start gap-3 rounded-xl border p-3.5 text-[13px] shadow-lg"
               >
                 <div className="pt-0.5">{icons[toast.type]}</div>
                 <div className="min-w-0 flex-1">

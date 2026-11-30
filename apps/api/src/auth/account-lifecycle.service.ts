@@ -184,13 +184,13 @@ export class AccountLifecycleService {
         this.prisma.order.count({
           where: {
             status: { in: [...ACTIVE_STANDING_ORDER_STATUSES] },
-            items: { some: { product: { seller_id: sellerProfile.id } } },
+            items: { some: { seller_id: sellerProfile.id } },
           },
         }),
         this.prisma.order.count({
           where: {
             status: 'DELIVERED',
-            items: { some: { product: { seller_id: sellerProfile.id } } },
+            items: { some: { seller_id: sellerProfile.id } },
             transaction: {
               is: {
                 provider: 'PAYSTACK',
@@ -204,7 +204,7 @@ export class AccountLifecycleService {
           where: {
             status: { in: [...OPEN_RETURN_STATUSES] },
             order: {
-              items: { some: { product: { seller_id: sellerProfile.id } } },
+              items: { some: { seller_id: sellerProfile.id } },
             },
           },
         }),

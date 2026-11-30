@@ -366,7 +366,7 @@ export class PaymentsRepository {
       },
     });
 
-    return item?.product?.seller_id;
+    return item?.seller_id ?? item?.product?.seller_id;
   }
 
   async createLedgerEntry(data: {
@@ -759,9 +759,7 @@ export class PaymentsRepository {
       where.order = {
         items: {
           some: {
-            product: {
-              seller_id: params.sellerId,
-            },
+            seller_id: params.sellerId,
           },
         },
       };
@@ -935,7 +933,7 @@ export class PaymentsRepository {
     const whereTx: any = {};
     if (params.sellerId) {
       whereTx.order = {
-        items: { some: { product: { seller_id: params.sellerId } } },
+        items: { some: { seller_id: params.sellerId } },
       };
     }
 

@@ -12,9 +12,8 @@ import { isOwnStore } from '@/lib/utils/ownership';
 import { getProductPath } from '@/lib/product-slug';
 import { productApi } from '@/lib/api/product';
 import { toast } from 'sonner';
-import VariantChoiceModal, {
-  type VariantChoice,
-} from '@/components/product-detail/VariantChoiceModal';
+import CardVariantChooser from '@/components/products/CardVariantChooser';
+import type { VariantChoice } from '@/components/product-detail/VariantChoiceModal';
 import {
   needsVariantChoice,
   normalizeChoiceVariants,
@@ -44,6 +43,7 @@ interface ProductCardProps {
       can_receive_orders?: boolean;
     };
     variants?: ProductVariant[];
+    attributes?: Record<string, unknown> | null;
   };
   index: number;
 }
@@ -65,6 +65,8 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const [resolvingChoice, setResolvingChoice] = useState(false);
   const [choiceOpen, setChoiceOpen] = useState(false);
   const [choiceVariants, setChoiceVariants] = useState<ProductVariant[]>([]);
+  const [choiceAttributes, setChoiceAttributes] = useState<Record<string, unknown> | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [logoError, setLogoError] = useState(false);
@@ -130,19 +132,23 @@ export default function ProductCard({ product, index }: ProductCardProps) {
       return;
     }
     let variants = normalizeChoiceVariants(product.variants);
-    if (product.variants == null) {
+    let attributes = product.attributes ?? null;
+    if (product.variants == null || attributes == null) {
       setResolvingChoice(true);
       try {
         const full = await productApi.getProductById(String(product.id));
-        variants = normalizeChoiceVariants(full?.variants);
+        if (product.variants == null) variants = normalizeChoiceVariants(full?.variants);
+        attributes =
+          full?.attributes && typeof full.attributes === 'object' ? full.attributes : attributes;
       } catch {
-        variants = [];
+        if (product.variants == null) variants = [];
       } finally {
         setResolvingChoice(false);
       }
     }
-    if (needsVariantChoice(variants)) {
+    if (needsVariantChoice(variants, attributes)) {
       setChoiceVariants(variants);
+      setChoiceAttributes(attributes);
       setChoiceOpen(true);
       return;
     }
@@ -161,8 +167,9 @@ export default function ProductCard({ product, index }: ProductCardProps) {
 
   const handleChoiceConfirm = (choice: VariantChoice) => {
     setChoiceOpen(false);
+    setPreviewImage(null);
     placeInCart({
-      variantId: choice.variant.id,
+      variantId: choice.variant.id || null,
       label: choice.label,
       price: choice.price,
       maxStock: choice.variant.quantity_available,
@@ -221,13 +228,17 @@ export default function ProductCard({ product, index }: ProductCardProps) {
               ) : (
                 <img
                   src={
-                    !imageError && product.image_urls?.[0]
-                      ? product.image_urls[0]
-                      : '/placeholder-product.png'
+                    previewImage
+                      ? previewImage
+                      : !imageError && product.image_urls?.[0]
+                        ? product.image_urls[0]
+                        : '/placeholder-product.png'
                   }
                   alt={product.title}
                   onError={() => setImageError(true)}
-                  className="h-auto w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  className={`h-auto w-full object-cover transition-transform duration-700 ${
+                    choiceOpen ? '' : 'group-hover:scale-105'
+                  }`}
                 />
               )}
               {product.is_featured && (
@@ -265,9 +276,11 @@ export default function ProductCard({ product, index }: ProductCardProps) {
 
           <div
             className={`pointer-events-auto absolute bottom-3 left-3 z-30 flex items-center gap-1.5 transition-all duration-300 ease-out ${
-              isHovered
-                ? 'translate-y-0 opacity-100'
-                : 'opacity-100 group-hover/media:translate-y-0 group-hover:translate-y-0 group-hover/media:opacity-100 group-hover:opacity-100 sm:translate-y-2 sm:opacity-0'
+              choiceOpen
+                ? 'pointer-events-none opacity-0'
+                : isHovered
+                  ? 'translate-y-0 opacity-100'
+                  : 'opacity-100 group-hover/media:translate-y-0 group-hover:translate-y-0 group-hover/media:opacity-100 group-hover:opacity-100 sm:translate-y-2 sm:opacity-0'
             }`}
           >
             {!isOwnProduct && storeAcceptsOrders && (
@@ -372,16 +385,19 @@ export default function ProductCard({ product, index }: ProductCardProps) {
             )}
           </div>
         </div>
+        <CardVariantChooser
+          open={choiceOpen}
+          onClose={() => {
+            setChoiceOpen(false);
+            setPreviewImage(null);
+          }}
+          price={product.price}
+          variants={choiceVariants}
+          attributes={choiceAttributes}
+          onPreview={setPreviewImage}
+          onConfirm={handleChoiceConfirm}
+        />
       </Card>
-      <VariantChoiceModal
-        open={choiceOpen}
-        onClose={() => setChoiceOpen(false)}
-        title={product.title}
-        price={product.price}
-        imageUrl={product.image_urls?.[0]}
-        variants={choiceVariants}
-        onConfirm={handleChoiceConfirm}
-      />
     </motion.div>
   );
 }

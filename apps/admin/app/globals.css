@@ -1,24 +1,27 @@
 @import 'tailwindcss';
 
+/* Follow the .dark class from the theme toggle, not the operating system. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ─── DESIGN TOKENS ─────────────────────────────────────────────── */
 
 :root {
   /* Surfaces */
-  --background: #fafafa;
-  --foreground: #0f0f0f;
+  --background: #f4f4f5;
+  --foreground: #18181b;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
   --card: #ffffff;
-  --card-foreground: #0f0f0f;
+  --card-foreground: #18181b;
 
   /* Muted / Secondary */
   --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted-foreground: #52525b;
 
   /* Borders */
-  --border: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.15);
-  --ring: rgba(0, 0, 0, 0.12);
+  --border: rgba(24, 24, 27, 0.12);
+  --border-strong: rgba(24, 24, 27, 0.22);
+  --ring: rgba(24, 24, 27, 0.28);
 
   /* Primary & Brand */
   --primary: #0f0f0f;
@@ -123,6 +126,11 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {
@@ -181,4 +189,38 @@ h6 {
 ::selection {
   background: var(--primary);
   color: var(--primary-foreground);
+}
+
+/* Dialogs stay opaque in both themes. Native fields follow the same tokens. */
+.admin-dialog {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    0 24px 48px rgba(24, 24, 27, 0.16),
+    0 2px 8px rgba(24, 24, 27, 0.06);
+}
+
+.dark .admin-dialog {
+  box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.admin-dialog input,
+.admin-dialog textarea,
+.admin-dialog select {
+  background-color: var(--input-bg);
+  color: var(--foreground);
+  border-color: var(--input-border);
+}
+
+.admin-dialog input::placeholder,
+.admin-dialog textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.admin-dialog option {
+  background-color: var(--card);
+  color: var(--foreground);
 }

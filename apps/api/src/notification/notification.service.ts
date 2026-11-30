@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationType, Prisma } from '@prisma/client';
 
@@ -33,7 +37,6 @@ export class NotificationService {
         },
       });
     } catch (err) {
-      // eslint-disable-next-line no-console
       console.error('[notifications] create failed:', (err as Error)?.message);
       return null;
     }
@@ -53,8 +56,10 @@ export class NotificationService {
         })),
       });
     } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('[notifications] createMany failed:', (err as Error)?.message);
+      console.error(
+        '[notifications] createMany failed:',
+        (err as Error)?.message,
+      );
       return { count: 0 };
     }
   }
@@ -71,9 +76,7 @@ export class NotificationService {
       where,
       orderBy: { created_at: 'desc' },
       take: take + 1,
-      ...(opts.cursor
-        ? { cursor: { id: opts.cursor }, skip: 1 }
-        : {}),
+      ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
     });
 
     const hasMore = items.length > take;
@@ -149,7 +152,7 @@ export class NotificationService {
       const res = await (this.prisma as any).notification.createMany({
         data: chunk.map((u) => ({
           user_id: u.id,
-          type: 'ADMIN_BROADCAST' as NotificationType,
+          type: 'ADMIN_BROADCAST',
           title: args.title,
           body: args.body,
           link: args.link ?? null,
@@ -157,13 +160,16 @@ export class NotificationService {
       });
       total += res.count;
     }
-    return { delivered: total };
+    return { delivered: total, count: total };
   }
 
   async adminStats() {
+    // Inbox counts ignore archived rows so the badge matches the list.
     const [total, unread, last24h] = await Promise.all([
       (this.prisma as any).notification.count(),
-      (this.prisma as any).notification.count({ where: { is_read: false } }),
+      (this.prisma as any).notification.count({
+        where: { is_read: false, archived_at: null },
+      }),
       (this.prisma as any).notification.count({
         where: { created_at: { gte: new Date(Date.now() - 24 * 3600 * 1000) } },
       }),
@@ -183,23 +189,84 @@ export class NotificationService {
     };
   }
 
-  async adminList(opts: { take?: number; cursor?: string; userId?: string } = {}) {
+  async adminList(
+    opts: {
+      take?: number;
+      cursor?: string;
+      userId?: string;
+      view?: 'inbox' | 'saved' | 'archived';
+    } = {},
+  ) {
     const take = Math.min(opts.take ?? 50, 100);
     const where: any = {};
     if (opts.userId) where.user_id = opts.userId;
+    if (opts.view === 'archived') where.archived_at = { not: null };
+    else if (opts.view === 'saved') where.saved_at = { not: null };
+    else where.archived_at = null;
 
-    const items = await (this.prisma as any).notification.findMany({
-      where,
-      orderBy: { created_at: 'desc' },
-      take: take + 1,
-      ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
-      include: {
-        user: { select: { id: true, full_name: true, email: true } },
-      },
-    });
+    const [items, total] = await Promise.all([
+      (this.prisma as any).notification.findMany({
+        where,
+        orderBy: { created_at: 'desc' },
+        take: take + 1,
+        ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
+        include: {
+          user: { select: { id: true, full_name: true, email: true } },
+        },
+      }),
+      (this.prisma as any).notification.count({ where }),
+    ]);
 
     const hasMore = items.length > take;
     const data = hasMore ? items.slice(0, take) : items;
-    return { items: data, nextCursor: hasMore ? data[data.length - 1].id : null };
+    const nextCursor = hasMore ? data[data.length - 1].id : null;
+    return { data, items: data, meta: { total, nextCursor } };
+  }
+
+  async adminMarkAllRead() {
+    const res = await (this.prisma as any).notification.updateMany({
+      where: { is_read: false, archived_at: null },
+      data: { is_read: true, read_at: new Date() },
+    });
+    return { count: res.count, updated: res.count };
+  }
+
+  async adminUpdate(
+    id: string,
+    input: { archived?: boolean; saved?: boolean; is_read?: boolean },
+  ) {
+    const existing = await (this.prisma as any).notification.findUnique({
+      where: { id },
+    });
+    if (!existing) throw new NotFoundException('Notification not found');
+
+    const data: Record<string, unknown> = {};
+    if (input.archived === true) data.archived_at = new Date();
+    if (input.archived === false) data.archived_at = null;
+    if (input.saved === true) data.saved_at = new Date();
+    if (input.saved === false) data.saved_at = null;
+    if (input.is_read === true) {
+      data.is_read = true;
+      data.read_at = new Date();
+    }
+    if (input.is_read === false) {
+      data.is_read = false;
+      data.read_at = null;
+    }
+
+    return (this.prisma as any).notification.update({
+      where: { id },
+      data,
+      include: { user: { select: { id: true, full_name: true, email: true } } },
+    });
+  }
+
+  async adminDelete(id: string) {
+    const existing = await (this.prisma as any).notification.findUnique({
+      where: { id },
+    });
+    if (!existing) throw new NotFoundException('Notification not found');
+    await (this.prisma as any).notification.delete({ where: { id } });
+    return { deleted: true };
   }
 }

@@ -183,9 +183,15 @@ export default function SellerProductsPage() {
     if (!token || !deletingProductId) return;
     setIsDeleting(true);
     try {
-      await productApi.deleteProduct(token, deletingProductId);
-      setProducts((prev) => prev.filter((p) => p.id !== deletingProductId));
-      toast.success('Product deleted permanently.');
+      const result = await productApi.deleteProduct(token, deletingProductId);
+      if (result.archived) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === deletingProductId ? { ...p, status: 'archived' } : p)),
+        );
+      } else {
+        setProducts((prev) => prev.filter((p) => p.id !== deletingProductId));
+      }
+      toast.success(result.message || 'Product deleted permanently.');
       setDeletingProductId(null);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to delete product');
@@ -767,7 +773,7 @@ export default function SellerProductsPage() {
         onClose={() => setDeletingProductId(null)}
         onConfirm={handleDeleteConfirmed}
         title="Delete Product"
-        description="Are you sure you want to delete this listing? All photos and variant configurations will be permanently removed. This action cannot be undone."
+        description="Listings with no orders are deleted. Listings that already appear on orders are archived so the order history stays intact. A listing on a paid, processing, or escrow order cannot be removed until that order is finished."
         confirmText="Delete Product"
         variant="danger"
         isLoading={isDeleting}

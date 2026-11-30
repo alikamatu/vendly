@@ -142,6 +142,7 @@ model SellerProfile {
   reviews                  Review[]                  @relation("SellerReviews")
   reports                  Report[]                  @relation("SellerReports")
   experience_review        SellerExperienceReview?
+  order_items              OrderItem[]
 
   /// Denormalized ratings — recalculated on review write/delete.
   rating_avg   Float @default(0)
@@ -345,15 +346,19 @@ model OrderItem {
   id            String          @id @default(uuid()) @db.Uuid
   order_id      String          @db.Uuid
   product_id    String?         @db.Uuid
+  /// Seller who owned the product when the order was placed.
+  seller_id     String?         @db.Uuid
   product_title String?
   variant_id    String?         @db.Uuid
   quantity      Int
   price         Decimal         @db.Decimal(10, 2)
   order         Order           @relation(fields: [order_id], references: [id])
   product       Product?        @relation(fields: [product_id], references: [id], onDelete: SetNull)
+  seller        SellerProfile?  @relation(fields: [seller_id], references: [id], onDelete: SetNull)
   variant       ProductVariant? @relation(fields: [variant_id], references: [id], onDelete: SetNull)
   review        Review?
 
+  @@index([seller_id])
   @@map("order_items")
 }
 
@@ -738,13 +743,17 @@ model Notification {
   body       String           @db.Text
   link       String?          @db.VarChar(500)
   data       Json?
-  is_read    Boolean          @default(false)
-  read_at    DateTime?
-  created_at DateTime         @default(now())
-  user       User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  is_read     Boolean          @default(false)
+  read_at     DateTime?
+  archived_at DateTime?
+  saved_at    DateTime?
+  created_at  DateTime         @default(now())
+  user        User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([user_id, is_read, created_at(sort: Desc)])
   @@index([created_at(sort: Desc)])
+  @@index([archived_at])
+  @@index([saved_at])
   @@map("notifications")
 }
 

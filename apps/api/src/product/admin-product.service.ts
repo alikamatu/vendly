@@ -18,6 +18,7 @@ import {
   AdminUpdateStatusDto,
   AdminUpdateStockDto,
 } from './dto/admin-product.dto';
+import { liveOrderItemFilter } from './product-order-guard';
 
 type Decimal = Prisma.Decimal;
 const Decimal = Prisma.Decimal;
@@ -592,13 +593,45 @@ export class AdminProductService {
   async remove(id: string, actor: Actor, force = false) {
     const before = await this.getById(id);
 
+    const liveOrderCount = await this.prisma.orderItem.count({
+      where: liveOrderItemFilter(id),
+    });
+    if (liveOrderCount > 0) {
+      throw new BadRequestException(
+        'This product is on an order that is paid, processing, or in escrow. It cannot be deleted until that order is finished.',
+      );
+    }
+
     const orderItemCount = await this.prisma.orderItem.count({
       where: { product_id: id },
     });
     if (orderItemCount > 0 && !force) {
-      throw new BadRequestException(
-        `Product is referenced in ${orderItemCount} order item(s). Archive it instead, or use Force Delete to permanently remove it while preserving order history.`,
-      );
+      const updated = await this.prisma.product.update({
+        where: { id },
+        data: { status: 'archived' },
+        include: PRODUCT_ADMIN_INCLUDE,
+      });
+      this.auditLogs.record({
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'product.archive',
+        entityType: 'product',
+        entityId: id,
+        before: {
+          title: before.title,
+          status: before.status,
+          seller_id: before.seller_id,
+          had_orders: orderItemCount,
+        },
+        after: { status: 'archived' },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      });
+      return {
+        message:
+          'Product archived because it appears on orders. Order history is unchanged.',
+        product: updated,
+      };
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -644,15 +677,43 @@ export class AdminProductService {
     const ids = Array.from(new Set(dto.ids));
 
     if (dto.action === AdminBulkAction.DELETE) {
+      const live = await this.prisma.orderItem.findMany({
+        where: liveOrderItemFilter(ids),
+        select: { product_id: true },
+        distinct: ['product_id'],
+      });
+      if (live.length > 0) {
+        throw new BadRequestException(
+          `${live.length} selected product(s) are on an order that is paid, processing, or in escrow. Those listings cannot be deleted until the order is finished.`,
+        );
+      }
+
       const blocked = await this.prisma.orderItem.findMany({
         where: { product_id: { in: ids } },
         select: { product_id: true },
         distinct: ['product_id'],
       });
       if (blocked.length > 0 && !dto.force) {
-        throw new BadRequestException(
-          `Cannot delete: ${blocked.length} selected product(s) have existing orders. Enable Force Delete to remove them while preserving order history.`,
+        const blockedIds = blocked
+          .map((row) => row.product_id)
+          .filter((productId): productId is string => Boolean(productId));
+        const freeIds = ids.filter(
+          (productId) => !blockedIds.includes(productId),
         );
+        const archived = await this.prisma.product.updateMany({
+          where: { id: { in: blockedIds } },
+          data: { status: 'archived' },
+        });
+        const deleted = freeIds.length
+          ? await this.prisma.product.deleteMany({
+              where: { id: { in: freeIds } },
+            })
+          : { count: 0 };
+        this.auditBulk(actor, 'archive', blockedIds, { reason: dto.reason });
+        return {
+          updated: archived.count + deleted.count,
+          archived: archived.count,
+        };
       }
 
       const deletedCount = await this.prisma.$transaction(async (tx) => {

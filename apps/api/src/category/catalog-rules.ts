@@ -120,6 +120,14 @@ export function assertAttributes(input: {
         : scalarText(value)
             .split(',')
             .map((item) => item.trim());
+      if (def.key === 'colour' || def.key === 'color') {
+        if (values.some((item) => item.length > 40)) {
+          throw new BadRequestException(
+            `${def.name} must be 40 characters or less.`,
+          );
+        }
+        continue;
+      }
       const invalid = values.filter(
         (item) => item && !def.options!.includes(item),
       );

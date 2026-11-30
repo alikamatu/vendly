@@ -41,10 +41,12 @@ import { RatingStars } from '@/components/reviews/rating-stars';
 import { ProductReviewsSection } from '@/components/reviews/product-reviews-section';
 import { useRecentlyViewed } from '@/hooks/useRecentlyViewed';
 import { recordShoppingHabit } from '@/lib/cookies/shopping-habits';
+import ColourSwatches from '@/components/product-detail/ColourSwatches';
 import VariantPicker, {
   matchVariant,
   needsVariantChoice,
   normalizeChoiceVariants,
+  offeredColours,
   type ProductVariant as Variant,
 } from '@/components/product-detail/VariantPicker';
 import VariantChoiceModal from '@/components/product-detail/VariantChoiceModal';
@@ -213,9 +215,34 @@ export default function ProductDetailClient({
     return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
+  const productAttributes = useMemo(() => {
+    const raw = product?.attributes;
+    if (!raw) return null;
+    if (typeof raw === 'string') {
+      try {
+        return JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    }
+    return raw as Record<string, unknown>;
+  }, [product?.attributes]);
   const variants: Variant[] = useMemo(() => normalizeChoiceVariants(product?.variants), [product]);
+  const choiceRequired = needsVariantChoice(variants, productAttributes);
+  const pageColours = useMemo(
+    () => offeredColours({ attributes: productAttributes, variants }),
+    [productAttributes, variants],
+  );
+  const colourOnVariant = variants.some(
+    (variant) => variant.attributes.colour || variant.attributes.color,
+  );
+  const colourKey = variants.some(
+    (variant) => variant.attributes.color && !variant.attributes.colour,
+  )
+    ? 'color'
+    : 'colour';
+  const [pageColour, setPageColour] = useState<string | null>(null);
   const hasVariants = variants.length > 0;
-  const choiceRequired = needsVariantChoice(variants);
   const matchedVariant = useMemo(
     () => (hasVariants ? matchVariant(variants, selectedVariantAttrs) : null),
     [hasVariants, variants, selectedVariantAttrs],
@@ -699,14 +726,28 @@ export default function ProductDetailClient({
             />
           </motion.div>
 
-          {hasVariants && (
+          {(hasVariants || pageColours.length > 1) && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.32 }}
-              className="space-y-2"
+              className="space-y-3"
             >
+              {pageColours.length > 1 && (
+                <ColourSwatches
+                  colours={pageColours}
+                  selected={colourOnVariant ? selectedVariantAttrs[colourKey] : pageColour}
+                  onSelect={(next) => {
+                    if (colourOnVariant) {
+                      setSelectedVariantAttrs({ ...selectedVariantAttrs, [colourKey]: next });
+                    } else {
+                      setPageColour(next);
+                    }
+                  }}
+                />
+              )}
               <VariantPicker
+                hideAxes={pageColours.length > 1 ? ['colour', 'color'] : []}
                 variants={variants}
                 selected={selectedVariantAttrs}
                 onChange={setSelectedVariantAttrs}
@@ -957,7 +998,9 @@ export default function ProductDetailClient({
           currency={product.currency ? `${product.currency} ` : 'GH₵'}
           imageUrl={product.image_urls?.[0]}
           variants={variants}
+          attributes={productAttributes}
           initialSelected={selectedVariantAttrs}
+          initialColour={colourOnVariant ? null : pageColour}
           confirmLabel={choiceIntent === 'buy' ? 'Continue' : 'Add to cart'}
           onConfirm={handleChoiceConfirm}
         />

@@ -234,10 +234,18 @@ function AdminModal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[9990] flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close dialog"
+        className="absolute inset-0 bg-zinc-950/45 dark:bg-black/70"
+        onClick={onClose}
+      />
       <div
+        role="dialog"
+        aria-modal="true"
         className={cn(
-          'bg-card border-border max-h-[90vh] w-full overflow-y-auto rounded-2xl border p-5 shadow-2xl',
+          'admin-dialog text-card-foreground relative z-10 max-h-[90vh] w-full overflow-y-auto rounded-2xl p-5',
           maxWidth,
         )}
       >

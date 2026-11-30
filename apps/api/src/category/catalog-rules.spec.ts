@@ -43,6 +43,24 @@ describe('catalog rules', () => {
     ).toThrow(/does not apply/);
   });
 
+  it('accepts a colour the seller typed themselves', () => {
+    expect(() =>
+      assertAttributes({
+        attributes: { colour: ['Navy', 'Seafoam'] },
+        definitions: [
+          {
+            key: 'colour',
+            name: 'Colour',
+            type: 'multi_select' as const,
+            options: ['Black', 'White', 'Blue'],
+          },
+        ],
+        hasDimensions: false,
+        publishing: true,
+      }),
+    ).not.toThrow();
+  });
+
   it('rejects a size outside the scheme and duplicate sizes', () => {
     expect(() =>
       assertSizeStocks({

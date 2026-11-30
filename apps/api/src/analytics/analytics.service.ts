@@ -121,7 +121,7 @@ export class AnalyticsService {
         }),
         this.prisma.orderItem.findMany({
           where: {
-            product: { seller_id: sellerId },
+            seller_id: sellerId,
             order: {
               ...paidWhere(),
               created_at: { gte: from },
@@ -136,7 +136,7 @@ export class AnalyticsService {
         }),
         this.prisma.orderItem.findMany({
           where: {
-            product: { seller_id: sellerId },
+            seller_id: sellerId,
             order: {
               ...paidWhere(),
               created_at: { gte: prevFrom, lt: prevTo },
@@ -212,7 +212,7 @@ export class AnalyticsService {
 
     const items = await this.prisma.orderItem.findMany({
       where: {
-        product: { seller_id: sellerId },
+        seller_id: sellerId,
         order: {
           ...paidWhere(),
           created_at: { gte: from },
@@ -289,7 +289,7 @@ export class AnalyticsService {
     // Aggregate over order items in the range, then enrich with product meta.
     const items = await this.prisma.orderItem.findMany({
       where: {
-        product: { seller_id: sellerId },
+        seller_id: sellerId,
         order: {
           ...paidWhere(),
           created_at: { gte: from },
@@ -357,7 +357,7 @@ export class AnalyticsService {
       }),
       this.prisma.orderItem.findMany({
         where: {
-          product: { seller_id: sellerId },
+          seller_id: sellerId,
           order: {
             ...paidWhere(),
             created_at: { gte: from },

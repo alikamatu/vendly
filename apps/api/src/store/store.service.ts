@@ -704,9 +704,7 @@ export class StoreService {
       }),
       this.prisma.orderItem.findMany({
         where: {
-          product: {
-            seller_id: store.id,
-          },
+          seller_id: store.id,
         },
         include: {
           order: {

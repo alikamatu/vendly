@@ -34,7 +34,7 @@ import Input from '@/components/ui/Input';
 import ConfirmModal from '@/components/ui/ConfirmModal';
 import ProductsYouMightLike from '@/components/cart/ProductsYouMightLike';
 import RecentlyViewed from '@/components/home/RecentlyViewed';
-import { useCart, CartItem } from '@/lib/contexts/cart-context';
+import { useCart, cartItemKey, CartItem } from '@/lib/contexts/cart-context';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { useAuthModal } from '@/lib/contexts/auth-modal-context';
 import { useFavorites } from '@/lib/contexts/favorite-context';
@@ -73,7 +73,7 @@ function CartLine({
   const isPartialStock =
     !isOutOfStock && !isMissing && typeof available === 'number' && available < item.quantity;
   const blocked = isMissing || isOutOfStock || isPartialStock;
-  const itemKey = item.variantId ? `${item.productId}::${item.variantId}` : item.productId;
+  const itemKey = cartItemKey(item);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -386,8 +386,7 @@ export default function CartPage() {
     if (!isFavorited(item.productId)) {
       toggleFavorite(item.productId);
     }
-    const itemKey = item.variantId ? `${item.productId}::${item.variantId}` : item.productId;
-    removeItem(itemKey);
+    removeItem(cartItemKey(item));
     toast.success(`"${item.title}" saved to your favorites`);
   };
 
@@ -580,11 +579,7 @@ export default function CartPage() {
                       <div className="space-y-3">
                         {group.items.map((item) => (
                           <CartLine
-                            key={
-                              item.variantId
-                                ? `${item.productId}::${item.variantId}`
-                                : item.productId
-                            }
+                            key={cartItemKey(item)}
                             item={item}
                             onUpdateQty={updateQuantity}
                             onRemove={removeItem}

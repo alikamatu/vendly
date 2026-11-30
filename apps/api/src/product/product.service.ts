@@ -27,6 +27,7 @@ import {
   findSubcategoryDefinition,
   normalizeProductAttributes,
 } from './category-taxonomy';
+import { liveOrderItemFilter } from './product-order-guard';
 import {
   applyCatalogProduct,
   parseSizeStocks,
@@ -1705,7 +1706,43 @@ export class ProductService {
       );
     }
 
-    // 2. Delete product
+    const liveOrderCount = await this.prisma.orderItem.count({
+      where: liveOrderItemFilter(id),
+    });
+    if (liveOrderCount > 0) {
+      throw new BadRequestException(
+        'This product is on an order that is paid, processing, or in escrow. It cannot be deleted until that order is finished.',
+      );
+    }
+
+    const orderItemCount = await this.prisma.orderItem.count({
+      where: { product_id: id },
+    });
+    if (orderItemCount > 0) {
+      await this.prisma.product.update({
+        where: { id },
+        data: { status: 'archived' },
+      });
+      this.auditLogs.record({
+        actorId: userId,
+        actorRole: Role.SELLER,
+        action: 'product.archive',
+        entityType: 'product',
+        entityId: id,
+        before: {
+          title: product.title,
+          status: product.status,
+          seller_id: product.seller_id,
+        },
+        after: { status: 'archived' },
+      });
+      return {
+        message:
+          'This product appears on past orders, so it was archived instead of deleted.',
+        archived: true,
+      };
+    }
+
     await this.prisma.product.delete({
       where: { id },
     });
@@ -1723,7 +1760,7 @@ export class ProductService {
       },
     });
 
-    return { message: 'Product deleted successfully' };
+    return { message: 'Product deleted successfully', archived: false };
   }
 
   async toggleHotSales(userId: string, id: string, isFeatured: boolean) {

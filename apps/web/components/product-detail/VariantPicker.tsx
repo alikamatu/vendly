@@ -16,6 +16,8 @@ interface Props {
   variants: ProductVariant[];
   selected: Record<string, string>;
   onChange: (next: Record<string, string>) => void;
+  compact?: boolean;
+  hideAxes?: string[];
 }
 
 /**
@@ -38,9 +40,37 @@ export function variantAxes(variants: ProductVariant[]) {
   }));
 }
 
-/** True when the buyer must pick size, colour, or another variant axis. */
-export function needsVariantChoice(variants: ProductVariant[]) {
-  return variantAxes(variants).length > 0;
+/** Colours the seller offered, from variant rows or the product colour list. */
+export function offeredColours(input: {
+  attributes?: Record<string, unknown> | null;
+  variants?: ProductVariant[];
+}): string[] {
+  const fromVariants = new Set<string>();
+  for (const variant of input.variants || []) {
+    const colour = variant.attributes?.colour || variant.attributes?.color;
+    if (colour) fromVariants.add(colour);
+  }
+  if (fromVariants.size > 0) return Array.from(fromVariants);
+
+  const raw = input.attributes?.colour ?? input.attributes?.color;
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+/** True when the buyer must pick a size, a colour, or another option. */
+export function needsVariantChoice(
+  variants: ProductVariant[],
+  attributes?: Record<string, unknown> | null,
+) {
+  return variantAxes(variants).length > 0 || offeredColours({ attributes, variants }).length > 1;
 }
 
 export function normalizeChoiceVariants(raw: unknown): ProductVariant[] {
@@ -68,8 +98,18 @@ export function normalizeChoiceVariants(raw: unknown): ProductVariant[] {
     });
 }
 
-export default function VariantPicker({ variants, selected, onChange }: Props) {
-  const axes = useMemo(() => variantAxes(variants), [variants]);
+export default function VariantPicker({
+  variants,
+  selected,
+  onChange,
+  compact = false,
+  hideAxes = [],
+}: Props) {
+  const hiddenKey = hideAxes.join('\n');
+  const axes = useMemo(() => {
+    const hidden = new Set(hiddenKey ? hiddenKey.split('\n') : []);
+    return variantAxes(variants).filter((axis) => !hidden.has(axis.key));
+  }, [variants, hiddenKey]);
 
   if (!variants.length || !axes.length) return null;
 
@@ -111,17 +151,34 @@ export default function VariantPicker({ variants, selected, onChange }: Props) {
                   type="button"
                   disabled={!available}
                   onClick={() => onChange({ ...selected, [axis.key]: val })}
-                  className={`rounded-lg border px-3 py-1.5 text-xs transition ${
-                    active
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : available
-                        ? 'border-border hover:border-foreground/40'
-                        : 'border-border/40 text-muted/50 cursor-not-allowed'
-                  }`}
+                  title={
+                    !available
+                      ? 'Out of stock'
+                      : stock > 0 && stock <= 3
+                        ? `Only ${stock} left`
+                        : val
+                  }
+                  className={
+                    compact
+                      ? `rounded-full border px-2.5 py-1 text-[11px] transition ${
+                          active
+                            ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-neutral-950'
+                            : available
+                              ? 'border-neutral-200 hover:border-neutral-400 dark:border-white/15'
+                              : 'cursor-not-allowed border-neutral-200/70 text-neutral-300 line-through dark:border-white/10'
+                        }`
+                      : `rounded-lg border px-3 py-1.5 text-xs transition ${
+                          active
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : available
+                              ? 'border-border hover:border-foreground/40'
+                              : 'border-border/40 text-muted/50 cursor-not-allowed'
+                        }`
+                  }
                 >
                   {val}
-                  {!available && <span className="ml-1 text-[10px]">Out of stock</span>}
-                  {available && stock > 0 && stock <= 3 && (
+                  {!compact && !available && <span className="ml-1 text-[10px]">Out of stock</span>}
+                  {!compact && available && stock > 0 && stock <= 3 && (
                     <span className="ml-1 text-[10px]">Only {stock} left</span>
                   )}
                 </button>
@@ -140,14 +197,17 @@ export function matchVariant(
   selected: Record<string, string>,
 ): ProductVariant | null {
   if (!variants.length) return null;
-  const axes = Object.keys(selected);
+  const axisKeys = new Set<string>();
+  for (const variant of variants) {
+    for (const key of Object.keys(variant.attributes || {})) axisKeys.add(key);
+  }
   return (
     variants.find(
       (v) =>
         v.is_active &&
-        axes.every((a) => v.attributes[a] === selected[a]) &&
-        // require full selection match — every variant axis is chosen
-        Object.keys(v.attributes).every((k) => selected[k] !== undefined),
+        [...axisKeys].every(
+          (key) => selected[key] !== undefined && v.attributes[key] === selected[key],
+        ),
     ) || null
   );
 }

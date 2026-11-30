@@ -50,29 +50,30 @@ export function Modal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[9990] flex items-center justify-center p-4 sm:p-6">
-          {/* Backdrop - solid clean overlay without blur or glassmorphism */}
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[9990] flex items-center justify-center p-4 sm:p-6"
+        >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/70"
+            className="fixed inset-0 bg-zinc-950/45 dark:bg-black/70"
           />
 
-          {/* Modal Dialog - borderless, 100% solid opaque background */}
           <motion.div
             initial={{ opacity: 0, scale: 0.97, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
             className={cn(
-              'text-foreground relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border-0 bg-white shadow-2xl dark:bg-[#141416]',
+              'admin-dialog text-card-foreground relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl',
               maxWidthClasses[maxWidth],
             )}
           >
-            {/* Header - borderless */}
-            <div className="flex items-start justify-between p-6 pb-2">
+            <div className="border-border flex items-start justify-between border-b p-6 pb-4">
               <div>
                 <h3 className="text-foreground text-lg font-bold leading-snug">{title}</h3>
                 {description && (
@@ -83,7 +84,7 @@ export function Modal({
               </div>
               <button
                 onClick={onClose}
-                className="text-muted-foreground hover:text-foreground ml-4 shrink-0 rounded-xl p-2 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className="text-muted-foreground hover:text-foreground hover:bg-muted ml-4 shrink-0 rounded-xl p-2 transition-colors"
                 aria-label="Close dialog"
               >
                 <X className="h-4 w-4" />

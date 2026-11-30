@@ -1643,7 +1643,7 @@ export class AdminService {
         : Promise.resolve([]),
       user.seller_profile
         ? this.prisma.orderItem.findMany({
-            where: { product: { seller_id: user.seller_profile.id } },
+            where: { seller_id: user.seller_profile.id },
             include: {
               order: true,
               product: { select: { title: true } },
