@@ -2,43 +2,60 @@ import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { VerndlyAiIcon } from '@/components/ai-orb';
 import { MasonryGrid } from '@/components/masonry-grid';
+import { fadeInUp, IconCircleButton, MinimalPill, SpringPressable } from '@/components/motion';
 import { MasonrySkeleton } from '@/components/skeleton';
 import { Button, EmptyState, ErrorState, useThemeColors } from '@/components/ui';
-import { productApi, type ProductCondition, type ProductSort } from '@/lib/api';
+import { catalogApi, productApi, type ProductCondition, type ProductSort } from '@/lib/api';
+import { hapticSelect, hapticTap } from '@/lib/haptics';
+import { useVerndlyAi } from '@/providers/ai-provider';
 
 const PAGE_SIZE = 20;
 
 const SORTS: { key: ProductSort; label: string }[] = [
   { key: 'newest', label: 'Newest' },
   { key: 'popular', label: 'Popular' },
-  { key: 'price_asc', label: 'Price: Low → High' },
-  { key: 'price_desc', label: 'Price: High → Low' },
-  { key: 'discount_desc', label: 'Biggest Discount' },
+  { key: 'price_asc', label: 'Low → High' },
+  { key: 'price_desc', label: 'High → Low' },
+  { key: 'discount_desc', label: 'Best Deals' },
 ];
 
 const CONDITIONS: { key: ProductCondition; label: string }[] = [
   { key: 'new', label: 'Brand New' },
-  { key: 'used', label: 'Pre-owned / Used' },
+  { key: 'used', label: 'Pre-owned' },
   { key: 'refurbished', label: 'Refurbished' },
 ];
 
 export default function ExploreScreen() {
   const params = useLocalSearchParams<{
     category?: string;
+    subcategory?: string;
     brand?: string;
     sort?: ProductSort;
     q?: string;
   }>();
   const colors = useThemeColors();
   const router = useRouter();
+  const verndlyAi = useVerndlyAi();
 
   const [searchInput, setSearchInput] = useState(params.q ?? '');
   const [debouncedSearch, setDebouncedSearch] = useState(params.q ?? '');
   const [category, setCategory] = useState<string | null>(params.category ?? null);
+  const [subcategory, setSubcategory] = useState<string | null>(params.subcategory ?? null);
   const [brand, setBrand] = useState<string | null>(params.brand ?? null);
   const [sort, setSort] = useState<ProductSort>(params.sort ?? 'newest');
   const [condition, setCondition] = useState<ProductCondition | null>(null);
@@ -49,8 +66,15 @@ export default function ExploreScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
-    if (params.category !== undefined) setCategory(params.category || null);
-  }, [params.category]);
+    if (params.category !== undefined) {
+      setCategory(params.category || null);
+      if (params.subcategory === undefined) setSubcategory(null);
+    }
+  }, [params.category, params.subcategory]);
+
+  useEffect(() => {
+    if (params.subcategory !== undefined) setSubcategory(params.subcategory || null);
+  }, [params.subcategory]);
 
   useEffect(() => {
     if (params.brand !== undefined) setBrand(params.brand || null);
@@ -59,6 +83,10 @@ export default function ExploreScreen() {
   useEffect(() => {
     if (params.sort) setSort(params.sort);
   }, [params.sort]);
+
+  useEffect(() => {
+    if (params.q !== undefined) setSearchInput(params.q);
+  }, [params.q]);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedSearch(searchInput.trim()), 280);
@@ -71,11 +99,46 @@ export default function ExploreScreen() {
     staleTime: 5 * 60_000,
   });
 
+  const catalogTreeQuery = useQuery({
+    queryKey: ['catalog-tree'],
+    queryFn: catalogApi.tree,
+    staleTime: 5 * 60_000,
+  });
+
   const brandsQuery = useQuery({
     queryKey: ['brands'],
     queryFn: () => productApi.brands(40),
     staleTime: 5 * 60_000,
   });
+
+  const catalogTree = useMemo(() => catalogTreeQuery.data ?? [], [catalogTreeQuery.data]);
+  const activeParentNode = useMemo(
+    () =>
+      category
+        ? (catalogTree.find((n) => n.name.toLowerCase() === category.toLowerCase()) ?? null)
+        : null,
+    [catalogTree, category],
+  );
+  const availableSubcategories = useMemo(
+    () => activeParentNode?.children ?? [],
+    [activeParentNode],
+  );
+
+  const categoryList = useMemo(() => {
+    const countMap = new Map<string, number>();
+    for (const c of categoriesQuery.data ?? []) {
+      countMap.set(c.category.toLowerCase(), c.count);
+    }
+    if (catalogTree.length > 0) {
+      return catalogTree.map((node) => ({
+        name: node.name,
+        count: countMap.get(node.name.toLowerCase()) ?? 0,
+      }));
+    }
+    return (categoriesQuery.data ?? [])
+      .filter((c) => c.count > 0)
+      .map((c) => ({ name: c.category, count: c.count }));
+  }, [catalogTree, categoriesQuery.data]);
 
   const parsedMin = minPrice.trim() ? Number(minPrice) : undefined;
   const parsedMax = maxPrice.trim() ? Number(maxPrice) : undefined;
@@ -86,6 +149,7 @@ export default function ExploreScreen() {
       {
         search: debouncedSearch,
         category,
+        subcategory,
         brand,
         sort,
         condition,
@@ -102,6 +166,7 @@ export default function ExploreScreen() {
         limit: PAGE_SIZE,
         search: debouncedSearch || undefined,
         category: category ?? undefined,
+        subcategory: subcategory ?? undefined,
         brand: brand ?? undefined,
         sort,
         condition: condition ?? undefined,
@@ -128,7 +193,9 @@ export default function ExploreScreen() {
     (parsedMax !== undefined ? 1 : 0);
 
   function resetAllFilters() {
+    hapticTap();
     setCategory(null);
+    setSubcategory(null);
     setBrand(null);
     setCondition(null);
     setInStockOnly(false);
@@ -140,23 +207,36 @@ export default function ExploreScreen() {
   }
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-white dark:bg-neutral-950">
-      {/* Header & Search Bar */}
-      <View className="border-border/70 dark:border-border-dark gap-2.5 border-b px-4 pb-3 pt-2">
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      {/* Clean Minimal Header */}
+      <View
+        style={{
+          paddingHorizontal: 16,
+          paddingTop: 8,
+          paddingBottom: 12,
+          gap: 10,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.border,
+          backgroundColor: colors.background,
+        }}
+      >
         <View className="flex-row items-center justify-between">
-          <View>
-            <Text className="text-accent text-[10px] font-semibold uppercase tracking-widest">
-              Marketplace Catalog
+          <View className="flex-row items-baseline gap-2">
+            <Text className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
+              Shop
             </Text>
-            <Text className="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-              Explore Products
+            <Text className="text-muted dark:text-muted-dark text-xs">
+              {totalCount} {totalCount === 1 ? 'item' : 'items'}
             </Text>
           </View>
-          <Pressable
+
+          <SpringPressable
+            haptic="tap"
             onPress={() => setFilterOpen(true)}
-            className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-1.5 rounded-full border px-3.5 py-2 active:opacity-80"
+            style={{ backgroundColor: colors.surface }}
+            className="flex-row items-center gap-1.5 rounded-full px-3.5 py-2"
           >
-            <Ionicons name="options-outline" size={16} color={colors.foreground} />
+            <Ionicons name="options-outline" size={15} color={colors.foreground} />
             <Text className="text-xs font-medium text-neutral-900 dark:text-neutral-100">
               Filters
             </Text>
@@ -165,144 +245,193 @@ export default function ExploreScreen() {
                 <Text className="text-[10px] font-semibold text-white">{activeFilterCount}</Text>
               </View>
             ) : null}
-          </Pressable>
+          </SpringPressable>
         </View>
 
-        <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-2 rounded-2xl border px-3.5">
-          <Ionicons name="search" size={18} color={colors.muted} />
+        {/* Flat borderless bg-surface Search + Ask AI Pill */}
+        <View
+          style={{ backgroundColor: colors.surface }}
+          className="flex-row items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5"
+        >
+          <Ionicons name="search" size={16} color={colors.muted} />
           <TextInput
             value={searchInput}
             onChangeText={setSearchInput}
-            placeholder="Search products, brands, stores…"
+            placeholder="Search products, brands, or stores…"
             placeholderTextColor={colors.muted}
             returnKeyType="search"
-            className="h-11 flex-1 text-sm text-neutral-900 dark:text-neutral-100"
+            className="flex-1 py-1.5 text-sm text-neutral-950 dark:text-neutral-50"
           />
           {searchInput.length > 0 ? (
             <Pressable onPress={() => setSearchInput('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={colors.muted} />
+              <Ionicons name="close-circle" size={17} color={colors.muted} />
             </Pressable>
           ) : null}
+          <SpringPressable
+            haptic="tap"
+            scaleTo={0.94}
+            onPress={() => verndlyAi.open(searchInput.trim() || undefined)}
+            style={{ backgroundColor: colors.background }}
+            className="flex-row items-center gap-1.5 rounded-full px-3 py-1.5"
+          >
+            <VerndlyAiIcon size={16} isTypingPrompt={searchInput.trim().length > 0} />
+            <Text className="text-xs font-medium text-neutral-900 dark:text-neutral-100">AI</Text>
+          </SpringPressable>
         </View>
 
-        {/* Category Chips */}
+        {/* Category Pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerClassName="gap-2"
+          contentContainerStyle={{ gap: 8 }}
         >
-          <Pressable
-            onPress={() => setCategory(null)}
-            className={`rounded-full px-3.5 py-1.5 ${
-              category === null
-                ? 'bg-black dark:bg-white'
-                : 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark border'
-            }`}
-          >
-            <Text
-              className={`text-xs font-medium ${
-                category === null
-                  ? 'text-white dark:text-black'
-                  : 'text-neutral-800 dark:text-neutral-200'
-              }`}
-            >
-              All Categories
-            </Text>
-          </Pressable>
-          {(categoriesQuery.data ?? [])
-            .filter((c) => c.count > 0)
-            .map((c) => {
-              const active = category === c.category;
-              return (
-                <Pressable
-                  key={c.category}
-                  onPress={() => setCategory(active ? null : c.category)}
-                  className={`rounded-full px-3.5 py-1.5 ${
-                    active
-                      ? 'bg-accent'
-                      : 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark border'
-                  }`}
-                >
-                  <Text
-                    className={`text-xs font-medium ${
-                      active ? 'text-white' : 'text-neutral-800 dark:text-neutral-200'
-                    }`}
-                  >
-                    {c.category} ({c.count})
-                  </Text>
-                </Pressable>
-              );
-            })}
-          <Pressable
+          <MinimalPill
+            label="All"
+            active={category === null}
+            onPress={() => {
+              setCategory(null);
+              setSubcategory(null);
+            }}
+          />
+          {categoryList.map((c) => (
+            <MinimalPill
+              key={c.name}
+              label={c.count > 0 ? `${c.name} (${c.count})` : c.name}
+              active={category === c.name}
+              onPress={() => {
+                const next = category === c.name ? null : c.name;
+                setCategory(next);
+                setSubcategory(null);
+              }}
+            />
+          ))}
+          <MinimalPill
+            label="Departments"
+            icon="apps-outline"
             onPress={() => router.push('/categories')}
-            className="border-border bg-surface dark:border-border-dark dark:bg-surface-dark flex-row items-center gap-1 rounded-full border px-3 py-1.5"
-          >
-            <Ionicons name="apps-outline" size={13} color={colors.foreground} />
-            <Text className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
-              All Categories ➔
-            </Text>
-          </Pressable>
+          />
         </ScrollView>
 
-        {/* Sort row + Total Count */}
-        <View className="flex-row items-center justify-between pt-0.5">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerClassName="gap-1.5 pr-3"
-          >
-            {SORTS.map((s) => {
-              const active = sort === s.key;
-              return (
-                <Pressable
-                  key={s.key}
-                  onPress={() => setSort(s.key)}
-                  className={`rounded-lg px-2.5 py-1 ${
-                    active
-                      ? 'bg-neutral-900 dark:bg-neutral-100'
-                      : 'bg-surface dark:bg-surface-dark'
-                  }`}
+        {/* Animated Subcategory Strip */}
+        {availableSubcategories.length > 0 ? (
+          <Animated.View entering={fadeInUp(0, 6)}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 6 }}
+            >
+              <SpringPressable
+                haptic="select"
+                onPress={() => setSubcategory(null)}
+                style={{
+                  backgroundColor: subcategory === null ? colors.accent : colors.surface,
+                }}
+                className="rounded-full px-3 py-1"
+              >
+                <Text
+                  className="text-[11px] font-medium"
+                  style={{ color: subcategory === null ? '#ffffff' : colors.muted }}
                 >
-                  <Text
-                    className={`text-[11px] font-medium ${
-                      active ? 'text-white dark:text-black' : 'text-muted dark:text-muted-dark'
-                    }`}
+                  All {category}
+                </Text>
+              </SpringPressable>
+              {availableSubcategories.map((sub) => {
+                const active = subcategory === sub.name;
+                return (
+                  <SpringPressable
+                    key={sub.id}
+                    haptic="select"
+                    onPress={() => setSubcategory(active ? null : sub.name)}
+                    style={{
+                      backgroundColor: active ? colors.accent : colors.surface,
+                    }}
+                    className="rounded-full px-3 py-1"
                   >
-                    {s.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          <Text className="text-muted dark:text-muted-dark text-xs font-medium">
-            {totalCount} {totalCount === 1 ? 'item' : 'items'}
-          </Text>
-        </View>
+                    <Text
+                      className="text-[11px] font-medium"
+                      style={{ color: active ? '#ffffff' : colors.foreground }}
+                    >
+                      {sub.name}
+                    </Text>
+                  </SpringPressable>
+                );
+              })}
+            </ScrollView>
+          </Animated.View>
+        ) : null}
+
+        {/* Minimal Sort Row */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 6 }}
+        >
+          {SORTS.map((s) => {
+            const active = sort === s.key;
+            return (
+              <Pressable
+                key={s.key}
+                onPress={() => {
+                  hapticSelect();
+                  setSort(s.key);
+                }}
+                style={{
+                  backgroundColor: active ? colors.foreground : 'transparent',
+                }}
+                className="rounded-full px-3 py-1"
+              >
+                <Text
+                  className="text-[11px] font-medium"
+                  style={{ color: active ? colors.background : colors.muted }}
+                >
+                  {s.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {/* Active filter tags bar */}
-      {brand || condition || inStockOnly || dealsOnly ? (
-        <View className="border-border/60 dark:border-border-dark flex-row flex-wrap items-center gap-1.5 border-b px-4 py-2">
+      {/* Active filter tags */}
+      {subcategory || brand || condition || inStockOnly || dealsOnly ? (
+        <View
+          className="flex-row flex-wrap items-center gap-1.5 px-4 py-2"
+          style={{
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: colors.border,
+          }}
+        >
+          {subcategory ? (
+            <Pressable
+              onPress={() => setSubcategory(null)}
+              className="flex-row items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-1 dark:bg-white"
+            >
+              <Text className="text-[11px] font-medium text-white dark:text-neutral-950">
+                {subcategory}
+              </Text>
+              <Ionicons name="close" size={12} color={colors.dark ? '#0a0a0a' : '#fff'} />
+            </Pressable>
+          ) : null}
           {brand ? (
             <Pressable
               onPress={() => setBrand(null)}
-              className="flex-row items-center gap-1 rounded-full bg-black px-2.5 py-1 dark:bg-white"
+              className="flex-row items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-1 dark:bg-white"
             >
-              <Text className="text-[11px] font-medium text-white dark:text-black">
-                Brand: {brand}
+              <Text className="text-[11px] font-medium text-white dark:text-neutral-950">
+                {brand}
               </Text>
-              <Ionicons name="close" size={12} color={colors.dark ? '#000' : '#fff'} />
+              <Ionicons name="close" size={12} color={colors.dark ? '#0a0a0a' : '#fff'} />
             </Pressable>
           ) : null}
           {condition ? (
             <Pressable
               onPress={() => setCondition(null)}
-              className="flex-row items-center gap-1 rounded-full bg-black px-2.5 py-1 dark:bg-white"
+              className="flex-row items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-1 dark:bg-white"
             >
-              <Text className="text-[11px] font-medium capitalize text-white dark:text-black">
+              <Text className="text-[11px] font-medium capitalize text-white dark:text-neutral-950">
                 {condition}
               </Text>
-              <Ionicons name="close" size={12} color={colors.dark ? '#000' : '#fff'} />
+              <Ionicons name="close" size={12} color={colors.dark ? '#0a0a0a' : '#fff'} />
             </Pressable>
           ) : null}
           {inStockOnly ? (
@@ -326,11 +455,11 @@ export default function ExploreScreen() {
         </View>
       ) : null}
 
-      {/* Product Grid — Pinterest-style masonry */}
+      {/* Product Grid */}
       {productsQuery.isPending ? (
         <ScrollView
-          className="flex-1 bg-white dark:bg-neutral-950"
-          contentContainerClassName="p-4"
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16 }}
           scrollEnabled={false}
         >
           <MasonrySkeleton count={8} />
@@ -341,13 +470,14 @@ export default function ExploreScreen() {
         <EmptyState
           icon="search-outline"
           title="No matching products"
-          message="Try clearing some filters or searching with different keywords."
-          action={{ title: 'Reset all filters', onPress: resetAllFilters }}
+          message="Try clearing filters or ask Verndly AI to search in plain English."
+          action={{ title: 'Reset filters', onPress: resetAllFilters }}
         />
       ) : (
         <ScrollView
-          className="flex-1 bg-white dark:bg-neutral-950"
-          contentContainerClassName="p-4 pb-10"
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 36 }}
+          showsVerticalScrollIndicator={false}
           scrollEventThrottle={200}
           onScroll={({ nativeEvent }) => {
             const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
@@ -375,172 +505,127 @@ export default function ExploreScreen() {
         </ScrollView>
       )}
 
-      {/* Filter Drawer / Modal */}
+      {/* Minimal Filter Modal */}
       <Modal
         visible={filterOpen}
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={() => setFilterOpen(false)}
       >
-        <SafeAreaView className="flex-1 bg-white dark:bg-neutral-950">
-          <View className="border-border dark:border-border-dark flex-row items-center justify-between border-b px-4 py-3.5">
-            <Text className="text-lg font-bold text-neutral-900 dark:text-neutral-100">
-              Filter Products
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+          <View
+            className="flex-row items-center justify-between px-4 py-3.5"
+            style={{
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: colors.border,
+            }}
+          >
+            <Text className="text-base font-semibold text-neutral-950 dark:text-neutral-50">
+              Filters
             </Text>
-            <Pressable onPress={() => setFilterOpen(false)} hitSlop={8}>
-              <Ionicons name="close" size={24} color={colors.foreground} />
-            </Pressable>
+            <IconCircleButton
+              icon="close"
+              size={34}
+              iconSize={18}
+              accessibilityLabel="Close filters"
+              onPress={() => setFilterOpen(false)}
+            />
           </View>
 
-          <ScrollView className="flex-1" contentContainerClassName="gap-6 p-4">
-            {/* Quick toggles */}
+          <ScrollView className="flex-1" contentContainerStyle={{ gap: 24, padding: 16 }}>
             <View className="gap-2.5">
-              <Text className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+              <Text className="text-muted text-[11px] font-medium uppercase tracking-wider">
                 Availability & Deals
               </Text>
               <View className="flex-row gap-2.5">
-                <Pressable
+                <MinimalPill
+                  label="In Stock Only"
+                  icon="checkmark-circle-outline"
+                  active={inStockOnly}
                   onPress={() => setInStockOnly((v) => !v)}
-                  className={`flex-1 flex-row items-center justify-center gap-2 rounded-2xl border py-3 ${
-                    inStockOnly
-                      ? 'border-emerald-600 bg-emerald-600'
-                      : 'border-border dark:border-border-dark bg-surface dark:bg-surface-dark'
-                  }`}
-                >
-                  <Ionicons
-                    name="checkmark-circle-outline"
-                    size={16}
-                    color={inStockOnly ? '#fff' : colors.foreground}
-                  />
-                  <Text
-                    className={`text-xs font-bold ${
-                      inStockOnly ? 'text-white' : 'text-neutral-900 dark:text-neutral-100'
-                    }`}
-                  >
-                    In Stock Only
-                  </Text>
-                </Pressable>
-                <Pressable
+                />
+                <MinimalPill
+                  label="Discounts Only"
+                  icon="pricetag-outline"
+                  active={dealsOnly}
+                  tone="accent"
                   onPress={() => setDealsOnly((v) => !v)}
-                  className={`flex-1 flex-row items-center justify-center gap-2 rounded-2xl border py-3 ${
-                    dealsOnly
-                      ? 'border-accent bg-accent'
-                      : 'border-border dark:border-border-dark bg-surface dark:bg-surface-dark'
-                  }`}
-                >
-                  <Ionicons
-                    name="pricetag-outline"
-                    size={16}
-                    color={dealsOnly ? '#fff' : colors.foreground}
-                  />
-                  <Text
-                    className={`text-xs font-bold ${
-                      dealsOnly ? 'text-white' : 'text-neutral-900 dark:text-neutral-100'
-                    }`}
-                  >
-                    Discounts Only
-                  </Text>
-                </Pressable>
+                />
               </View>
             </View>
 
-            {/* Condition */}
             <View className="gap-2.5">
-              <Text className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+              <Text className="text-muted text-[11px] font-medium uppercase tracking-wider">
                 Condition
               </Text>
               <View className="flex-row flex-wrap gap-2">
-                {CONDITIONS.map((c) => {
-                  const active = condition === c.key;
-                  return (
-                    <Pressable
-                      key={c.key}
-                      onPress={() => setCondition(active ? null : c.key)}
-                      className={`rounded-xl border px-3.5 py-2.5 ${
-                        active
-                          ? 'border-black bg-black dark:border-white dark:bg-white'
-                          : 'border-border dark:border-border-dark bg-surface dark:bg-surface-dark'
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-bold ${
-                          active
-                            ? 'text-white dark:text-black'
-                            : 'text-neutral-900 dark:text-neutral-100'
-                        }`}
-                      >
-                        {c.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                {CONDITIONS.map((c) => (
+                  <MinimalPill
+                    key={c.key}
+                    label={c.label}
+                    active={condition === c.key}
+                    onPress={() => setCondition(condition === c.key ? null : c.key)}
+                  />
+                ))}
               </View>
             </View>
 
-            {/* Price Range */}
             <View className="gap-2.5">
-              <Text className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+              <Text className="text-muted text-[11px] font-medium uppercase tracking-wider">
                 Price Range (GH₵)
               </Text>
               <View className="flex-row items-center gap-3">
                 <TextInput
                   value={minPrice}
                   onChangeText={setMinPrice}
-                  placeholder="Min (e.g. 50)"
+                  placeholder="Min"
                   placeholderTextColor={colors.muted}
                   keyboardType="numeric"
-                  className="border-border dark:border-border-dark bg-surface dark:bg-surface-dark h-11 flex-1 rounded-xl border px-3.5 text-sm text-neutral-900 dark:text-neutral-100"
+                  style={{ backgroundColor: colors.surface }}
+                  className="h-11 flex-1 rounded-2xl px-4 text-sm text-neutral-950 dark:text-neutral-50"
                 />
-                <Text className="text-muted">to</Text>
+                <Text className="text-muted text-xs">to</Text>
                 <TextInput
                   value={maxPrice}
                   onChangeText={setMaxPrice}
-                  placeholder="Max (e.g. 2000)"
+                  placeholder="Max"
                   placeholderTextColor={colors.muted}
                   keyboardType="numeric"
-                  className="border-border dark:border-border-dark bg-surface dark:bg-surface-dark h-11 flex-1 rounded-xl border px-3.5 text-sm text-neutral-900 dark:text-neutral-100"
+                  style={{ backgroundColor: colors.surface }}
+                  className="h-11 flex-1 rounded-2xl px-4 text-sm text-neutral-950 dark:text-neutral-50"
                 />
               </View>
             </View>
 
-            {/* Brands */}
             {(brandsQuery.data ?? []).length > 0 ? (
               <View className="gap-2.5">
-                <Text className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+                <Text className="text-muted text-[11px] font-medium uppercase tracking-wider">
                   Brand
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
-                  {(brandsQuery.data ?? []).map((b) => {
-                    const active = brand === b.brand;
-                    return (
-                      <Pressable
-                        key={b.brand}
-                        onPress={() => setBrand(active ? null : b.brand)}
-                        className={`rounded-full border px-3 py-1.5 ${
-                          active
-                            ? 'border-accent bg-accent'
-                            : 'border-border dark:border-border-dark bg-surface dark:bg-surface-dark'
-                        }`}
-                      >
-                        <Text
-                          className={`text-xs font-bold ${
-                            active ? 'text-white' : 'text-neutral-900 dark:text-neutral-100'
-                          }`}
-                        >
-                          {b.brand} ({b.count})
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                  {(brandsQuery.data ?? []).map((b) => (
+                    <MinimalPill
+                      key={b.brand}
+                      label={`${b.brand} (${b.count})`}
+                      active={brand === b.brand}
+                      onPress={() => setBrand(brand === b.brand ? null : b.brand)}
+                    />
+                  ))}
                 </View>
               </View>
             ) : null}
           </ScrollView>
 
-          <View className="border-border dark:border-border-dark flex-row gap-3 border-t p-4">
+          <View
+            className="flex-row gap-3 p-4"
+            style={{
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopColor: colors.border,
+            }}
+          >
             <Button title="Reset" variant="outline" onPress={resetAllFilters} className="flex-1" />
             <Button
-              title={`Show Results (${totalCount})`}
+              title={`Show ${totalCount}`}
               onPress={() => setFilterOpen(false)}
               className="flex-1"
             />

@@ -75,6 +75,9 @@ export function assertAttributes(input: {
   const { attributes, definitions, hasDimensions, publishing } = input;
   const allowed = new Set(definitions.map((def) => def.key));
   allowed.add('subcategory');
+  allowed.add('warranty');
+  allowed.add('sku');
+  allowed.add('brand');
 
   if (!hasDimensions) {
     for (const key of DIMENSION_KEYS) {
@@ -156,22 +159,23 @@ export function assertSizeStocks(input: {
   sizes: SizeStockInput[];
   publishing: boolean;
 }) {
-  const { scheme, sizes, publishing } = input;
-  if (!schemeUsesSizes(scheme)) {
-    if (sizes.some((row) => row.size_label && row.size_label !== 'One Size')) {
-      throw new BadRequestException('This category does not use sizes.');
+  const { sizes, publishing } = input;
+  if (!sizes.length) {
+    if (publishing && schemeUsesSizes(input.scheme)) {
+      throw new BadRequestException(
+        'Add at least one size with stock before publishing.',
+      );
     }
     return;
   }
 
-  const allowed = new Set(sizesForScheme(scheme));
   const seen = new Set<string>();
   for (const row of sizes) {
     const label = (row.size_label || '').trim();
     if (!label) throw new BadRequestException('Each size needs a label.');
-    if (!allowed.has(label)) {
+    if (label.length > 40) {
       throw new BadRequestException(
-        `${label} is not a size for this category.`,
+        'Each size label must be 40 characters or less.',
       );
     }
     const key = label.toLowerCase();

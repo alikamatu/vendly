@@ -10,7 +10,7 @@ import { EscrowFlowSvg } from '@/components/editorial/VisualDiagrams';
 export const metadata = buildMetadata({
   title: 'Verndly Buyer Protection — 3-Day Paystack Escrow Guarantee',
   description:
-    "How Verndly's 3-day Paystack escrow protects online shoppers in Ghana. Funds are held safely until delivery and inspection, with 48-hour dispute response and direct MoMo or card reversals.",
+    'Verndly’s 3-day Paystack escrow protects online shoppers in Ghana. Funds stay held until delivery inspection, with 48h dispute SLA and MoMo refunds.',
   path: '/buyer-protection',
   keywords: [
     'buyer protection ghana',

@@ -26,11 +26,11 @@ import { recordShoppingHabit } from '@/lib/cookies/shopping-habits';
 import SellerExperienceReviews from './SellerExperienceReviews';
 import type { PublicSellerExperience } from '@/lib/server-api';
 
-const FEATURED_LIMIT = 10;
-const PRODUCTS_PER_BRAND = 10;
-const RECENT_LIMIT = 20;
+const FEATURED_LIMIT = 8;
+const PRODUCTS_PER_BRAND = 6;
+const RECENT_LIMIT = 10;
 const DEALS_MIN_DISCOUNT = 20;
-const DEALS_LIMIT = 20;
+const DEALS_LIMIT = 10;
 const DEFAULT_MIN_PRICE = 0;
 const DEFAULT_MAX_PRICE = 100000;
 
@@ -170,18 +170,18 @@ export default function HomeView({
         <PersonalizedRecommendations
           fallbackProducts={railProducts}
           topSellingCategories={topSellingCategories}
-          limit={10}
+          limit={8}
         />
 
         {!hasResults && products.length > 0 && <EmptyResults onClear={() => undefined} />}
 
-        <RecentlyViewed limit={12} />
+        <RecentlyViewed limit={8} />
 
         <HomeCategorySections
           topSellingCategories={topSellingCategories}
           allProducts={railProducts}
-          sectionCount={3}
-          productsPerSection={10}
+          sectionCount={2}
+          productsPerSection={8}
         />
 
         <BrandSectionsList
@@ -211,10 +211,10 @@ export default function HomeView({
         {/* Clean, borderless, shadowless SSR-rendered Trust & Discovery Section */}
         <section
           aria-label="Why buyers and sellers choose Verndly Ghana"
-          className="space-y-12 pt-8"
+          className="space-y-12 pt-8 [contain-intrinsic-size:1px_520px] [content-visibility:auto]"
         >
           <div className="max-w-2xl space-y-3">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--color-accent)]">
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-red-600 dark:text-red-400">
               Built for Ghana
             </p>
             <h2 className="text-foreground text-3xl font-medium tracking-tight md:text-4xl">

@@ -99,7 +99,7 @@ function CartLine({
         {/* Product Media Thumbnail */}
         <Link
           href={`/product/${item.productId}`}
-          className="bg-surface/80 group relative block h-20 w-20 shrink-0 overflow-hidden rounded-2xl sm:h-24 sm:w-24"
+          className="bg-surface/80 group relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl p-1.5 sm:h-24 sm:w-24"
         >
           {item.videoUrl ? (
             <video
@@ -109,13 +109,13 @@ function CartLine({
               loop
               playsInline
               autoPlay
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              className="h-full w-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
             />
           ) : (
             <img
               src={item.imageUrl || '/placeholder-product.png'}
               alt=""
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              className="h-full w-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
             />
           )}
         </Link>

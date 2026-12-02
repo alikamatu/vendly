@@ -85,6 +85,7 @@ export default function Header() {
   }, []);
 
   useEffect(() => {
+    if (!activeMegaTab) return;
     syncNavbarBottom();
     window.addEventListener('resize', syncNavbarBottom);
     return () => window.removeEventListener('resize', syncNavbarBottom);
@@ -168,7 +169,9 @@ export default function Header() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logos/verndly.png"
-                alt="Verndly"
+                alt=""
+                width={28}
+                height={28}
                 className="h-7 w-7 shrink-0 object-contain transition-transform duration-200 group-hover:scale-105"
               />
               <span>Verndly</span>

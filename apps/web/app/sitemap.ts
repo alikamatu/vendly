@@ -51,6 +51,7 @@ const STATIC_ROUTES: Array<{
   { path: '/', changeFrequency: 'daily', priority: 1.0 },
   { path: '/homepage', changeFrequency: 'daily', priority: 0.95 },
   { path: '/sell', changeFrequency: 'weekly', priority: 0.95 },
+  { path: '/seller-verification', changeFrequency: 'weekly', priority: 0.85 },
   { path: '/products', changeFrequency: 'hourly', priority: 0.95 },
   { path: '/buyer-protection', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/blog', changeFrequency: 'weekly', priority: 0.9 },

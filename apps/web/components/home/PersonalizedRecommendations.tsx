@@ -93,6 +93,7 @@ export default function PersonalizedRecommendations({
     if (richSubcats.length > 0) {
       const [subName, items] = richSubcats[0];
       return {
+        label: subName,
         headline: `${subName} picked just for you`,
         href: `/products?subcategory=${encodeURIComponent(subName)}`,
         items: items.slice(0, limit),
@@ -101,6 +102,7 @@ export default function PersonalizedRecommendations({
     const firstCat = topSellingCategories[0];
     if (firstCat && firstCat.products.length > 0) {
       return {
+        label: firstCat.name,
         headline: `${firstCat.name} picked just for you`,
         href: `/products?category=${encodeURIComponent(firstCat.name)}`,
         items: firstCat.products.slice(0, limit) as unknown as HomeProduct[],
@@ -117,6 +119,8 @@ export default function PersonalizedRecommendations({
   if (!displayItems.length) return null;
 
   const title = rec?.headline || fallbackSpotlight?.headline || 'Picked just for you';
+  const focusLabel = rec?.focus_label || fallbackSpotlight?.label || '';
+  const viewMoreLabel = focusLabel ? `Shop ${focusLabel}` : 'Explore curated picks';
   const viewMoreHref = rec?.focus_label
     ? rec.focus_type === 'subcategory'
       ? `/products?subcategory=${encodeURIComponent(rec.focus_label)}`
@@ -157,8 +161,8 @@ export default function PersonalizedRecommendations({
             href={viewMoreHref}
             className="text-muted hover:text-foreground inline-flex items-center gap-1 text-xs font-semibold transition-colors"
           >
-            <span>See more</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <span>{viewMoreLabel}</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
       }

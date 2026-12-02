@@ -25,10 +25,11 @@ export function RatingStars({
 
   return (
     <span
+      role="img"
       className={`inline-flex items-center gap-1.5 ${className ?? ''}`}
       aria-label={`Rating: ${clamped.toFixed(1)} out of 5`}
     >
-      <span className="inline-flex items-center">
+      <span className="inline-flex items-center" aria-hidden="true">
         {Array.from({ length: 5 }).map((_, i) => {
           const isFilled = i < ceil;
           const isHalf = half && i === full;

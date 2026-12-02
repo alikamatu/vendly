@@ -1,11 +1,10 @@
-"use client";
+'use client';
 
-import React from "react";
-import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
-import BrandLogo from "./BrandLogo";
-import ProductRail from "./ProductRail";
-import type { BrandBucket } from "@/lib/home/brand-grouping";
+import React from 'react';
+import { ArrowRight } from 'lucide-react';
+import BrandLogo from './BrandLogo';
+import ProductRail from './ProductRail';
+import type { BrandBucket } from '@/lib/home/brand-grouping';
 
 interface BrandSectionProps {
   brand: BrandBucket;
@@ -15,29 +14,25 @@ interface BrandSectionProps {
 
 function BrandSection({ brand, rank, onViewAll }: BrandSectionProps) {
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.5 }}
-      className="space-y-6"
+    <section
+      className="space-y-6 [contain-intrinsic-size:1px_460px] [content-visibility:auto]"
       aria-labelledby={`brand-${brand.id}`}
     >
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-4">
-        <div className="flex items-center gap-4 min-w-0">
+      <header className="border-border/40 flex flex-col justify-between gap-4 border-b pb-4 md:flex-row md:items-center">
+        <div className="flex min-w-0 items-center gap-4">
           <BrandLogo name={brand.name} src={brand.logoUrl} />
-          <div className="space-y-1 min-w-0">
+          <div className="min-w-0 space-y-1">
             <h3
               id={`brand-${brand.id}`}
-              className="text-base md:text-lg font-medium uppercase tracking-wider text-foreground truncate"
+              className="text-foreground truncate text-base font-medium uppercase tracking-wider md:text-lg"
             >
               {brand.name}
             </h3>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-normal text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-full uppercase tracking-wider whitespace-nowrap">
-                {brand.totalCount} {brand.totalCount === 1 ? "Product" : "Products"}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-primary bg-primary/10 border-primary/20 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-normal uppercase tracking-wider">
+                {brand.totalCount} {brand.totalCount === 1 ? 'Product' : 'Products'}
               </span>
-              <span className="text-[10px] text-muted-foreground font-medium">
+              <span className="text-muted-foreground text-[10px] font-medium">
                 Top Rank #{rank}
               </span>
             </div>
@@ -46,16 +41,16 @@ function BrandSection({ brand, rank, onViewAll }: BrandSectionProps) {
 
         <button
           onClick={() => onViewAll(brand.name)}
-          className="inline-flex items-center gap-2 px-4 md:px-5 py-2 md:py-2.5 rounded-full bg-[var(--color-surface,theme(colors.muted.DEFAULT))] border border-border hover:bg-primary/10 hover:border-primary/30 text-xs font-normal text-foreground transition-all group/cta self-start md:self-auto whitespace-nowrap"
+          className="border-border hover:bg-primary/10 hover:border-primary/30 text-foreground group/cta inline-flex items-center gap-2 self-start whitespace-nowrap rounded-full border bg-[var(--color-surface,theme(colors.muted.DEFAULT))] px-4 py-2 text-xs font-normal transition-all md:self-auto md:px-5 md:py-2.5"
           aria-label={`View all ${brand.name} products`}
         >
           <span>View all {brand.name}</span>
-          <ArrowRight className="w-3.5 h-3.5 text-primary group-hover/cta:translate-x-1 transition-transform" />
+          <ArrowRight className="text-primary h-3.5 w-3.5 transition-transform group-hover/cta:translate-x-1" />
         </button>
       </header>
 
       <ProductRail products={brand.products} label={brand.name} />
-    </motion.section>
+    </section>
   );
 }
 

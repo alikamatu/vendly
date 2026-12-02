@@ -145,7 +145,7 @@ export default function SellerProductCard({
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
           <Link
             href={`/dashboard/products/${product.id}`}
-            className="group/media relative block h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-[var(--color-background)] focus:outline-none sm:h-24 sm:w-24"
+            className="group/media relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--color-background)] p-1.5 focus:outline-none sm:h-24 sm:w-24"
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
             aria-label={`Manage ${product.title}`}
@@ -157,7 +157,7 @@ export default function SellerProductCard({
                 muted
                 loop
                 playsInline
-                className="h-full w-full object-cover transition-transform duration-200 group-hover/media:scale-105"
+                className="h-full w-full object-contain object-center transition-transform duration-200 group-hover/media:scale-105"
               />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
@@ -171,7 +171,7 @@ export default function SellerProductCard({
                 loading="lazy"
                 decoding="async"
                 onError={() => setImageError(true)}
-                className="h-full w-full object-cover transition-transform duration-200 group-hover/media:scale-105"
+                className="h-full w-full object-contain object-center transition-transform duration-200 group-hover/media:scale-105"
               />
             )}
 

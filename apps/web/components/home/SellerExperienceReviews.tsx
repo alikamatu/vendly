@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { RatingStars } from '@/components/reviews/rating-stars';
+import { cloudinaryImage } from '@/lib/cloudinary-url';
 import type { PublicSellerExperience } from '@/lib/server-api';
 
 export default function SellerExperienceReviews({
@@ -14,9 +15,12 @@ export default function SellerExperienceReviews({
   const averageLabel = experience.average > 0 ? `${experience.average.toFixed(1)} out of 5` : null;
 
   return (
-    <section aria-label="Verified seller reviews" className="space-y-8">
+    <section
+      aria-label="Verified seller reviews"
+      className="space-y-8 [contain-intrinsic-size:1px_460px] [content-visibility:auto]"
+    >
       <div className="max-w-2xl space-y-3">
-        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--color-accent)]">
+        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-red-600 dark:text-red-400">
           Verified seller reviews
         </p>
         <h2 className="text-foreground text-3xl font-medium tracking-tight md:text-4xl">
@@ -41,7 +45,16 @@ export default function SellerExperienceReviews({
             <figcaption className="flex items-center gap-3">
               <span className="bg-background text-foreground flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-sm font-semibold">
                 {review.logo_url ? (
-                  <img src={review.logo_url} alt="" className="h-full w-full object-cover" />
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={cloudinaryImage(review.logo_url, 80, 80)}
+                    alt=""
+                    width={40}
+                    height={40}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
                   review.store_name.slice(0, 1).toUpperCase()
                 )}

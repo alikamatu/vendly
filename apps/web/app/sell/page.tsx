@@ -23,7 +23,7 @@ import { ESCROW_AND_FEE_COPY } from '@/lib/copy/escrow-and-fees';
 export const metadata = buildMetadata({
   title: 'Sell on Verndly — Verified Store, Flat 4% Fee, Paid via Escrow',
   description:
-    'Open a verified online store in Ghana on Verndly. Keep 96% of every sale with a flat 4% fee (Paystack included), zero setup costs, and escrow protection against fake MoMo screenshots and no-show buyers.',
+    'Open a verified Ghana store on Verndly. Keep 96% with a flat 4% fee (Paystack included), 30 days free Pro on approval, and 3-day escrow protection.',
   path: '/sell',
   keywords: [
     'sell online ghana',

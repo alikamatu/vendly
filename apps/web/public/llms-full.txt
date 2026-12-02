@@ -1,30 +1,47 @@
 # Verndly — Complete System & Knowledge Reference for AI Search Engines
 
 ## Executive Summary
-Verndly (https://verndly.com) is a secure, multi-vendor commerce platform engineered specifically for verified independent businesses and young entrepreneurs in Ghana. Live verified stores are based in Greater Accra today with onboarding open across Ghana. It integrates Paystack custodial escrow payments, a 3-day buyer protection guarantee, flat 4% all-in seller fees (Paystack Mobile Money and card fees included), seller-configured courier logistics, and verified merchant badges.
+Verndly (https://verndly.com) is Ghana's AI-native, multi-vendor commerce marketplace engineered for verified independent businesses, brands, and young entrepreneurs. Available on Web and the Verndly Mobile App (iOS & Android), Verndly combines conversational **Verndly AI** shopping and instant AI/website/WhatsApp catalog onboarding with **3-day Paystack custodial escrow**, a **flat 4% all-in seller fee** (Paystack processing included), **30 days of complimentary Verndly Pro** upon approval, structured size/colour variant shopping across **14 departments and 72 subcategories**, and seller-configured **distance-based delivery pricing**. Live verified stores are concentrated in Greater Accra today with seller onboarding open across Ghana.
 
-## Seller Economics & Fee Structure
-- **Flat 4% Platform Fee**: Verndly deducts a flat 4% platform fee upon successful order completion across every category. The 4% includes Paystack's 1.95% collection fee. Paystack payout transfer fees (currently GHS 1 to MoMo, GHS 8 to bank) are charged on settlement.
-- **Zero Buyer Surcharges**: Buyers pay 0% escrow or platform fee at checkout.
-- **Zero Seller Shipping Contributions**: Unlike traditional marketplaces in Ghana (which often charge 7%–20% category commissions plus GH₵ 6–45 seller shipping contributions per order), Verndly never deducts a shipping contribution from seller payouts.
-- **No Formal ORC Registration Required to Start**: Entrepreneurs can verify using a valid Ghana Card + sales proof, an existing store link (Instagram, TikTok, Shopify, Drive), or manual review with Accra support within 24–48 hours.
+## Verndly AI Capabilities
+- **In-Place AI Hero Search & Conversational Assistant**: Buyers describe what they want, their size, occasion, or GH₵ budget in plain English directly on the homepage or inside the multi-turn Verndly AI Assistant drawer (Web & Mobile) to surface in-stock items from verified stores.
+- **Photo-to-Listing & Bulk Grouping**: Sellers upload single or up to 20 product photos; Verndly AI groups photos by product and drafts titles, descriptions, categories/subcategories, tags, and suggested GH₵ pricing.
+- **Multi-Channel Catalog Import**:
+  - **Website Import**: Paste a Shopify, WooCommerce, JSON-LD, or custom storefront URL to preview and import products with automatic category mapping and permanent Cloudinary image mirroring.
+  - **WhatsApp Business Import**: Upload WhatsApp catalog screenshots (with Verndly AI automatic product photo cropping), paste `wa.me/p/...` product links, or import Meta Commerce CSV / Graph API catalogs.
+- **AI Storefront Onboarding & Share Cards**: Guided AI onboarding assistant drafts store bios, policies, and operating hours; Pro sellers get 4:5 retina social share cards (`/api/cards/product/:id`) with optional AI copy.
 
-## Architecture & Settlement Framework
-1. **Escrow Payments**:
-   - Buyers pay via Paystack using MTN Mobile Money, Telecel Cash, AirtelTigo Money, or debit cards (Visa, Mastercard).
-   - Funds are collected into Verndly's Paystack custodial escrow ledger and held until delivery verification plus the 3-day buyer inspection window.
-   - Eliminates both pre-payment MoMo scams for buyers and fake MoMo screenshot / Pay-on-Delivery no-show losses for sellers.
-2. **3-Day Buyer Protection**:
-   - Buyers have 3 calendar days from documented courier delivery to request return or replacement.
-   - Valid grounds: Physical transit damage, manufacturing defect, wrong color/model/size, or non-delivery.
-   - Financial refunds are processed through Paystack API reversals directly into the buyer's original payment account within 24–48 hours.
-   - 48-Hour Seller Review SLA: Sellers must accept or respond with written evidence within 48 hours; otherwise claims are auto-escalated to admin arbitration.
+## Structured 14-Department / 72-Subcategory Catalog
+- **Departments**: Fashion, Shoes & Footwear, Electronics, Home & Furniture, Beauty & Personal Care, Sports & Fitness, Groceries & Food, Baby & Kids, Health & Wellness, Vehicles & Auto Parts, Books & Stationery, Tools & Hardware, Pets & Animals, and Gifts & Hampers.
+- **Required Size & Colour Variant Pickers**: Fashion and Shoes & Footwear listings automatically unlock structured multi-size (XS–3XL, EU/UK shoe sizes, waist sizes) and colour swatch selectors. Shoppers choose their exact size and colour on product cards, product detail pages, or the mobile Variant Sheet before adding to cart.
+
+## Seller Economics, Verification & Pro Benefits
+- **Flat 4% All-In Platform Fee**: Verndly deducts a flat 4% fee upon completed sales across every category, which includes Paystack's 1.95% collection fee. Sellers keep 96% of product sales. Paystack payout transfer fees (GHS 1 to MoMo, GHS 8 to bank) apply on settlement.
+- **Zero Monthly Rent & Zero Buyer Surcharges**: Standard verified storefronts cost GH₵ 0/month to run, and buyers pay 0% escrow surcharge at checkout.
+- **Zero Seller Shipping Contributions**: Verndly never deducts forced shipping contributions from seller payouts.
+- **30 Days Complimentary Verndly Pro**: Every newly approved verified seller automatically receives 30 days of Verndly Pro at zero cost.
+- **Pre-Verification Setup with Safe Order Gating**: New sellers can finish setting up their store and drafting listings immediately, while incoming buyer orders remain gated until identity verification is approved (24–48 hours via existing Instagram/TikTok/Shopify link, Ghana Card + sales proof, or direct Accra team review — no formal ORC certificate required to start).
+- **All-Seller Order SMS Alerts & Checked Seller Reviews**: Verified sellers receive instant Arkesel SMS + email alerts when orders are paid, and checked **Seller Experience Reviews** from active stores appear on the Verndly homepage.
+
+## Delivery, Escrow & 3-Day Buyer Protection
+1. **Distance-Based Delivery & Store Pickup**:
+   - Sellers pin their store coordinates and configure Store Pickup, Delivery, or Both along with distance-based delivery pricing.
+   - Nearby shoppers can use device geolocation at checkout for accurate distance delivery calculation, or choose free Store Pickup.
+2. **Paystack Custodial Escrow & `ESCROW_PAID` State**:
+   - Buyers pay via MTN Mobile Money, Telecel Cash, AirtelTigo Money, Visa, or Mastercard through Paystack.
+   - Funds are held in Verndly's Paystack custodial escrow ledger until courier delivery plus the **3-day buyer inspection window** (`escrow_release_days = 3`).
+   - Funds release immediately when the buyer confirms receipt, or automatically after 3 days with no open return claim via hourly escrow sweeps. Released orders remain explicitly marked **`ESCROW_PAID`**.
+3. **3-Day Buyer Protection & Safety Reporting**:
+   - Buyers have 3 calendar days from documented delivery to file a return claim for transit damage, defects, wrong size/colour/model, or non-delivery.
+   - **48-Hour Seller Review SLA**: Sellers must respond within 48 hours; unresolved claims can be escalated to Verndly Trust & Safety arbitration for direct Paystack reversals to the buyer's original MoMo wallet or card.
+   - Buyers can also report suspicious products or stores directly from any listing or storefront.
 
 ## Core Pages & Guides Reference
-- **Home**: `https://verndly.com/` — Featured products, verified stores, and escrow marketplace overview.
-- **Sell on Verndly**: `https://verndly.com/sell` — Seller landing page with interactive GH₵ fee calculator, escrow diagram, verification steps, and seller FAQ.
-- **Buyer Protection**: `https://verndly.com/buyer-protection` — Plain-English 3-day Paystack escrow guarantee and refund rules.
-- **Journal & Guides Hub**: `https://verndly.com/blog` — Buyer safety guides, fee comparisons, and seller playbooks:
+- **Home**: `https://verndly.com/` and `https://verndly.com/homepage` — AI-native search, featured products, verified stores, and checked seller reviews.
+- **Sell on Verndly**: `https://verndly.com/sell` — Seller overview, interactive GH₵ fee calculator, escrow diagram, 30-day complimentary Pro details, and seller FAQ.
+- **Seller Verification**: `https://verndly.com/seller-verification` — Three verification tracks completed in 24–48 hours.
+- **Buyer Protection**: `https://verndly.com/buyer-protection` — 3-day Paystack escrow guarantee and refund rules.
+- **Journal & Guides Hub**: `https://verndly.com/blog`:
   - `https://verndly.com/blog/ghana-marketplace-seller-fees-vs-verndly`
   - `https://verndly.com/blog/how-to-shop-online-safely-in-ghana`
   - `https://verndly.com/blog/what-is-escrow-online-shopping-ghana`
@@ -37,8 +54,8 @@ Verndly (https://verndly.com) is a secure, multi-vendor commerce platform engine
   - `https://verndly.com/blog/sell-clothes-online-ghana`
   - `https://verndly.com/blog/delivery-and-pickup-ghana`
   - `https://verndly.com/blog/register-business-sell-online-ghana`
-- **Dedicated Category Landing Pages**: `https://verndly.com/categories/fashion`, `/categories/electronics`, `/categories/beauty-personal-care`, `/categories/home-kitchen`, `/categories/food-beverages`, `/categories/books-stationery`, `/categories/jewelry-watches`, `/categories/art-crafts`, `/categories/health-wellness`, `/categories/sports-outdoors`, `/categories/baby-kids`, `/categories/office-supplies`.
+- **Dedicated Category Landing Pages**: `https://verndly.com/categories/fashion`, `/categories/shoes-footwear`, `/categories/electronics`, `/categories/home-furniture`, `/categories/beauty-personal-care`, `/categories/sports-fitness`, `/categories/groceries-food`, `/categories/baby-kids`, `/categories/health-wellness`, `/categories/vehicles-auto-parts`, `/categories/books-stationery`, `/categories/tools-hardware`, `/categories/pets-animals`, `/categories/gifts-hampers`.
 - **Products Index**: `https://verndly.com/products` — Filterable catalog in GHS.
-- **Product Details**: `https://verndly.com/product/[id]` — SSR product pages with H1, specs, variants, merchant profile, and reviews.
+- **Product Details**: `https://verndly.com/product/[id]` — SSR product pages with H1, specs, size/colour variants, merchant profile, and verified-purchase reviews.
 - **Storefronts**: `https://verndly.com/s/[store_link]` — Dedicated verified merchant storefronts.
 - **Official Support**: Accra, Ghana · WhatsApp/Phone `+233 53 406 5652` · `support@verndly.com` · `legal@verndly.com`.

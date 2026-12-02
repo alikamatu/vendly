@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { motion, HTMLMotionProps } from 'framer-motion';
-import { ShoppingCart, ExternalLink, Check, Heart, Sparkles } from 'lucide-react';
+import { ShoppingCart, Check, Heart, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import Card from '@/components/ui/Card';
 import { useCart } from '@/lib/contexts/cart-context';
@@ -11,6 +10,7 @@ import { useAuth } from '@/lib/contexts/auth-context';
 import { isOwnStore } from '@/lib/utils/ownership';
 import { getProductPath } from '@/lib/product-slug';
 import { productApi } from '@/lib/api/product';
+import { cloudinaryImage, cloudinaryVideoPoster } from '@/lib/cloudinary-url';
 import { toast } from 'sonner';
 import CardVariantChooser from '@/components/products/CardVariantChooser';
 import type { VariantChoice } from '@/components/product-detail/VariantChoiceModal';
@@ -19,10 +19,6 @@ import {
   normalizeChoiceVariants,
   type ProductVariant,
 } from '@/components/product-detail/VariantPicker';
-
-const MotionButton = motion.button as any;
-const MotionSpan = motion.span as any;
-const MotionDiv = motion.div as any;
 
 interface ProductCardProps {
   product: {
@@ -56,7 +52,9 @@ function computeDiscount(price: string | number, original?: string | number | nu
   return Math.round(((o - p) / o) * 100);
 }
 
-export default function ProductCard({ product, index }: ProductCardProps) {
+const EMPTY_CAPTIONS_TRACK = 'data:text/vtt;charset=utf-8,WEBVTT%0A%0A';
+
+export default function ProductCard({ product }: ProductCardProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const { addItem } = useCart();
   const { user } = useAuth();
@@ -75,6 +73,22 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const storeAcceptsOrders =
     product.seller?.can_receive_orders !== false && product.seller?.is_seller_verified !== false;
   const favorited = isFavorited(String(product.id));
+  const discount = computeDiscount(product.price, product.original_price);
+
+  const rawImage = previewImage
+    ? previewImage
+    : !imageError && product.image_urls?.[0]
+      ? product.image_urls[0]
+      : product.video_url
+        ? cloudinaryVideoPoster(product.video_url, 480)
+        : '/placeholder-product.png';
+
+  const optimizedSrc =
+    rawImage === '/placeholder-product.png' ? rawImage : cloudinaryImage(rawImage, 480);
+
+  const optimizedLogo = product.seller.logo_url
+    ? cloudinaryImage(product.seller.logo_url, 48, 48)
+    : null;
 
   const handleToggleFavorite = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -179,32 +193,18 @@ export default function ProductCard({ product, index }: ProductCardProps) {
 
   const handleMouseEnter = () => {
     setIsHovered(true);
-    if (product.video_url && videoRef.current) {
-      videoRef.current.currentTime = 0;
-      const playPromise = videoRef.current.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise.catch(() => {
-          // Autoplay might be blocked; fail silently
-        });
-      }
-    }
   };
 
   const handleMouseLeave = () => {
     setIsHovered(false);
-    if (product.video_url && videoRef.current) {
+    if (videoRef.current) {
       videoRef.current.pause();
       videoRef.current.currentTime = 0;
     }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.4, delay: index * 0.05 }}
-      className="break-inside-avoid"
-    >
+    <div className="break-inside-avoid">
       <Card
         className="group relative overflow-hidden rounded-[2rem] border-0 bg-transparent p-0 shadow-none"
         hoverEffect={false}
@@ -212,9 +212,23 @@ export default function ProductCard({ product, index }: ProductCardProps) {
         onMouseLeave={handleMouseLeave}
       >
         <div className="group/media relative">
-          <Link href={getProductPath(product)} className="block">
-            <div className="relative w-full overflow-hidden rounded-[1.5rem]">
-              {product.video_url ? (
+          <Link href={getProductPath(product)} aria-label={product.title} className="block">
+            <div className="bg-surface relative w-full overflow-hidden rounded-[1.5rem]">
+              {/* Lazy poster image loads immediately at ~15–40 KiB; MP4 video only streams on hover */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={optimizedSrc || '/placeholder-product.png'}
+                alt={product.title}
+                width={480}
+                height={600}
+                loading="lazy"
+                decoding="async"
+                onError={() => setImageError(true)}
+                className={`h-auto w-full object-contain object-center transition-transform duration-500 ${
+                  choiceOpen ? '' : 'group-hover:scale-[1.04]'
+                }`}
+              />
+              {product.video_url && isHovered && !choiceOpen && (
                 <video
                   ref={videoRef}
                   src={product.video_url}
@@ -222,60 +236,37 @@ export default function ProductCard({ product, index }: ProductCardProps) {
                   muted
                   loop
                   playsInline
-                  preload="auto"
-                  className="h-auto w-full object-cover"
-                />
-              ) : (
-                <img
-                  src={
-                    previewImage
-                      ? previewImage
-                      : !imageError && product.image_urls?.[0]
-                        ? product.image_urls[0]
-                        : '/placeholder-product.png'
-                  }
-                  alt={product.title}
-                  onError={() => setImageError(true)}
-                  className={`h-auto w-full object-cover transition-transform duration-700 ${
-                    choiceOpen ? '' : 'group-hover:scale-105'
-                  }`}
-                />
+                  preload="none"
+                  aria-hidden="true"
+                  className="absolute inset-0 h-full w-full object-cover"
+                >
+                  <track kind="captions" src={EMPTY_CAPTIONS_TRACK} label="No dialogue" default />
+                </video>
               )}
+
               {product.is_featured && (
-                <div className="absolute left-4 top-4 z-20">
-                  <motion.div
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="flex items-center gap-1.5 rounded-full border-0 bg-red-600 px-3 py-1.5 text-[9px] font-normal uppercase tracking-wider text-white shadow-none"
-                  >
-                    <Sparkles size={12} className="fill-current text-white" />
+                <div className="absolute left-3 top-3 z-20">
+                  <div className="flex items-center gap-1.5 rounded-full border-0 bg-red-700 px-3 py-1 text-[10px] font-medium uppercase tracking-wider text-white">
+                    <Sparkles size={11} className="fill-current text-white" aria-hidden="true" />
                     Hot Sale
-                  </motion.div>
+                  </div>
                 </div>
               )}
-              {(() => {
-                const d = computeDiscount(product.price, product.original_price);
-                if (d == null) return null;
-                return (
-                  <div
-                    className={`absolute ${product.is_featured ? 'top-12' : 'top-4'} left-4 z-20`}
-                  >
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="rounded-full border-0 bg-emerald-600 px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-wider text-white shadow-none"
-                    >
-                      −{d}%
-                    </motion.div>
+
+              {discount != null && (
+                <div className={`absolute ${product.is_featured ? 'top-11' : 'top-3'} left-3 z-20`}>
+                  <div className="rounded-full border-0 bg-emerald-700 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-white">
+                    −{discount}%
                   </div>
-                );
-              })()}
-              <div className="absolute inset-0 bg-black/10 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                </div>
+              )}
+
+              <div className="pointer-events-none absolute inset-0 bg-black/10 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
             </div>
           </Link>
 
           <div
-            className={`pointer-events-auto absolute bottom-3 left-3 z-30 flex items-center gap-1.5 transition-all duration-300 ease-out ${
+            className={`pointer-events-auto absolute bottom-3 left-3 z-30 flex items-center gap-1.5 transition-all duration-200 ease-out ${
               choiceOpen
                 ? 'pointer-events-none opacity-0'
                 : isHovered
@@ -284,63 +275,46 @@ export default function ProductCard({ product, index }: ProductCardProps) {
             }`}
           >
             {!isOwnProduct && storeAcceptsOrders && (
-              <MotionButton
+              <button
                 type="button"
-                aria-label="Add to cart"
+                aria-label={`Add ${product.title} to cart`}
                 disabled={resolvingChoice}
                 onClick={handleAddToCart}
-                whileHover={{ scale: 1.08 }}
-                whileTap={{ scale: 0.92 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 20 }}
-                className={`flex items-center justify-center rounded-full border-0 p-2 shadow-none transition-all duration-200 sm:p-2.5 ${
+                className={`flex items-center justify-center rounded-full border-0 p-2 shadow-none transition-transform duration-150 hover:scale-105 active:scale-95 sm:p-2.5 ${
                   added
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-emerald-700 text-white'
                     : 'bg-surface hover:bg-surface/85 text-foreground'
                 }`}
               >
                 {added ? (
-                  <MotionSpan
-                    key="checked"
-                    initial={{ scale: 0, rotate: -20 }}
-                    animate={{ scale: 1, rotate: 0 }}
-                    transition={{ type: 'spring', stiffness: 500, damping: 15 }}
-                  >
-                    <Check className="h-3.5 w-3.5 stroke-[2.5] text-white" />
-                  </MotionSpan>
+                  <Check className="h-3.5 w-3.5 stroke-[2.5] text-white" aria-hidden="true" />
                 ) : (
-                  <MotionSpan key="cart" initial={{ scale: 0.8 }} animate={{ scale: 1 }}>
-                    <ShoppingCart className="text-foreground h-3.5 w-3.5" />
-                  </MotionSpan>
+                  <ShoppingCart className="text-foreground h-3.5 w-3.5" aria-hidden="true" />
                 )}
-              </MotionButton>
+              </button>
             )}
 
-            <MotionButton
+            <button
               type="button"
-              aria-label={favorited ? 'Remove from favorites' : 'Save to favorites'}
-              onClick={handleToggleFavorite}
-              whileHover={{ scale: 1.08 }}
-              whileTap={{ scale: 0.92 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 20 }}
-              className={`flex items-center justify-center rounded-full border-0 p-2 shadow-none transition-all duration-200 sm:p-2.5 ${
+              aria-label={
                 favorited
-                  ? 'bg-rose-500 text-white'
-                  : 'bg-surface hover:bg-surface/85 text-foreground hover:text-rose-500'
+                  ? `Remove ${product.title} from favorites`
+                  : `Save ${product.title} to favorites`
+              }
+              onClick={handleToggleFavorite}
+              className={`flex items-center justify-center rounded-full border-0 p-2 shadow-none transition-transform duration-150 hover:scale-105 active:scale-95 sm:p-2.5 ${
+                favorited
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-surface hover:bg-surface/85 text-foreground hover:text-rose-600'
               }`}
             >
-              <MotionDiv
-                animate={favorited ? { scale: [1, 1.25, 1] } : { scale: 1 }}
-                transition={{ duration: 0.3 }}
-              >
-                <Heart
-                  className={`h-3.5 w-3.5 transition-colors ${
-                    favorited
-                      ? 'fill-white text-white'
-                      : 'text-foreground group-hover/fav:text-rose-500'
-                  }`}
-                />
-              </MotionDiv>
-            </MotionButton>
+              <Heart
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 transition-colors ${
+                  favorited ? 'fill-white text-white' : 'text-foreground'
+                }`}
+              />
+            </button>
           </div>
         </div>
 
@@ -350,24 +324,28 @@ export default function ProductCard({ product, index }: ProductCardProps) {
               {product.title}
             </h3>
             <div className="flex flex-col items-end leading-tight">
-              <span className="text-primary text-xs text-red-500">
+              <span className="text-xs font-medium text-red-600 dark:text-red-400">
                 GH₵{parseFloat(product.price).toLocaleString()}
               </span>
-              {product.original_price != null &&
-                computeDiscount(product.price, product.original_price) != null && (
-                  <span className="text-muted-foreground text-[10px] line-through">
-                    GH₵{Number(product.original_price).toLocaleString()}
-                  </span>
-                )}
+              {product.original_price != null && discount != null && (
+                <span className="text-muted text-[10px] line-through">
+                  GH₵{Number(product.original_price).toLocaleString()}
+                </span>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2 pt-1">
-            <div className="border-border/50 h-5 w-5 overflow-hidden rounded-full border">
-              {product.seller.logo_url && !logoError ? (
+            <div className="border-border/50 h-5 w-5 shrink-0 overflow-hidden rounded-full border">
+              {optimizedLogo && !logoError ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={product.seller.logo_url}
-                  alt={product.seller.store_name}
+                  src={optimizedLogo}
+                  alt=""
+                  width={20}
+                  height={20}
+                  loading="lazy"
+                  decoding="async"
                   onError={() => setLogoError(true)}
                   className="h-full w-full object-cover"
                 />
@@ -379,25 +357,28 @@ export default function ProductCard({ product, index }: ProductCardProps) {
             </div>
             <p className="text-muted truncate text-[10px]">@{product.seller.store_link}</p>
             {!storeAcceptsOrders && (
-              <span className="bg-amber-500/12 ml-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
+              <span className="bg-amber-500/12 ml-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-400">
                 Pending verification
               </span>
             )}
           </div>
         </div>
-        <CardVariantChooser
-          open={choiceOpen}
-          onClose={() => {
-            setChoiceOpen(false);
-            setPreviewImage(null);
-          }}
-          price={product.price}
-          variants={choiceVariants}
-          attributes={choiceAttributes}
-          onPreview={setPreviewImage}
-          onConfirm={handleChoiceConfirm}
-        />
+
+        {choiceOpen && (
+          <CardVariantChooser
+            open={choiceOpen}
+            onClose={() => {
+              setChoiceOpen(false);
+              setPreviewImage(null);
+            }}
+            price={product.price}
+            variants={choiceVariants}
+            attributes={choiceAttributes}
+            onPreview={setPreviewImage}
+            onConfirm={handleChoiceConfirm}
+          />
+        )}
       </Card>
-    </motion.div>
+    </div>
   );
 }

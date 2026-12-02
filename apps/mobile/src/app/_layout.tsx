@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 
 import { useThemeColors } from '@/components/ui';
+import { VerndlyAiProvider } from '@/providers/ai-provider';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { CartProvider } from '@/providers/cart-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
@@ -34,11 +35,12 @@ function RootNavigator() {
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.background },
           headerTitleStyle: { fontWeight: '600' },
+          animation: 'slide_from_right',
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="categories" options={{ headerShown: false }} />
-        <Stack.Screen name="product/[id]" options={{ title: '' }} />
+        <Stack.Screen name="product/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="store/[slug]" options={{ title: 'Storefront' }} />
         <Stack.Screen name="checkout/[storeLink]" options={{ title: 'Checkout' }} />
         <Stack.Screen name="orders/index" options={{ title: 'My Orders' }} />
@@ -73,7 +75,9 @@ export default function RootLayout() {
       <ThemeProvider>
         <AuthProvider>
           <CartProvider>
-            <RootNavigator />
+            <VerndlyAiProvider>
+              <RootNavigator />
+            </VerndlyAiProvider>
           </CartProvider>
         </AuthProvider>
       </ThemeProvider>

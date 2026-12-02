@@ -148,7 +148,7 @@ export default function VariantChoiceModal({
                 <img
                   src={imageUrl}
                   alt=""
-                  className="h-16 w-16 shrink-0 rounded-2xl object-cover"
+                  className="bg-surface h-16 w-16 shrink-0 rounded-2xl object-contain object-center p-1"
                 />
               )}
               <div className="min-w-0 flex-1">

@@ -142,14 +142,14 @@ function CompactProductCard({
       }}
       className="bg-surface hover:bg-foreground/[0.06] group flex items-center gap-3 rounded-2xl p-2.5 transition-colors"
     >
-      <div className="bg-background relative h-14 w-14 shrink-0 overflow-hidden rounded-xl">
+      <div className="bg-background relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl p-1">
         {thumb ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={thumb}
             alt={product.title}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className="h-full w-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
           <div className="text-muted flex h-full w-full items-center justify-center">

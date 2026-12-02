@@ -15,10 +15,9 @@ const CLOUDINARY = 'https://res.cloudinary.com https://*.cloudinary.com https://
 // doesn't have to change when the project hash rotates.
 const SENTRY_INGEST =
   'https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.sentry.io';
-// Vercel Live (preview-deploy feedback widget + comments overlay). Only
-// loaded on Vercel preview/prod deployments, never locally. Without these
-// the widget is blocked and dev tools fills with CSP violations.
-const VERCEL_LIVE = 'https://vercel.live https://*.vercel.live';
+// Vercel Live (preview-deploy feedback widget) + Vercel Analytics / Speed Insights.
+const VERCEL_LIVE =
+  'https://vercel.live https://*.vercel.live https://va.vercel-scripts.com https://vitals.vercel-insights.com';
 const VERCEL_LIVE_WS = 'wss://*.vercel.live wss://*.pusher.com';
 
 // In dev Next.js injects inline scripts, uses eval for HMR, and opens a
@@ -54,6 +53,7 @@ const csp = [
 
 const securityHeaders = [
   { key: 'Content-Security-Policy', value: csp },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

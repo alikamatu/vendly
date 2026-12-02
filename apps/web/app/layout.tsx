@@ -7,7 +7,7 @@ import { CartProvider } from '../lib/contexts/cart-context';
 import { StoreGuard } from '../components/auth/store-guard';
 import { AuthModalProvider } from '../lib/contexts/auth-modal-context';
 import AuthModal from '../components/auth/AuthModal';
-import { SITE_URL, SITE_NAME, SITE_DESCRIPTION } from '@/lib/seo';
+import { SITE_URL, SITE_NAME, SITE_DESCRIPTION, TWITTER_HANDLE } from '@/lib/seo';
 import OrganizationJsonLd from '@/components/seo/OrganizationJsonLd';
 
 const geistSans = Geist({
@@ -60,6 +60,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
+    site: TWITTER_HANDLE,
+    creator: TWITTER_HANDLE,
     title: `${SITE_NAME} — Marketplace for Independent Businesses`,
     description: SITE_DESCRIPTION,
     images: [`${SITE_URL}/opengraph-image`],
@@ -82,8 +84,12 @@ export const metadata: Metadata = {
     title: SITE_NAME,
   },
   icons: {
-    icon: '/favicon.ico',
-    apple: '/apple-touch-icon.png',
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon.ico', sizes: 'any' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
 };
 
@@ -112,14 +118,6 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        {/* PWA & Mobile Web App meta tags */}
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Verndly" />
-
         {/*
           Eager TCP + TLS handshakes for the two origins every page hits:
           Cloudinary (every product image) and the API. preconnect opens the

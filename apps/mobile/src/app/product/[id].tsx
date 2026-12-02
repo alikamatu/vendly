@@ -10,46 +10,68 @@ import {
   Pressable,
   ScrollView,
   Share,
+  StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ColourSwatches } from '@/components/colour-swatches';
+import { fadeInUp, IconCircleButton, SpringPressable } from '@/components/motion';
 import { ProductCard } from '@/components/product-card';
 import { ProductDetailSkeleton } from '@/components/skeleton';
 import { Badge, Button, EmptyState, ErrorState, useThemeColors } from '@/components/ui';
 import { useFavorites } from '@/hooks/use-favorites';
 import { useRecentlyViewed } from '@/hooks/use-recently-viewed';
-import { productApi, reviewApi, type ProductVariant, type Review } from '@/lib/api';
+import { productApi, reviewApi, type Review } from '@/lib/api';
 import { discountPercent, formatDate, formatPrice } from '@/lib/format';
+import { hapticSuccess, hapticTap } from '@/lib/haptics';
+import { matchVariant, normalizeChoiceVariants, offeredColours, variantAxes } from '@/lib/variants';
 import { useCart } from '@/providers/cart-provider';
 
 const { width } = Dimensions.get('window');
 
-function matchVariant(
-  variants: ProductVariant[],
-  selected: Record<string, string>,
-): ProductVariant | null {
-  if (!variants.length) return null;
-  const entries = Object.entries(selected);
-  return (
-    variants.find((v) => {
-      if (!v.attributes) return false;
-      return entries.every(([key, val]) => v.attributes[key] === val);
-    }) || null
-  );
+const HIDDEN_SPEC_KEYS = new Set(['colour', 'color', 'brand', 'condition']);
+
+function formatSpecLabel(key: string): string {
+  return key.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+}
+
+function formatSpecValue(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'string') return value.trim() || null;
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : null;
+  if (Array.isArray(value)) {
+    const clean = value.map((v) => String(v).trim()).filter(Boolean);
+    return clean.length ? clean.join(', ') : null;
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if ('length' in obj || 'width' in obj || 'height' in obj) {
+      const dims = [obj.length, obj.width, obj.height].filter((v) => v != null && v !== '');
+      if (dims.length) return `${dims.join(' × ')}${obj.unit ? ` ${obj.unit}` : ''}`;
+    }
+    if ('value' in obj && obj.value != null && obj.value !== '') {
+      return `${obj.value}${obj.unit ? ` ${obj.unit}` : ''}`;
+    }
+  }
+  return null;
 }
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const { addItem } = useCart();
   const { isFavorite, toggle } = useFavorites();
   const { items: recentlyViewed, recordView } = useRecentlyViewed();
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedAttrs, setSelectedAttrs] = useState<Record<string, string>>({});
+  const [selectedColour, setSelectedColour] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [addedToast, setAddedToast] = useState(false);
 
@@ -83,45 +105,58 @@ export default function ProductDetailScreen() {
     }
   }, [product, recordView]);
 
-  const variants = useMemo(
-    () => (Array.isArray(product?.variants) ? product.variants : []),
-    [product?.variants],
-  );
+  const variants = useMemo(() => normalizeChoiceVariants(product?.variants), [product?.variants]);
   const hasVariants = variants.length > 0;
-
-  const axes = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    for (const v of variants) {
-      if (!v.attributes) continue;
-      for (const [key, val] of Object.entries(v.attributes)) {
-        if (!map.has(key)) map.set(key, new Set());
-        map.get(key)!.add(val);
-      }
-    }
-    return Array.from(map.entries()).map(([name, set]) => ({
-      name,
-      values: Array.from(set),
-    }));
-  }, [variants]);
+  const axes = useMemo(() => variantAxes(variants), [variants]);
+  const colours = useMemo(
+    () => offeredColours({ attributes: product?.attributes, variants }),
+    [product?.attributes, variants],
+  );
+  const colourAxisKey = useMemo(
+    () =>
+      axes.find((a) => a.key.toLowerCase() === 'colour' || a.key.toLowerCase() === 'color')?.key,
+    [axes],
+  );
+  const nonColourAxes = useMemo(
+    () => axes.filter((a) => a.key !== colourAxisKey),
+    [axes, colourAxisKey],
+  );
 
   useEffect(() => {
     if (hasVariants && axes.length && Object.keys(selectedAttrs).length === 0) {
-      const initial: Record<string, string> = {};
-      axes.forEach((a) => {
-        if (a.values[0]) initial[a.name] = a.values[0];
-      });
-      setSelectedAttrs(initial);
+      const firstInStock = variants.find((v) => v.quantity_available > 0) ?? variants[0];
+      if (firstInStock?.attributes) {
+        setSelectedAttrs({ ...firstInStock.attributes });
+      }
     }
-  }, [hasVariants, axes, selectedAttrs]);
+  }, [hasVariants, axes, variants, selectedAttrs]);
+
+  useEffect(() => {
+    if (colours.length > 0 && !selectedColour) {
+      const fromAxis = colourAxisKey ? selectedAttrs[colourAxisKey] : null;
+      setSelectedColour(fromAxis ?? colours[0] ?? null);
+    }
+  }, [colours, selectedColour, colourAxisKey, selectedAttrs]);
 
   const currentVariant = useMemo(
     () => (hasVariants ? matchVariant(variants, selectedAttrs) : null),
     [hasVariants, variants, selectedAttrs],
   );
 
+  const specs = useMemo(() => {
+    if (!product?.attributes || typeof product.attributes !== 'object') return [];
+    const rows: { label: string; value: string }[] = [];
+    for (const [key, raw] of Object.entries(product.attributes)) {
+      if (HIDDEN_SPEC_KEYS.has(key.toLowerCase())) continue;
+      const formatted = formatSpecValue(raw);
+      if (formatted) rows.push({ label: formatSpecLabel(key), value: formatted });
+    }
+    return rows;
+  }, [product?.attributes]);
+
   if (isPending) {
     return (
-      <ScrollView className="flex-1 bg-white dark:bg-neutral-950" scrollEnabled={false}>
+      <ScrollView style={{ flex: 1, backgroundColor: colors.background }} scrollEnabled={false}>
         <ProductDetailSkeleton width={width} />
       </ScrollView>
     );
@@ -140,23 +175,47 @@ export default function ProductDetailScreen() {
     : product.quantity_available;
   const isOutOfStock = availableStock <= 0;
 
+  function isAxisValueAvailable(axisKey: string, val: string) {
+    return variants.some((v) => {
+      if (!v.is_active || v.quantity_available <= 0) return false;
+      if (v.attributes[axisKey] !== val) return false;
+      for (const a of axes) {
+        if (a.key === axisKey) continue;
+        const cur = selectedAttrs[a.key];
+        if (cur && v.attributes[a.key] !== cur) return false;
+      }
+      return true;
+    });
+  }
+
+  function handleSelectColour(col: string) {
+    setSelectedColour(col);
+    if (colourAxisKey) {
+      setSelectedAttrs((prev) => ({ ...prev, [colourAxisKey]: col }));
+    }
+  }
+
   function addCurrentItemToCart(): string | null {
     if (!product) return null;
     if (hasVariants && !currentVariant) {
-      Alert.alert('Select Options', 'Please choose your preferred variant before adding to cart.');
+      Alert.alert('Select Options', 'Please choose your preferred option before adding to bag.');
       return null;
     }
     if (isOutOfStock) {
-      Alert.alert('Out of Stock', 'This item or selected variant is currently sold out.');
+      Alert.alert('Out of Stock', 'This item or selected option is currently sold out.');
       return null;
     }
 
-    const variantLabel = currentVariant
-      ? Object.entries(currentVariant.attributes)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join(', ')
-      : null;
-
+    const parts: string[] = [];
+    if (currentVariant) {
+      for (const [k, v] of Object.entries(currentVariant.attributes)) {
+        if (v) parts.push(`${k}: ${v}`);
+      }
+    }
+    if (selectedColour && !colourAxisKey) {
+      parts.push(`Colour: ${selectedColour}`);
+    }
+    const variantLabel = parts.length ? parts.join(' · ') : null;
     const storeLink = product.seller?.store_link || 'vendor';
 
     addItem(
@@ -174,6 +233,7 @@ export default function ProductDetailScreen() {
       quantity,
     );
 
+    hapticSuccess();
     return storeLink;
   }
 
@@ -181,7 +241,7 @@ export default function ProductDetailScreen() {
     const storeLink = addCurrentItemToCart();
     if (!storeLink) return;
     setAddedToast(true);
-    setTimeout(() => setAddedToast(false), 2200);
+    setTimeout(() => setAddedToast(false), 2000);
   }
 
   function handleBuyNow() {
@@ -204,12 +264,17 @@ export default function ProductDetailScreen() {
   const reviewSummary = reviewSummaryQuery.data;
   const reviews: Review[] = reviewsQuery.data?.items ?? [];
   const otherRecent = recentlyViewed.filter((p) => p.id !== product.id);
+  const galleryHeight = Math.min(width * 1.08, 460);
 
   return (
-    <SafeAreaView className="flex-1 bg-white dark:bg-neutral-950" edges={['bottom']}>
-      <ScrollView className="flex-1" contentContainerClassName="pb-28">
-        {/* Image Gallery */}
-        <View className="bg-surface dark:bg-surface-dark relative">
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Edge-to-Edge Cover Gallery */}
+        <View style={{ backgroundColor: colors.surface, position: 'relative' }}>
           {images.length > 0 ? (
             <ScrollView
               horizontal
@@ -221,90 +286,100 @@ export default function ProductDetailScreen() {
               }}
             >
               {images.map((url, i) => (
-                <View key={i} style={{ width, height: width }}>
+                <View key={i} style={{ width, height: galleryHeight }}>
                   <Image
                     source={{ uri: url }}
                     style={{ width: '100%', height: '100%' }}
                     contentFit="cover"
+                    transition={220}
                   />
                 </View>
               ))}
             </ScrollView>
           ) : (
-            <View style={{ width, height: width }} className="items-center justify-center">
-              <Ionicons name="image-outline" size={64} color={colors.muted} />
+            <View style={{ width, height: galleryHeight }} className="items-center justify-center">
+              <Ionicons name="image-outline" size={56} color={colors.muted} />
             </View>
           )}
 
-          {/* Top-left badges */}
-          <View className="absolute left-4 top-4 flex-col items-start gap-1.5">
+          {/* Minimal Top Controls */}
+          <View
+            style={{
+              position: 'absolute',
+              top: insets.top + 10,
+              left: 16,
+              right: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <IconCircleButton
+              icon="arrow-back"
+              size={38}
+              iconSize={19}
+              accessibilityLabel="Go back"
+              onPress={() => router.back()}
+            />
+            <View className="flex-row items-center gap-2">
+              <IconCircleButton
+                icon="share-outline"
+                size={38}
+                iconSize={18}
+                accessibilityLabel="Share product"
+                onPress={handleShare}
+              />
+              <IconCircleButton
+                icon={fav ? 'heart' : 'heart-outline'}
+                size={38}
+                iconSize={19}
+                active={fav}
+                activeColor="#f43f5e"
+                accessibilityLabel={fav ? 'Remove from favorites' : 'Save to favorites'}
+                onPress={() => toggle(product.id)}
+              />
+            </View>
+          </View>
+
+          {/* Bottom-left Badges */}
+          <View className="absolute bottom-3.5 left-4 flex-row items-center gap-1.5">
             {product.is_featured ? (
               <View className="flex-row items-center gap-1 rounded-full bg-red-600 px-3 py-1">
-                <Ionicons name="sparkles" size={12} color="#fff" />
-                <Text className="text-xs font-bold text-white">Hot Sale</Text>
+                <Ionicons name="sparkles" size={11} color="#fff" />
+                <Text className="text-[10px] uppercase tracking-wider text-white">Hot Sale</Text>
               </View>
             ) : null}
             {discount > 0 ? (
-              <View className="rounded-full bg-emerald-600 px-3 py-1">
-                <Text className="text-xs font-bold text-white">-{discount}% OFF</Text>
+              <View className="rounded-full bg-emerald-600 px-2.5 py-1">
+                <Text className="text-[10px] font-medium text-white">−{discount}%</Text>
               </View>
             ) : null}
           </View>
 
-          {/* Action buttons overlay */}
-          <View className="absolute right-4 top-4 flex-row gap-2">
-            <Pressable
-              onPress={handleShare}
-              className="h-10 w-10 items-center justify-center rounded-full bg-white/95 shadow-sm dark:bg-neutral-900/95"
-            >
-              <Ionicons name="share-outline" size={20} color={colors.foreground} />
-            </Pressable>
-            <Pressable
-              onPress={() => toggle(product.id)}
-              className={`h-10 w-10 items-center justify-center rounded-full shadow-sm ${
-                fav ? 'bg-rose-500' : 'bg-white/95 dark:bg-neutral-900/95'
-              }`}
-            >
-              <Ionicons
-                name={fav ? 'heart' : 'heart-outline'}
-                size={21}
-                color={fav ? '#ffffff' : colors.foreground}
-              />
-            </Pressable>
-          </View>
-
-          {/* Pagination dots */}
           {images.length > 1 ? (
-            <View className="absolute bottom-3 w-full flex-row justify-center gap-1.5">
-              {images.map((_, i) => (
-                <View
-                  key={i}
-                  className={`h-2 rounded-full ${
-                    activeImageIndex === i
-                      ? 'w-6 bg-black dark:bg-white'
-                      : 'w-2 bg-black/30 dark:bg-white/30'
-                  }`}
-                />
-              ))}
+            <View className="absolute bottom-3.5 right-4 rounded-full bg-black/65 px-2.5 py-1">
+              <Text className="text-[11px] font-medium text-white">
+                {activeImageIndex + 1} / {images.length}
+              </Text>
             </View>
           ) : null}
         </View>
 
-        {/* Product Info */}
-        <View className="gap-5 p-5">
-          <View className="gap-2">
-            <View className="flex-row flex-wrap items-center gap-2">
+        {/* Minimal Content Body */}
+        <View className="gap-6 px-4 pt-5">
+          <Animated.View entering={fadeInUp(0, 12)} className="gap-2">
+            <View className="flex-row flex-wrap items-center gap-1.5">
               {product.category ? <Badge label={product.category} /> : null}
               {product.brand ? <Badge label={product.brand} tone="neutral" /> : null}
               {product.condition ? <Badge label={product.condition} tone="neutral" /> : null}
             </View>
 
-            <Text className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">
+            <Text className="text-2xl font-semibold leading-7 tracking-tight text-neutral-950 dark:text-neutral-50">
               {product.title}
             </Text>
 
             <View className="flex-row items-baseline gap-2.5 pt-1">
-              <Text className="text-accent text-2xl font-bold">
+              <Text className="text-accent text-2xl font-semibold tracking-tight">
                 {formatPrice(displayPrice, product.currency)}
               </Text>
               {discount > 0 ? (
@@ -314,156 +389,223 @@ export default function ProductDetailScreen() {
               ) : null}
             </View>
 
-            <View className="flex-row items-center gap-3 pt-0.5">
+            <View className="flex-row flex-wrap items-center gap-3 pt-0.5">
               {isOutOfStock ? (
-                <Badge label="Out of Stock" tone="accent" />
+                <Badge label="Sold out" tone="accent" />
               ) : availableStock <= 5 ? (
-                <Badge label={`Only ${availableStock} left in stock`} tone="warning" />
+                <Badge label={`Only ${availableStock} left`} tone="warning" />
               ) : (
-                <Badge label="In Stock & Ready to Ship" tone="success" />
+                <Badge label="In stock" tone="success" />
               )}
 
               {reviewSummary && reviewSummary.count > 0 ? (
                 <View className="flex-row items-center gap-1">
-                  <Ionicons name="star" size={15} color="#f59e0b" />
-                  <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                  <Ionicons name="star" size={14} color="#f59e0b" />
+                  <Text className="text-sm font-medium text-neutral-950 dark:text-neutral-50">
                     {reviewSummary.average.toFixed(1)}
                   </Text>
                   <Text className="text-muted dark:text-muted-dark text-xs">
-                    ({reviewSummary.count} {reviewSummary.count === 1 ? 'review' : 'reviews'})
+                    ({reviewSummary.count})
                   </Text>
                 </View>
               ) : null}
             </View>
-          </View>
+          </Animated.View>
 
-          {/* Variants selection */}
-          {hasVariants ? (
-            <View className="border-border dark:border-border-dark gap-4 border-t pt-4">
-              {axes.map((axis) => (
-                <View key={axis.name} className="gap-2">
-                  <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                    {axis.name}:{' '}
-                    <Text className="text-muted dark:text-muted-dark font-normal">
-                      {selectedAttrs[axis.name]}
+          {/* Variants & Colour Swatches */}
+          {nonColourAxes.length > 0 || colours.length > 0 ? (
+            <Animated.View entering={fadeInUp(60, 12)} className="gap-4">
+              {nonColourAxes.map((axis) => (
+                <View key={axis.key} className="gap-2">
+                  <View className="flex-row items-center gap-2">
+                    <Text className="text-muted dark:text-muted-dark text-[10px] font-medium uppercase tracking-wider">
+                      {axis.key}
                     </Text>
-                  </Text>
+                    {selectedAttrs[axis.key] ? (
+                      <Text className="text-xs font-medium text-neutral-950 dark:text-neutral-50">
+                        {selectedAttrs[axis.key]}
+                      </Text>
+                    ) : null}
+                  </View>
                   <View className="flex-row flex-wrap gap-2">
                     {axis.values.map((val) => {
-                      const isSelected = selectedAttrs[axis.name] === val;
+                      const isSelected = selectedAttrs[axis.key] === val;
+                      const available = isAxisValueAvailable(axis.key, val);
                       return (
-                        <Pressable
+                        <SpringPressable
                           key={val}
-                          onPress={() =>
-                            setSelectedAttrs((prev) => ({ ...prev, [axis.name]: val }))
-                          }
-                          className={`rounded-xl border px-4 py-2 ${
-                            isSelected
-                              ? 'border-black bg-black dark:border-white dark:bg-white'
-                              : 'border-border dark:border-border-dark bg-white dark:bg-neutral-900'
-                          }`}
+                          haptic="select"
+                          scaleTo={0.94}
+                          disabled={!available}
+                          onPress={() => setSelectedAttrs((prev) => ({ ...prev, [axis.key]: val }))}
+                          style={{
+                            paddingHorizontal: 16,
+                            paddingVertical: 9,
+                            borderRadius: 999,
+                            backgroundColor: isSelected ? colors.foreground : colors.surface,
+                            opacity: available ? 1 : 0.35,
+                          }}
                         >
                           <Text
-                            className={`text-sm font-medium ${
-                              isSelected
-                                ? 'text-white dark:text-black'
-                                : 'text-neutral-900 dark:text-neutral-100'
-                            }`}
+                            style={{
+                              fontSize: 13,
+                              fontWeight: '500',
+                              color: isSelected ? colors.background : colors.foreground,
+                              textDecorationLine: available ? 'none' : 'line-through',
+                            }}
                           >
                             {val}
                           </Text>
-                        </Pressable>
+                        </SpringPressable>
                       );
                     })}
                   </View>
                 </View>
               ))}
+
+              {colours.length > 0 ? (
+                <ColourSwatches
+                  colours={colours}
+                  selected={selectedColour}
+                  onSelect={handleSelectColour}
+                />
+              ) : null}
+            </Animated.View>
+          ) : null}
+
+          {/* Minimal Storefront Row */}
+          {product.seller ? (
+            <Animated.View entering={fadeInUp(100, 12)}>
+              <SpringPressable
+                haptic="select"
+                onPress={() => {
+                  if (product.seller?.store_link) {
+                    router.push({
+                      pathname: '/store/[slug]',
+                      params: { slug: product.seller.store_link },
+                    });
+                  }
+                }}
+                style={{ backgroundColor: colors.surface }}
+                className="flex-row items-center gap-3 rounded-3xl p-4"
+              >
+                {product.seller.logo_url ? (
+                  <Image
+                    source={{ uri: product.seller.logo_url }}
+                    style={{ width: 44, height: 44, borderRadius: 22 }}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View className="h-11 w-11 items-center justify-center rounded-full bg-neutral-900">
+                    <Text className="text-base font-semibold text-white">
+                      {product.seller.store_name.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
+                <View className="flex-1">
+                  <View className="flex-row items-center gap-1.5">
+                    <Text className="text-sm font-semibold text-neutral-950 dark:text-neutral-50">
+                      {product.seller.store_name}
+                    </Text>
+                    {product.seller.is_verified ? (
+                      <Ionicons name="checkmark-circle" size={15} color="#3b82f6" />
+                    ) : null}
+                  </View>
+                  {product.seller.store_link ? (
+                    <Text className="text-muted dark:text-muted-dark text-xs">
+                      @{product.seller.store_link}
+                    </Text>
+                  ) : null}
+                </View>
+                <View
+                  style={{ backgroundColor: colors.background }}
+                  className="flex-row items-center gap-1 rounded-full px-3.5 py-1.5"
+                >
+                  <Text className="text-xs font-medium text-neutral-950 dark:text-neutral-50">
+                    Store
+                  </Text>
+                  <Ionicons name="arrow-forward" size={12} color={colors.foreground} />
+                </View>
+              </SpringPressable>
+            </Animated.View>
+          ) : null}
+
+          {/* 3-Day Escrow Note */}
+          <View
+            style={{ backgroundColor: colors.surface }}
+            className="flex-row items-center gap-3 rounded-3xl p-4"
+          >
+            <Ionicons name="shield-checkmark-outline" size={20} color="#10b981" />
+            <View className="flex-1">
+              <Text className="text-xs font-semibold text-neutral-950 dark:text-neutral-50">
+                3-Day Paystack Escrow
+              </Text>
+              <Text className="text-muted dark:text-muted-dark mt-0.5 text-[11px] leading-4">
+                Payment is held safely until delivery and inspection.
+              </Text>
+            </View>
+          </View>
+
+          {/* Specifications */}
+          {specs.length > 0 ? (
+            <View style={{ backgroundColor: colors.surface }} className="gap-2.5 rounded-3xl p-4">
+              <Text className="text-muted text-[10px] font-medium uppercase tracking-widest">
+                Specifications
+              </Text>
+              {specs.map((row, idx) => (
+                <View
+                  key={row.label}
+                  className="flex-row items-start justify-between gap-4 py-1.5"
+                  style={
+                    idx < specs.length - 1
+                      ? {
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: colors.border,
+                        }
+                      : undefined
+                  }
+                >
+                  <Text className="text-muted dark:text-muted-dark text-xs">{row.label}</Text>
+                  <Text className="flex-1 text-right text-xs font-medium text-neutral-950 dark:text-neutral-50">
+                    {row.value}
+                  </Text>
+                </View>
+              ))}
             </View>
           ) : null}
 
-          {/* Clickable Seller Storefront Card */}
-          {product.seller ? (
-            <Pressable
-              onPress={() => {
-                if (product.seller?.store_link) {
-                  router.push({
-                    pathname: '/store/[slug]',
-                    params: { slug: product.seller.store_link },
-                  });
-                }
-              }}
-              className="border-border dark:border-border-dark bg-surface dark:bg-surface-dark flex-row items-center gap-3 rounded-2xl border p-4 active:opacity-85"
-            >
-              {product.seller.logo_url ? (
-                <Image
-                  source={{ uri: product.seller.logo_url }}
-                  style={{ width: 48, height: 48, borderRadius: 16 }}
-                  contentFit="cover"
-                />
-              ) : (
-                <View className="h-12 w-12 items-center justify-center rounded-2xl bg-neutral-900">
-                  <Text className="text-lg font-bold text-white">
-                    {product.seller.store_name.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-              )}
-              <View className="flex-1">
-                <Text className="text-muted dark:text-muted-dark text-[11px] font-medium uppercase tracking-wider">
-                  Sold by Verified Storefront
-                </Text>
-                <View className="flex-row items-center gap-1.5">
-                  <Text className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
-                    {product.seller.store_name}
-                  </Text>
-                  {product.seller.is_verified ? (
-                    <Ionicons name="checkmark-circle" size={16} color="#3b82f6" />
-                  ) : null}
-                </View>
-                {product.seller.store_link ? (
-                  <Text className="text-muted dark:text-muted-dark text-xs">
-                    @{product.seller.store_link}
-                  </Text>
-                ) : null}
-              </View>
-              <View className="flex-row items-center gap-1 rounded-full bg-black px-3 py-1.5 dark:bg-white">
-                <Text className="text-xs font-medium text-white dark:text-black">Visit Store</Text>
-                <Ionicons name="arrow-forward" size={12} color={colors.dark ? '#000' : '#fff'} />
-              </View>
-            </Pressable>
-          ) : null}
-
-          {/* Description — omit block when seller has not provided one */}
+          {/* Description */}
           {product.description?.trim() ? (
-            <View className="border-border dark:border-border-dark gap-2 border-t pt-4">
-              <Text className="text-sm font-semibold uppercase tracking-wide text-neutral-900 dark:text-neutral-100">
-                Product Description
+            <View className="gap-2">
+              <Text className="text-muted text-[10px] font-medium uppercase tracking-widest">
+                Description
               </Text>
-              <Text className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+              <Text className="text-sm leading-6 text-neutral-800 dark:text-neutral-200">
                 {product.description.trim()}
               </Text>
             </View>
           ) : null}
 
-          {/* Customer Reviews Section */}
-          <View className="border-border dark:border-border-dark gap-3 border-t pt-4">
+          {/* Customer Reviews */}
+          <View className="gap-3">
             <View className="flex-row items-center justify-between">
-              <Text className="text-sm font-semibold uppercase tracking-wide text-neutral-900 dark:text-neutral-100">
-                Customer Reviews ({reviewSummary?.count ?? 0})
+              <Text className="text-muted text-[10px] font-medium uppercase tracking-widest">
+                Reviews ({reviewSummary?.count ?? 0})
               </Text>
               {reviewSummary && reviewSummary.count > 0 ? (
                 <View className="flex-row items-center gap-1">
-                  <Ionicons name="star" size={16} color="#f59e0b" />
-                  <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                    {reviewSummary.average.toFixed(1)} / 5.0
+                  <Ionicons name="star" size={13} color="#f59e0b" />
+                  <Text className="text-xs font-semibold text-neutral-950 dark:text-neutral-50">
+                    {reviewSummary.average.toFixed(1)}
                   </Text>
                 </View>
               ) : null}
             </View>
 
             {reviews.length === 0 ? (
-              <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark rounded-2xl border p-4">
+              <View style={{ backgroundColor: colors.surface }} className="rounded-2xl p-4">
                 <Text className="text-muted dark:text-muted-dark text-xs">
-                  No verified customer reviews yet for this product.
+                  No verified customer reviews yet.
                 </Text>
               </View>
             ) : (
@@ -471,22 +613,13 @@ export default function ProductDetailScreen() {
                 {reviews.map((rev: Review) => (
                   <View
                     key={rev.id}
-                    className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark gap-1.5 rounded-2xl border p-3.5"
+                    style={{ backgroundColor: colors.surface }}
+                    className="gap-1.5 rounded-2xl p-4"
                   >
                     <View className="flex-row items-center justify-between">
-                      <View className="flex-row items-center gap-2">
-                        <Text className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
-                          {rev.buyer?.full_name || 'Verified Buyer'}
-                        </Text>
-                        {rev.verified_purchase ? (
-                          <View className="flex-row items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5">
-                            <Ionicons name="checkmark-circle" size={11} color="#059669" />
-                            <Text className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
-                              Verified
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
+                      <Text className="text-xs font-semibold text-neutral-950 dark:text-neutral-50">
+                        {rev.buyer?.full_name || 'Verified Buyer'}
+                      </Text>
                       <Text className="text-muted dark:text-muted-dark text-[11px]">
                         {formatDate(rev.created_at)}
                       </Text>
@@ -496,16 +629,11 @@ export default function ProductDetailScreen() {
                         <Ionicons
                           key={star}
                           name={star <= rev.rating ? 'star' : 'star-outline'}
-                          size={13}
+                          size={12}
                           color="#f59e0b"
                         />
                       ))}
                     </View>
-                    {rev.title ? (
-                      <Text className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
-                        {rev.title}
-                      </Text>
-                    ) : null}
                     {rev.body ? (
                       <Text className="text-xs leading-5 text-neutral-700 dark:text-neutral-300">
                         {rev.body}
@@ -517,10 +645,9 @@ export default function ProductDetailScreen() {
             )}
           </View>
 
-          {/* Recently Viewed Rail */}
           {otherRecent.length > 0 ? (
-            <View className="border-border dark:border-border-dark gap-3 border-t pt-4">
-              <Text className="text-sm font-semibold uppercase tracking-wide text-neutral-900 dark:text-neutral-100">
+            <View className="gap-3 pt-1">
+              <Text className="text-muted text-[10px] font-medium uppercase tracking-widest">
                 Recently Viewed
               </Text>
               <FlatList
@@ -528,10 +655,10 @@ export default function ProductDetailScreen() {
                 data={otherRecent.slice(0, 8)}
                 keyExtractor={(item) => item.id}
                 showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-3"
-                renderItem={({ item }) => (
+                contentContainerStyle={{ gap: 12 }}
+                renderItem={({ item, index }) => (
                   <View style={{ width: 165 }}>
-                    <ProductCard product={item} />
+                    <ProductCard product={item} index={index} />
                   </View>
                 )}
               />
@@ -540,54 +667,69 @@ export default function ProductDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Floating Bottom Bar with Quantity + Add to Cart + Buy Now */}
-      <View className="border-border dark:border-border-dark absolute bottom-0 left-0 right-0 border-t bg-white/95 px-4 py-3 dark:bg-neutral-950/95">
+      {/* Clean Minimal Bottom Bar */}
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: colors.background,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.border,
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: Math.max(insets.bottom, 12),
+        }}
+      >
         <View className="flex-row items-center gap-2.5">
-          {/* Quantity Stepper */}
-          <View className="border-border dark:border-border-dark flex-row items-center rounded-xl border">
+          <View
+            style={{ backgroundColor: colors.surface }}
+            className="flex-row items-center rounded-full"
+          >
             <Pressable
               disabled={quantity <= 1}
-              onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+              onPress={() => {
+                hapticTap();
+                setQuantity((q) => Math.max(1, q - 1));
+              }}
               className="h-12 w-9 items-center justify-center"
             >
               <Ionicons
                 name="remove"
-                size={17}
+                size={16}
                 color={quantity <= 1 ? colors.muted : colors.foreground}
               />
             </Pressable>
-            <Text className="min-w-5 text-center text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+            <Text className="min-w-5 text-center text-sm font-semibold text-neutral-950 dark:text-neutral-50">
               {quantity}
             </Text>
             <Pressable
               disabled={quantity >= availableStock}
-              onPress={() => setQuantity((q) => q + 1)}
+              onPress={() => {
+                hapticTap();
+                setQuantity((q) => q + 1);
+              }}
               className="h-12 w-9 items-center justify-center"
             >
-              <Ionicons name="add" size={17} color={colors.foreground} />
+              <Ionicons name="add" size={16} color={colors.foreground} />
             </Pressable>
           </View>
 
           <Button
-            title={addedToast ? '✓ Added' : isOutOfStock ? 'Sold out' : 'Add to Cart'}
+            title={addedToast ? 'Added' : isOutOfStock ? 'Sold out' : 'Add to Bag'}
             disabled={isOutOfStock}
             variant="outline"
             onPress={handleAddToCart}
             className="flex-1"
-            icon="bag-add-outline"
+            icon={addedToast ? 'checkmark' : 'bag-add-outline'}
           />
 
           {!isOutOfStock ? (
-            <Button
-              title="Buy Now"
-              variant="secondary"
-              onPress={handleBuyNow}
-              className="flex-1"
-              icon="flash-outline"
-            />
+            <Button title="Buy Now" variant="primary" onPress={handleBuyNow} className="flex-1" />
           ) : null}
         </View>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }

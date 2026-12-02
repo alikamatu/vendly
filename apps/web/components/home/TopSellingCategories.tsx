@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, TrendingUp } from 'lucide-react';
 import type { TopSellingCategory } from '@/lib/api/product';
+import { cloudinaryImage } from '@/lib/cloudinary-url';
 import { resolveCategoryImage } from '@/lib/home/category-image';
 import { recordShoppingHabit } from '@/lib/cookies/shopping-habits';
 
@@ -48,7 +49,7 @@ export default function TopSellingCategories({ categories, onSelect }: TopSellin
       <div className="-mx-4 overflow-x-auto px-4 pb-2 md:mx-0 md:overflow-visible md:px-0 md:pb-0">
         <div className="flex min-w-max gap-2.5 md:grid md:min-w-0 md:grid-cols-5 md:gap-3">
           {topTen.map((cat) => {
-            const imgUrl = resolveCategoryImage(cat.name, cat.image_url);
+            const imgUrl = cloudinaryImage(resolveCategoryImage(cat.name, cat.image_url), 96, 96);
             const href = `/products?category=${encodeURIComponent(cat.name)}`;
             return (
               <Link
@@ -64,8 +65,11 @@ export default function TopSellingCategories({ categories, onSelect }: TopSellin
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={imgUrl}
-                    alt={cat.name}
+                    alt=""
+                    width={48}
+                    height={48}
                     loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                   <span className="absolute left-1 top-1 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">

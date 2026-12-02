@@ -59,6 +59,7 @@ interface HomeData {
 
 export function useHomeData(initial?: InitialHomeData): HomeData {
   const hasInitial = Boolean(initial);
+  const hasInitialProducts = Boolean(initial?.products && initial.products.length > 0);
   const [products, setProducts] = useState<HomeProduct[]>(initial?.products ?? []);
   const [categories, setCategories] = useState<HomeCategory[]>(initial?.categories ?? []);
   const [brands, setBrands] = useState<HomeBrand[]>(initial?.brands ?? []);
@@ -72,6 +73,9 @@ export function useHomeData(initial?: InitialHomeData): HomeData {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    // Skip redundant client refetch on initial hydration when SSR already handed down data.
+    if (hasInitialProducts && tick === 0) return;
+
     let cancelled = false;
     if (!hasInitial || tick > 0) {
       setIsLoading(true);
@@ -85,7 +89,7 @@ export function useHomeData(initial?: InitialHomeData): HomeData {
           productApi.getCategories(),
           productApi.getBrands(),
           storeApi.getTopProVendors(6).catch(() => [] as TopProVendor[]),
-          productApi.getTopSellingCategories(10, 10).catch(() => [] as TopSellingCategory[]),
+          productApi.getTopSellingCategories(10, 8).catch(() => [] as TopSellingCategory[]),
         ]);
         if (cancelled) return;
         if (Array.isArray(p) && p.length > 0) setProducts(p as HomeProduct[]);
@@ -104,7 +108,7 @@ export function useHomeData(initial?: InitialHomeData): HomeData {
     return () => {
       cancelled = true;
     };
-  }, [tick, hasInitial]);
+  }, [tick, hasInitial, hasInitialProducts]);
 
   return {
     products,

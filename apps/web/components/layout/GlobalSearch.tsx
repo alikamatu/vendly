@@ -385,12 +385,12 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
                             onClick={() => handleSelectProduct(item)}
                             className="bg-surface hover:bg-foreground/[0.06] group flex items-center gap-3.5 rounded-2xl p-3 text-left transition-colors"
                           >
-                            <div className="bg-background h-14 w-14 shrink-0 overflow-hidden rounded-xl">
+                            <div className="bg-background flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl p-1">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={item.image_urls?.[0] || '/placeholder-product.png'}
                                 alt={item.title}
-                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                className="h-full w-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
                               />
                             </div>
                             <div className="min-w-0 flex-1">

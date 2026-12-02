@@ -61,14 +61,29 @@ describe('catalog rules', () => {
     ).not.toThrow();
   });
 
-  it('rejects a size outside the scheme and duplicate sizes', () => {
+  it('accepts custom sizes across schemes and rejects duplicate sizes', () => {
     expect(() =>
       assertSizeStocks({
         scheme: 'alpha',
-        sizes: [{ size_label: '42', quantity: 1 }],
+        sizes: [
+          { size_label: 'S', quantity: 2 },
+          { size_label: 'M', quantity: 3 },
+          { size_label: '4XL', quantity: 1 },
+        ],
         publishing: true,
       }),
-    ).toThrow(/not a size/);
+    ).not.toThrow();
+
+    expect(() =>
+      assertSizeStocks({
+        scheme: 'none',
+        sizes: [
+          { size_label: '50ml', quantity: 2 },
+          { size_label: '100ml', quantity: 4 },
+        ],
+        publishing: true,
+      }),
+    ).not.toThrow();
 
     expect(() =>
       assertSizeStocks({

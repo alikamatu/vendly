@@ -324,15 +324,19 @@ export default function ManageProductPage() {
       >
         <div className="flex flex-col items-start gap-6 md:flex-row">
           <div className="w-full shrink-0 space-y-3 md:w-56">
-            <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-[var(--color-border)] bg-black/5">
+            <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-2">
               {activeMediaIndex === 99 && product.video_url ? (
-                <video src={product.video_url} controls className="h-full w-full object-cover" />
+                <video
+                  src={product.video_url}
+                  controls
+                  className="h-full w-full object-contain object-center"
+                />
               ) : images[activeMediaIndex] ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={images[activeMediaIndex]}
                   alt={product.title}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-contain object-center"
                   loading="eager"
                 />
               ) : (
@@ -362,7 +366,11 @@ export default function ManageProductPage() {
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="" className="h-full w-full object-cover" />
+                    <img
+                      src={url}
+                      alt=""
+                      className="h-full w-full bg-[var(--color-background)] object-contain object-center p-0.5"
+                    />
                   </button>
                 ))}
                 {hasVideo && (

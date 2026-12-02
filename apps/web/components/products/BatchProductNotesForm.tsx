@@ -30,9 +30,7 @@ import { toast } from 'sonner';
 import VerndlyAiIcon from '@/components/ai/VerndlyAiIcon';
 import VerndlyAiOverlay from '@/components/ai/VerndlyAiOverlay';
 import {
-  DIMENSION_UNITS,
   WARRANTY_PRESETS,
-  WEIGHT_UNITS,
   buildStructuredAttributes,
   getSubtabsForCategory,
 } from '@/lib/catalog-subcategories';
@@ -1002,20 +1000,11 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
   );
 
   const activeCategory = activeNote.category;
-  const activePrice = activeNote.price;
-  const activeOriginalPrice = activeNote.original_price;
 
   const activeCategoryBrands = useMemo(() => {
     const matched = categories.find((c) => c.name === activeCategory);
     return matched ? brandsMap[matched.id] || [] : [];
   }, [categories, brandsMap, activeCategory]);
-
-  const discountPercent = useMemo(() => {
-    const p = parseFloat(activePrice || '');
-    const orig = parseFloat(activeOriginalPrice || '');
-    if (!Number.isFinite(p) || !Number.isFinite(orig) || orig <= p || p <= 0) return 0;
-    return Math.round(((orig - p) / orig) * 100);
-  }, [activePrice, activeOriginalPrice]);
 
   // Publish all items sequentially
   const publishItems = async (targetNotes: ProductNoteItem[]) => {
@@ -1096,23 +1085,20 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
 
         const parent = catalogTree.find((entry) => entry.name === item.category);
         const child = parent?.children.find((entry) => entry.name === item.subcategory);
+        const targetNode = child || parent;
         const catalogAttrs = { ...(item.catalogAttributes || {}) };
         if (item.brand.trim() && (catalogAttrs.brand == null || catalogAttrs.brand === '')) {
           catalogAttrs.brand = item.brand.trim();
         }
-        const structuredAttributes: Record<string, unknown> = child
-          ? { ...catalogAttrs, subcategory: child.name }
+        const structuredAttributes: Record<string, unknown> = targetNode
+          ? {
+              ...catalogAttrs,
+              ...(child ? { subcategory: child.name } : {}),
+              ...(item.warranty.trim() ? { warranty: item.warranty.trim() } : {}),
+              ...(item.sku.trim() ? { sku: item.sku.trim() } : {}),
+            }
           : buildStructuredAttributes({
               subcategory: item.subcategory,
-              length: item.length,
-              width: item.width,
-              height: item.height,
-              dimensionUnit: item.dimensionUnit,
-              weight: item.weight,
-              weightUnit: item.weightUnit,
-              color: item.color,
-              material: item.material,
-              size: item.size,
               warranty: item.warranty,
               sku: item.sku,
             });
@@ -1138,7 +1124,7 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
               : item.quantity_available || '1',
             status: item.status,
             category: item.category || categories[0]?.name || 'General',
-            category_id: child?.id,
+            category_id: targetNode?.id,
             brand:
               (typeof catalogAttrs.brand === 'string' ? catalogAttrs.brand : item.brand).trim() ||
               undefined,
@@ -1769,12 +1755,17 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
                 value={activeNote.category}
                 onChange={(e) => {
                   const nextCat = e.target.value;
-                  const nextSubs = getSubtabsForCategory(nextCat);
+                  const nextParent = catalogTree.find((entry) => entry.name === nextCat);
+                  const nextSubs = nextParent
+                    ? nextParent.children.map((entry) => entry.name)
+                    : getSubtabsForCategory(nextCat);
+                  const changed = nextCat !== activeNote.category;
                   updateActiveNote({
                     category: nextCat,
                     subcategory: nextSubs.includes(activeNote.subcategory)
                       ? activeNote.subcategory
                       : '',
+                    ...(changed ? { catalogAttributes: {}, sizeRows: [] } : {}),
                   });
                 }}
                 className="bg-background text-foreground w-full rounded-2xl px-4 py-3.5 text-sm font-semibold outline-none"
@@ -1858,10 +1849,10 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
           {(() => {
             const parent = catalogTree.find((item) => item.name === activeNote.category);
             const child = parent?.children.find((item) => item.name === activeNote.subcategory);
-            if (!child) return null;
+            const targetId = child?.id || parent?.id || null;
             return (
               <CatalogProductFields
-                categoryId={child.id}
+                categoryId={targetId}
                 attributes={activeNote.catalogAttributes || {}}
                 sizes={activeNote.sizeRows || []}
                 onAttributesChange={(catalogAttributes) => updateActiveNote({ catalogAttributes })}
@@ -1931,7 +1922,7 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
             />
           </div>
 
-          {/* Full Product Details: Pricing, Stock, Brand, Dimensions, Weight, Specs & Tags */}
+          {/* Specifications & Tags: Stock, Brand, Warranty, SKU & Search Tags */}
           <div className="bg-background rounded-2xl p-4">
             <button
               type="button"
@@ -1940,11 +1931,10 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
             >
               <div>
                 <span className="text-foreground text-sm font-semibold">
-                  Specifications, Dimensions &amp; Tags
+                  Specifications &amp; Tags
                 </span>
                 <p className="text-muted text-xs">
-                  Compare-at price, stock, brand, dimensions (L × W × H), weight, color, material,
-                  warranty &amp; search tags
+                  Stock quantity, brand, warranty, SKU &amp; search tags
                 </p>
               </div>
               <ChevronDown
@@ -1956,51 +1946,25 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
 
             {showMoreDetails && (
               <div className="mt-4 space-y-5 pt-2">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  {/* Compare-at / original price */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label
-                        htmlFor="product-original-price"
-                        className="text-muted text-xs font-semibold"
-                      >
-                        Compare-at (GH₵)
-                      </label>
-                      {discountPercent > 0 && (
-                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                          -{discountPercent}%
-                        </span>
-                      )}
-                    </div>
-                    <input
-                      id="product-original-price"
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      value={activeNote.original_price}
-                      onChange={(e) => updateActiveNote({ original_price: e.target.value })}
-                      placeholder="Optional"
-                      className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none"
-                    />
-                  </div>
-
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {/* Stock quantity — sized products use the size rows instead */}
-                  {(!catalogSchema || catalogSchema.size_scheme === 'none') && (
-                    <div className="space-y-1.5">
-                      <label htmlFor="product-stock" className="text-muted text-xs font-semibold">
-                        Stock quantity
-                      </label>
-                      <input
-                        id="product-stock"
-                        type="number"
-                        inputMode="numeric"
-                        min="1"
-                        value={activeNote.quantity_available}
-                        onChange={(e) => updateActiveNote({ quantity_available: e.target.value })}
-                        className="bg-surface text-foreground w-full rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none"
-                      />
-                    </div>
-                  )}
+                  {(activeNote.sizeRows || []).length === 0 &&
+                    (!catalogSchema || catalogSchema.size_scheme === 'none') && (
+                      <div className="space-y-1.5">
+                        <label htmlFor="product-stock" className="text-muted text-xs font-semibold">
+                          Stock quantity
+                        </label>
+                        <input
+                          id="product-stock"
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          value={activeNote.quantity_available}
+                          onChange={(e) => updateActiveNote({ quantity_available: e.target.value })}
+                          className="bg-surface text-foreground w-full rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none"
+                        />
+                      </div>
+                    )}
 
                   {/* Brand */}
                   <div className="space-y-1.5">
@@ -2026,221 +1990,44 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
                   </div>
                 </div>
 
-                {/* Dimensions stay on the catalog fields when a subcategory schema is loaded */}
-                {!catalogSchema && (
-                  <div className="space-y-2">
-                    <span className="text-muted block text-xs font-semibold">
-                      Dimensions &amp; Weight
-                    </span>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-                      <div className="space-y-1">
-                        <label htmlFor="product-length" className="text-muted text-[11px]">
-                          Length
-                        </label>
-                        <input
-                          id="product-length"
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.1"
-                          value={activeNote.length}
-                          onChange={(e) => updateActiveNote({ length: e.target.value })}
-                          placeholder="L"
-                          className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3 py-2 text-sm outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label htmlFor="product-width" className="text-muted text-[11px]">
-                          Width
-                        </label>
-                        <input
-                          id="product-width"
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.1"
-                          value={activeNote.width}
-                          onChange={(e) => updateActiveNote({ width: e.target.value })}
-                          placeholder="W"
-                          className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3 py-2 text-sm outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label htmlFor="product-height" className="text-muted text-[11px]">
-                          Height
-                        </label>
-                        <input
-                          id="product-height"
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.1"
-                          value={activeNote.height}
-                          onChange={(e) => updateActiveNote({ height: e.target.value })}
-                          placeholder="H"
-                          className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3 py-2 text-sm outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label htmlFor="product-dim-unit" className="text-muted text-[11px]">
-                          Unit
-                        </label>
-                        <select
-                          id="product-dim-unit"
-                          value={activeNote.dimensionUnit}
-                          onChange={(e) =>
-                            updateActiveNote({
-                              dimensionUnit: e.target.value as ProductNoteItem['dimensionUnit'],
-                            })
-                          }
-                          className="bg-surface text-foreground w-full rounded-xl px-2.5 py-2 text-sm font-medium outline-none"
-                        >
-                          {DIMENSION_UNITS.map((u) => (
-                            <option key={u} value={u}>
-                              {u}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label htmlFor="product-weight" className="text-muted text-[11px]">
-                          Weight
-                        </label>
-                        <input
-                          id="product-weight"
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={activeNote.weight}
-                          onChange={(e) => updateActiveNote({ weight: e.target.value })}
-                          placeholder="0.0"
-                          className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3 py-2 text-sm outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label htmlFor="product-weight-unit" className="text-muted text-[11px]">
-                          Wt. Unit
-                        </label>
-                        <select
-                          id="product-weight-unit"
-                          value={activeNote.weightUnit}
-                          onChange={(e) =>
-                            updateActiveNote({
-                              weightUnit: e.target.value as ProductNoteItem['weightUnit'],
-                            })
-                          }
-                          className="bg-surface text-foreground w-full rounded-xl px-2.5 py-2 text-sm font-medium outline-none"
-                        >
-                          {WEIGHT_UNITS.map((u) => (
-                            <option key={u} value={u}>
-                              {u}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label htmlFor="product-warranty" className="text-muted text-xs font-semibold">
+                      Warranty / Guarantee
+                    </label>
+                    <select
+                      id="product-warranty"
+                      value={activeNote.warranty}
+                      onChange={(e) => updateActiveNote({ warranty: e.target.value })}
+                      className="bg-surface text-foreground w-full rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none"
+                    >
+                      <option value="">Not specified</option>
+                      {activeNote.warranty &&
+                        !(WARRANTY_PRESETS as readonly string[]).includes(activeNote.warranty) && (
+                          <option value={activeNote.warranty}>{activeNote.warranty}</option>
+                        )}
+                      {WARRANTY_PRESETS.map((w) => (
+                        <option key={w} value={w}>
+                          {w}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                )}
 
-                {/* Color, Material, Size / Capacity, Warranty, SKU */}
-                {!catalogSchema && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="space-y-1">
-                      <label htmlFor="product-color" className="text-muted text-xs font-semibold">
-                        Color
-                      </label>
-                      <input
-                        id="product-color"
-                        type="text"
-                        value={activeNote.color}
-                        onChange={(e) => updateActiveNote({ color: e.target.value })}
-                        placeholder="e.g. Matte Black, Rose Gold"
-                        className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="product-material"
-                        className="text-muted text-xs font-semibold"
-                      >
-                        Material
-                      </label>
-                      <input
-                        id="product-material"
-                        type="text"
-                        value={activeNote.material}
-                        onChange={(e) => updateActiveNote({ material: e.target.value })}
-                        placeholder="e.g. Cotton, Leather, Aluminum"
-                        className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label htmlFor="product-size" className="text-muted text-xs font-semibold">
-                        Size / Capacity
-                      </label>
-                      <input
-                        id="product-size"
-                        type="text"
-                        value={activeNote.size}
-                        onChange={(e) => updateActiveNote({ size: e.target.value })}
-                        placeholder="e.g. 256GB, EU 42, Large, 100ml"
-                        className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                      />
-                    </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="product-sku" className="text-muted text-xs font-semibold">
+                      SKU / Model Code
+                    </label>
+                    <input
+                      id="product-sku"
+                      type="text"
+                      value={activeNote.sku}
+                      onChange={(e) => updateActiveNote({ sku: e.target.value })}
+                      placeholder="Optional store code or model number"
+                      className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                    />
                   </div>
-                )}
-
-                {!catalogSchema && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="product-warranty"
-                        className="text-muted text-xs font-semibold"
-                      >
-                        Warranty / Guarantee
-                      </label>
-                      <select
-                        id="product-warranty"
-                        value={activeNote.warranty}
-                        onChange={(e) => updateActiveNote({ warranty: e.target.value })}
-                        className="bg-surface text-foreground w-full rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none"
-                      >
-                        <option value="">Not specified</option>
-                        {activeNote.warranty &&
-                          !(WARRANTY_PRESETS as readonly string[]).includes(
-                            activeNote.warranty,
-                          ) && <option value={activeNote.warranty}>{activeNote.warranty}</option>}
-                        {WARRANTY_PRESETS.map((w) => (
-                          <option key={w} value={w}>
-                            {w}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label htmlFor="product-sku" className="text-muted text-xs font-semibold">
-                        SKU / Model Code
-                      </label>
-                      <input
-                        id="product-sku"
-                        type="text"
-                        value={activeNote.sku}
-                        onChange={(e) => updateActiveNote({ sku: e.target.value })}
-                        placeholder="Optional store code or model number"
-                        className="bg-surface text-foreground placeholder:text-muted/60 w-full rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                      />
-                    </div>
-                  </div>
-                )}
+                </div>
 
                 {/* Search Tags */}
                 <div className="space-y-2">

@@ -9,7 +9,7 @@ import { SUPPORT_CONTACT } from '@/lib/contact';
 export const metadata: Metadata = buildMetadata({
   title: '3-Day Buyer Protection, Returns & Refunds Policy',
   description:
-    'Official 3-Day Buyer Protection policy for Verndly Ghana: when you can request a return, how escrow refunds work, and how to escalate an unresolved claim to support.',
+    'Verndly Ghana 3-Day Buyer Protection policy: return eligibility, Paystack escrow refunds to MoMo or card, and how to escalate an unresolved claim.',
   path: '/returns',
 });
 

@@ -9,12 +9,14 @@ import {
   RefreshControl,
   ScrollView,
   Share,
+  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 
 import { MasonryGrid } from '@/components/masonry-grid';
+import { IconCircleButton, MinimalPill, SpringPressable } from '@/components/motion';
 import { MasonrySkeleton, StorefrontSkeleton } from '@/components/skeleton';
 import { EmptyState, ErrorState, useThemeColors } from '@/components/ui';
 import { productApi, reviewApi, storeApi, type Product } from '@/lib/api';
@@ -110,8 +112,9 @@ export default function StorefrontScreen() {
     <>
       <Stack.Screen options={{ title: store.store_name }} />
       <ScrollView
-        className="flex-1 bg-white dark:bg-neutral-950"
-        contentContainerClassName="pb-12"
+        style={{ flex: 1, backgroundColor: colors.background }}
+        contentContainerStyle={{ paddingBottom: 48 }}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={storeQuery.isRefetching || storeProductsQuery.isRefetching}
@@ -125,13 +128,22 @@ export default function StorefrontScreen() {
       >
         {/* Banner */}
         <View className="relative h-36 bg-neutral-900">
-          <View className="absolute inset-0 bg-black/30" />
+          {store.banner_url ? (
+            <Image
+              source={{ uri: store.banner_url }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+            />
+          ) : null}
+          <View className="absolute inset-0 bg-black/25" />
         </View>
 
-        {/* Store Profile Header Card */}
         <View className="px-4">
           <View className="-mt-12 mb-3 flex-row items-end justify-between">
-            <View className="h-24 w-24 overflow-hidden rounded-3xl border-4 border-white bg-neutral-900 shadow dark:border-neutral-950">
+            <View
+              className="h-24 w-24 overflow-hidden rounded-3xl bg-neutral-900"
+              style={{ borderWidth: 4, borderColor: colors.background }}
+            >
               {store.logo_url ? (
                 <Image
                   source={{ uri: store.logo_url }}
@@ -149,31 +161,31 @@ export default function StorefrontScreen() {
 
             <View className="flex-row items-center gap-2">
               {whatsappUrl ? (
-                <Pressable
-                  onPress={() => Linking.openURL(whatsappUrl)}
-                  className="flex-row items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 active:opacity-85"
+                <SpringPressable
+                  haptic="tap"
+                  onPress={() => void Linking.openURL(whatsappUrl)}
+                  className="flex-row items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5"
                 >
                   <Ionicons name="logo-whatsapp" size={16} color="#fff" />
-                  <Text className="text-xs font-medium text-white">WhatsApp Seller</Text>
-                </Pressable>
+                  <Text className="text-xs font-semibold text-white">WhatsApp</Text>
+                </SpringPressable>
               ) : null}
-              <Pressable
-                onPress={handleShareStore}
+              <IconCircleButton
+                icon="share-social-outline"
+                size={38}
+                iconSize={18}
                 accessibilityLabel="Share store"
-                className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark h-10 w-10 items-center justify-center rounded-full border active:opacity-80"
-              >
-                <Ionicons name="share-social-outline" size={18} color={colors.foreground} />
-              </Pressable>
+                onPress={handleShareStore}
+              />
             </View>
           </View>
 
-          {/* Identity */}
           <View className="flex-row flex-wrap items-center gap-2">
-            <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">
+            <Text className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
               {store.store_name}
             </Text>
             {store.is_verified ? (
-              <Ionicons name="checkmark-circle" size={20} color="#3b82f6" />
+              <Ionicons name="checkmark-circle" size={19} color="#3b82f6" />
             ) : null}
             {store.is_pro ? (
               <View className="bg-accent flex-row items-center gap-1 rounded-full px-2.5 py-0.5">
@@ -190,10 +202,12 @@ export default function StorefrontScreen() {
             </Text>
           ) : null}
 
-          {/* Store Metadata Chips */}
           <View className="mt-3.5 flex-row flex-wrap gap-2">
             {store.location ? (
-              <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-1.5 rounded-full border px-3 py-1">
+              <View
+                style={{ backgroundColor: colors.surface }}
+                className="flex-row items-center gap-1.5 rounded-full px-3 py-1"
+              >
                 <Ionicons name="location-outline" size={13} color={colors.muted} />
                 <Text className="text-xs text-neutral-800 dark:text-neutral-200">
                   {store.location}
@@ -201,7 +215,10 @@ export default function StorefrontScreen() {
               </View>
             ) : null}
             {store.avg_delivery_time ? (
-              <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-1.5 rounded-full border px-3 py-1">
+              <View
+                style={{ backgroundColor: colors.surface }}
+                className="flex-row items-center gap-1.5 rounded-full px-3 py-1"
+              >
                 <Ionicons name="flash-outline" size={13} color={colors.accent} />
                 <Text className="text-xs text-neutral-800 dark:text-neutral-200">
                   {humanizeStatus(store.avg_delivery_time)}
@@ -209,9 +226,12 @@ export default function StorefrontScreen() {
               </View>
             ) : null}
             {reviewSummary && reviewSummary.count > 0 ? (
-              <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-1 rounded-full border px-3 py-1">
+              <View
+                style={{ backgroundColor: colors.surface }}
+                className="flex-row items-center gap-1 rounded-full px-3 py-1"
+              >
                 <Ionicons name="star" size={13} color="#f59e0b" />
-                <Text className="text-xs font-medium text-neutral-900 dark:text-neutral-100">
+                <Text className="text-xs font-semibold text-neutral-950 dark:text-neutral-50">
                   {reviewSummary.average.toFixed(1)}
                 </Text>
                 <Text className="text-muted dark:text-muted-dark text-xs">
@@ -220,7 +240,10 @@ export default function StorefrontScreen() {
               </View>
             ) : null}
             {store.member_since ? (
-              <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-1.5 rounded-full border px-3 py-1">
+              <View
+                style={{ backgroundColor: colors.surface }}
+                className="flex-row items-center gap-1.5 rounded-full px-3 py-1"
+              >
                 <Ionicons name="calendar-outline" size={13} color={colors.muted} />
                 <Text className="text-muted dark:text-muted-dark text-xs">
                   Joined {formatDate(store.member_since)}
@@ -229,14 +252,16 @@ export default function StorefrontScreen() {
             ) : null}
           </View>
 
-          {/* Delivery Policies / Business Hours if present */}
           {store.business_hours || store.delivery_policies ? (
-            <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark mt-4 gap-2 rounded-2xl border p-3.5">
+            <View
+              style={{ backgroundColor: colors.surface }}
+              className="mt-4 gap-2.5 rounded-3xl p-4"
+            >
               {store.business_hours ? (
-                <View className="flex-row items-start gap-2">
+                <View className="flex-row items-start gap-2.5">
                   <Ionicons name="time-outline" size={16} color={colors.muted} />
                   <View className="flex-1">
-                    <Text className="text-xs font-medium text-neutral-900 dark:text-neutral-100">
+                    <Text className="text-xs font-medium text-neutral-950 dark:text-neutral-50">
                       Business Hours
                     </Text>
                     <Text className="text-muted dark:text-muted-dark text-xs">
@@ -246,10 +271,10 @@ export default function StorefrontScreen() {
                 </View>
               ) : null}
               {store.delivery_policies ? (
-                <View className="flex-row items-start gap-2">
+                <View className="flex-row items-start gap-2.5">
                   <Ionicons name="car-outline" size={16} color={colors.muted} />
                   <View className="flex-1">
-                    <Text className="text-xs font-medium text-neutral-900 dark:text-neutral-100">
+                    <Text className="text-xs font-medium text-neutral-950 dark:text-neutral-50">
                       Delivery Info
                     </Text>
                     <Text className="text-muted dark:text-muted-dark text-xs">
@@ -261,22 +286,22 @@ export default function StorefrontScreen() {
             </View>
           ) : null}
 
-          {/* In-store Catalog Search & Categories */}
           <View className="mt-6 gap-3">
-            <View className="flex-row items-center justify-between">
-              <Text className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-                Store Catalog ({filteredProducts.length})
-              </Text>
-            </View>
+            <Text className="text-base font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
+              Catalog ({filteredProducts.length})
+            </Text>
 
-            <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-2 rounded-2xl border px-3.5">
-              <Ionicons name="search" size={17} color={colors.muted} />
+            <View
+              style={{ backgroundColor: colors.surface }}
+              className="flex-row items-center gap-2 rounded-full px-4"
+            >
+              <Ionicons name="search" size={16} color={colors.muted} />
               <TextInput
                 value={search}
                 onChangeText={setSearch}
                 placeholder={`Search in ${store.store_name}…`}
                 placeholderTextColor={colors.muted}
-                className="h-10 flex-1 text-sm text-neutral-900 dark:text-neutral-100"
+                className="h-11 flex-1 text-sm text-neutral-950 dark:text-neutral-50"
               />
               {search.length > 0 ? (
                 <Pressable onPress={() => setSearch('')} hitSlop={8}>
@@ -289,52 +314,24 @@ export default function StorefrontScreen() {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2"
+                contentContainerStyle={{ gap: 8 }}
               >
-                <Pressable
+                <MinimalPill
+                  label={`All (${allProducts.length})`}
+                  active={selectedCategory === null}
                   onPress={() => setSelectedCategory(null)}
-                  className={`rounded-full px-3.5 py-1.5 ${
-                    selectedCategory === null
-                      ? 'bg-black dark:bg-white'
-                      : 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark border'
-                  }`}
-                >
-                  <Text
-                    className={`text-xs font-medium ${
-                      selectedCategory === null
-                        ? 'text-white dark:text-black'
-                        : 'text-neutral-800 dark:text-neutral-200'
-                    }`}
-                  >
-                    All ({allProducts.length})
-                  </Text>
-                </Pressable>
-                {categories.map((c) => {
-                  const active = selectedCategory === c.name;
-                  return (
-                    <Pressable
-                      key={c.name}
-                      onPress={() => setSelectedCategory(active ? null : c.name)}
-                      className={`rounded-full px-3.5 py-1.5 ${
-                        active
-                          ? 'bg-accent'
-                          : 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark border'
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-medium ${
-                          active ? 'text-white' : 'text-neutral-800 dark:text-neutral-200'
-                        }`}
-                      >
-                        {c.name} ({c.count})
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                />
+                {categories.map((c) => (
+                  <MinimalPill
+                    key={c.name}
+                    label={`${c.name} (${c.count})`}
+                    active={selectedCategory === c.name}
+                    onPress={() => setSelectedCategory(selectedCategory === c.name ? null : c.name)}
+                  />
+                ))}
               </ScrollView>
             ) : null}
 
-            {/* Store Products — Pinterest-style Masonry Grid */}
             {storeProductsQuery.isPending ? (
               <View className="mt-2">
                 <MasonrySkeleton count={4} />

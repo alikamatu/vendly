@@ -2,11 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SpringPressable } from '@/components/motion';
 import { useThemeColors } from '@/components/ui';
 import type { BrowseStore, ShowcaseProduct, TopProVendor } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
+import { hapticSelect } from '@/lib/haptics';
 
 export type StoreCardItem =
   | BrowseStore
@@ -20,33 +22,50 @@ export function StoreCard({ store, compact = false }: { store: StoreCardItem; co
   ).slice(0, 3);
 
   function openStore() {
+    hapticSelect();
     router.push({ pathname: '/store/[slug]', params: { slug: store.store_link } });
   }
 
   return (
-    <Pressable
+    <SpringPressable
       onPress={openStore}
-      style={compact ? { width: 290 } : undefined}
-      className="border-border dark:border-border-dark overflow-hidden rounded-3xl border bg-white shadow-sm active:opacity-95 dark:bg-neutral-900"
+      scaleTo={0.975}
+      style={[
+        {
+          borderRadius: 28,
+          overflow: 'hidden',
+          backgroundColor: colors.surface,
+        },
+        compact ? { width: 288 } : null,
+      ]}
     >
       {/* Header strip */}
       <View className="relative h-20 bg-neutral-900">
+        {store.banner_url ? (
+          <Image
+            source={{ uri: store.banner_url }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+          />
+        ) : null}
         <View className="absolute inset-0 bg-black/25" />
 
         {store.is_pro ? (
           <View className="bg-accent absolute right-3 top-3 flex-row items-center gap-1 rounded-full px-2.5 py-1">
             <Ionicons name="sparkles" size={10} color="#fff" />
-            <Text className="text-[10px] font-semibold uppercase tracking-wider text-white">
+            <Text className="text-[9px] font-semibold uppercase tracking-wider text-white">
               PRO
             </Text>
           </View>
         ) : null}
       </View>
 
-      {/* Overlapping Logo & Identity */}
       <View className="px-4 pb-4">
         <View className="-mt-8 mb-2.5 flex-row items-end justify-between">
-          <View className="h-16 w-16 overflow-hidden rounded-2xl border-2 border-white bg-neutral-900 shadow dark:border-neutral-900">
+          <View
+            className="h-16 w-16 overflow-hidden rounded-2xl bg-neutral-900"
+            style={{ borderWidth: 3, borderColor: colors.surface }}
+          >
             {store.logo_url ? (
               <Image
                 source={{ uri: store.logo_url }}
@@ -63,8 +82,11 @@ export function StoreCard({ store, compact = false }: { store: StoreCardItem; co
           </View>
 
           {store.location ? (
-            <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-1 rounded-full border px-2.5 py-1">
-              <Ionicons name="location-outline" size={12} color={colors.muted} />
+            <View
+              style={{ backgroundColor: colors.background }}
+              className="flex-row items-center gap-1 rounded-full px-2.5 py-1"
+            >
+              <Ionicons name="location-outline" size={11} color={colors.muted} />
               <Text
                 numberOfLines={1}
                 className="text-muted dark:text-muted-dark max-w-[140px] text-[11px]"
@@ -75,16 +97,15 @@ export function StoreCard({ store, compact = false }: { store: StoreCardItem; co
           ) : null}
         </View>
 
-        {/* Store Name + Verified */}
         <View className="flex-row items-center gap-1.5">
           <Text
             numberOfLines={1}
-            className="flex-shrink text-base font-semibold text-neutral-900 dark:text-neutral-100"
+            className="flex-shrink text-base font-semibold tracking-tight text-neutral-950 dark:text-neutral-50"
           >
             {store.store_name}
           </Text>
           {'is_verified' in store && store.is_verified ? (
-            <Ionicons name="checkmark-circle" size={16} color="#3b82f6" />
+            <Ionicons name="checkmark-circle" size={15} color="#3b82f6" />
           ) : null}
         </View>
         <Text className="text-muted dark:text-muted-dark text-xs">@{store.store_link}</Text>
@@ -98,65 +119,56 @@ export function StoreCard({ store, compact = false }: { store: StoreCardItem; co
           </Text>
         ) : null}
 
-        {/* Product Showcase 3-column mini grid */}
-        <View className="mt-3">
-          <View className="mb-1.5 flex-row items-center justify-between">
-            <Text className="text-muted dark:text-muted-dark text-[10px] font-medium uppercase tracking-wider">
-              Product Showcase
-            </Text>
-            <Text className="text-muted dark:text-muted-dark text-[10px]">
-              {store.products_count > 0 ? `${store.products_count} items` : 'Verified store'}
-            </Text>
-          </View>
-          <View className="flex-row gap-2">
-            {[0, 1, 2].map((idx) => {
-              const item = previewProducts[idx];
-              if (!item) {
-                return (
-                  <View
-                    key={idx}
-                    className="bg-surface dark:bg-surface-dark border-border/60 dark:border-border-dark aspect-square flex-1 items-center justify-center rounded-xl border"
-                  >
-                    <Ionicons name="cube-outline" size={16} color={colors.muted} />
-                  </View>
-                );
-              }
+        {/* 3-column cover showcase */}
+        <View className="mt-3 flex-row gap-2">
+          {[0, 1, 2].map((idx) => {
+            const item = previewProducts[idx];
+            if (!item) {
               return (
-                <Pressable
-                  key={item.id}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    router.push({ pathname: '/product/[id]', params: { id: item.id } });
-                  }}
-                  className="bg-surface dark:bg-surface-dark relative aspect-square flex-1 overflow-hidden rounded-xl"
+                <View
+                  key={idx}
+                  style={{ backgroundColor: colors.background }}
+                  className="aspect-square flex-1 items-center justify-center rounded-2xl"
                 >
-                  {item.image_url ? (
-                    <Image
-                      source={{ uri: item.image_url }}
-                      style={{ width: '100%', height: '100%' }}
-                      contentFit="cover"
-                    />
-                  ) : null}
-                  <View className="absolute bottom-1 left-1 right-1 rounded-md bg-black/70 px-1 py-0.5">
-                    <Text
-                      numberOfLines={1}
-                      className="text-center text-[9px] font-medium text-white"
-                    >
-                      {formatPrice(item.price)}
-                    </Text>
-                  </View>
-                </Pressable>
+                  <Ionicons name="cube-outline" size={15} color={colors.muted} />
+                </View>
               );
-            })}
-          </View>
+            }
+            return (
+              <Pressable
+                key={item.id}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  hapticSelect();
+                  router.push({ pathname: '/product/[id]', params: { id: item.id } });
+                }}
+                style={{ backgroundColor: colors.background }}
+                className="relative aspect-square flex-1 overflow-hidden rounded-2xl"
+              >
+                {item.image_url ? (
+                  <Image
+                    source={{ uri: item.image_url }}
+                    style={{ width: '100%', height: '100%' }}
+                    contentFit="cover"
+                  />
+                ) : null}
+                <View className="absolute bottom-1 left-1 right-1 rounded-full bg-black/70 px-1.5 py-0.5">
+                  <Text numberOfLines={1} className="text-center text-[9px] font-medium text-white">
+                    {formatPrice(item.price)}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
 
-        {/* Visit Store CTA */}
-        <View className="mt-3.5 flex-row items-center justify-center gap-1.5 rounded-xl bg-black py-2.5 dark:bg-white">
-          <Text className="text-xs font-medium text-white dark:text-black">Visit Store</Text>
-          <Ionicons name="arrow-forward" size={13} color={colors.dark ? '#000' : '#fff'} />
+        <View className="mt-3.5 flex-row items-center justify-center gap-1.5 rounded-full bg-neutral-950 py-2.5 dark:bg-white">
+          <Text className="text-xs font-semibold text-white dark:text-neutral-950">
+            Visit Store
+          </Text>
+          <Ionicons name="arrow-forward" size={13} color={colors.dark ? '#0a0a0a' : '#fff'} />
         </View>
       </View>
-    </Pressable>
+    </SpringPressable>
   );
 }

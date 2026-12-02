@@ -116,7 +116,7 @@ export default function ShareProductModal({ isOpen, onClose, product }: SharePro
                     onError={() => {
                       if (fallbackSrc) setFailedId(String(product.id));
                     }}
-                    className="bg-surface h-56 w-56 rounded-2xl object-cover"
+                    className="bg-surface h-56 w-56 rounded-2xl object-contain object-center p-2"
                   />
                   <h2
                     id="share-product-title"

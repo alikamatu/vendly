@@ -246,14 +246,14 @@ export default function NavbarMobileDrawer({
                               }}
                               className="bg-surface flex w-44 shrink-0 flex-col overflow-hidden rounded-2xl p-2"
                             >
-                              <div className="bg-background aspect-[4/3] w-full overflow-hidden rounded-xl">
+                              <div className="bg-background flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl p-1.5">
                                 {thumb ? (
                                   // eslint-disable-next-line @next/next/no-img-element
                                   <img
                                     src={thumb}
                                     alt={product.title}
                                     loading="lazy"
-                                    className="h-full w-full object-cover"
+                                    className="h-full w-full object-contain object-center"
                                   />
                                 ) : (
                                   <div className="text-muted flex h-full w-full items-center justify-center">

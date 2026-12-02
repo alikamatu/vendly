@@ -48,6 +48,7 @@ export interface Product {
   is_featured: boolean;
   views_count?: number;
   category: string;
+  category_id?: string | null;
   brand?: string | null;
   image_urls: string[];
   video_url?: string | null;
@@ -55,12 +56,15 @@ export interface Product {
   created_at: string;
   rating_avg?: number;
   rating_count?: number;
+  variants?: ProductVariant[];
+  attributes?: Record<string, unknown> | null;
   seller: SellerSummary;
 }
 
 export interface ProductVariant {
   id: string;
   sku?: string | null;
+  size_label?: string | null;
   attributes: Record<string, string>;
   price?: string | null;
   quantity_available: number;
@@ -85,6 +89,7 @@ export type ProductCondition = 'new' | 'used' | 'refurbished' | string;
 export interface BrowseProductsParams {
   search?: string;
   category?: string;
+  subcategory?: string;
   brand?: string;
   min_price?: number;
   max_price?: number;
@@ -330,4 +335,93 @@ export interface NotificationPage {
   items: NotificationItem[];
   data: NotificationItem[];
   nextCursor: string | null;
+}
+
+export interface CatalogChild {
+  id: string;
+  name: string;
+  slug: string;
+  size_scheme: string | null;
+  has_dimensions: boolean;
+}
+
+export interface CatalogParent {
+  id: string;
+  name: string;
+  slug: string;
+  size_scheme: string | null;
+  has_dimensions: boolean;
+  children: CatalogChild[];
+}
+
+export interface CatalogAttributeDef {
+  id: string;
+  key: string;
+  name: string;
+  type: 'text' | 'number' | 'select' | 'multi_select' | 'boolean';
+  options?: string[] | null;
+  unit?: string | null;
+  is_required: boolean;
+  is_filterable: boolean;
+}
+
+export interface CatalogSchema {
+  id: string;
+  name: string;
+  slug: string;
+  parent: { id: string; name: string; slug: string | null } | null;
+  size_scheme: string;
+  sizes: string[];
+  has_dimensions: boolean;
+  attributes: CatalogAttributeDef[];
+}
+
+export type AiBuyerIntent = 'shop' | 'chat' | 'hybrid';
+
+export interface AiConversationTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AiBuyerSearchFilters {
+  keywords: string[];
+  category: string | null;
+  subcategory?: string | null;
+  brand?: string | null;
+  min_price: number | null;
+  max_price: number | null;
+  condition: ProductCondition | null;
+  sort: ProductSort;
+  in_stock_only: boolean;
+}
+
+export interface AiBuyerSearchProduct {
+  id: string;
+  slug?: string;
+  title: string;
+  price: number | string;
+  original_price?: number | string | null;
+  currency?: string;
+  condition?: string;
+  category: string;
+  image_urls: string[];
+  video_url?: string | null;
+  seller: {
+    store_name: string;
+    logo_url?: string | null;
+    store_link: string;
+  };
+}
+
+export interface AiBuyerSearchResponse {
+  query: string;
+  intent?: AiBuyerIntent;
+  summary: string;
+  follow_ups?: string[];
+  filters: AiBuyerSearchFilters;
+  browseUrl: string;
+  products: AiBuyerSearchProduct[];
+  total: number;
+  relaxed: boolean;
+  usedAi: boolean;
 }

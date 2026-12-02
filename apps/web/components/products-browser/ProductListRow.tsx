@@ -25,13 +25,13 @@ function ProductListRow({ product }: ProductListRowProps) {
       href={getProductPath(product)}
       className="hover:border-[var(--color-accent)]/40 hover:bg-[var(--color-surface)]/80 group flex items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 transition-colors md:gap-4 md:p-4"
     >
-      <div className="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] md:h-20 md:w-20">
+      <div className="relative flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-1 md:h-20 md:w-20">
         {product.image_urls?.[0] ? (
           <img
             src={product.image_urls[0]}
             alt={product.title}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            className="h-full w-full object-contain object-center transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
           <div className="bg-[var(--color-border)]/40 h-full w-full" />

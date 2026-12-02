@@ -448,7 +448,7 @@ export default function QuickCheckoutModal({
                 <img
                   src={imageThumbnail}
                   alt={product.title}
-                  className="bg-background h-16 w-16 shrink-0 rounded-xl border-0 object-cover"
+                  className="bg-background h-16 w-16 shrink-0 rounded-xl border-0 object-contain object-center p-1"
                 />
                 <div className="min-w-0 flex-1 space-y-1">
                   <h3 className="text-foreground line-clamp-2 text-xs font-medium uppercase tracking-tight">

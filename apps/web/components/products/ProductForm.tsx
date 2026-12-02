@@ -563,6 +563,7 @@ export default function ProductForm({
 
     const parent = catalogTree.find((entry) => entry.name === formData.category);
     const child = parent?.children.find((entry) => entry.name === catalogSubcategory);
+    const targetNode = child || parent;
     const catalogPayload = { ...catalogAttributes };
     if (formData.brand.trim() && (catalogPayload.brand == null || catalogPayload.brand === '')) {
       catalogPayload.brand = formData.brand.trim();
@@ -582,9 +583,11 @@ export default function ProductForm({
       original_price: finalOriginalPrice,
       quantity_available: sizePayload.length ? String(stockTotal) : String(qtyNum),
       category: formData.category || categories[0]?.name || 'General',
-      category_id: child?.id,
+      category_id: targetNode?.id,
       status: formData.status || 'active',
-      attributes: child ? { ...catalogPayload, subcategory: child.name } : formData.attributes,
+      attributes: targetNode
+        ? { ...catalogPayload, ...(child ? { subcategory: child.name } : {}) }
+        : formData.attributes,
       brand: (typeof catalogPayload.brand === 'string'
         ? catalogPayload.brand
         : formData.brand
@@ -995,79 +998,86 @@ export default function ProductForm({
                 );
               })}
             </div>
-            {catalogChild && (
-              <CatalogProductFields
-                categoryId={catalogChild.id}
-                attributes={catalogAttributes}
-                sizes={sizeRows}
-                onAttributesChange={setCatalogAttributes}
-                onSizesChange={setSizeRows}
-                onSchema={setCatalogSchema}
-              />
-            )}
           </div>
         )}
 
-        {!catalogChild && selectedCategory?.fields && selectedCategory.fields.length > 0 && (
-          <div className="border-[var(--color-border)]/50 space-y-4 border-t pt-2">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
-              {formData.category} Specifications
-            </p>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {selectedCategory.fields.map((field, idx) => {
-                const fieldKey = field.key || field.name || `field_${idx}`;
-                const isSizeField =
-                  fieldKey.toLowerCase() === 'size' || field.name?.toLowerCase() === 'size';
-                const resolvedOptions = isSizeField
-                  ? resolveSizeFieldOptions(formData.category, field.options || [], formData.title)
-                  : Array.from(new Set(field.options || []));
-                const rawValue =
-                  formData.attributes[fieldKey] ??
-                  (field.name ? formData.attributes[field.name] : undefined) ??
-                  (field.key ? formData.attributes[field.key] : undefined) ??
-                  '';
-                const currentValue =
-                  field.type === 'select' &&
-                  isSizeField &&
-                  rawValue &&
-                  !resolvedOptions.includes(rawValue)
-                    ? ''
-                    : rawValue;
+        <CatalogProductFields
+          categoryId={catalogChild?.id || catalogParent?.id || null}
+          attributes={catalogAttributes}
+          sizes={sizeRows}
+          onAttributesChange={setCatalogAttributes}
+          onSizesChange={setSizeRows}
+          onSchema={setCatalogSchema}
+          surfaceTone="surface"
+        />
 
-                return (
-                  <div key={fieldKey} className="space-y-1.5">
-                    {field.type === 'select' ? (
-                      <Select
-                        label={field.label}
-                        value={currentValue}
-                        onChange={(val) => handleAttributeChange(fieldKey, val)}
-                        options={resolvedOptions.map((opt) => ({
-                          value: opt,
-                          label: opt,
-                        }))}
-                        placeholder={`Select ${field.label.toLowerCase()}…`}
-                        className="w-full"
-                      />
-                    ) : (
-                      <>
-                        <label className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
-                          {field.label}
-                        </label>
-                        <Input
-                          type={field.type === 'number' ? 'number' : 'text'}
+        {!catalogParent &&
+          !catalogChild &&
+          selectedCategory?.fields &&
+          selectedCategory.fields.length > 0 && (
+            <div className="border-[var(--color-border)]/50 space-y-4 border-t pt-2">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
+                {formData.category} Specifications
+              </p>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {selectedCategory.fields.map((field, idx) => {
+                  const fieldKey = field.key || field.name || `field_${idx}`;
+                  const isSizeField =
+                    fieldKey.toLowerCase() === 'size' || field.name?.toLowerCase() === 'size';
+                  const resolvedOptions = isSizeField
+                    ? resolveSizeFieldOptions(
+                        formData.category,
+                        field.options || [],
+                        formData.title,
+                      )
+                    : Array.from(new Set(field.options || []));
+                  const rawValue =
+                    formData.attributes[fieldKey] ??
+                    (field.name ? formData.attributes[field.name] : undefined) ??
+                    (field.key ? formData.attributes[field.key] : undefined) ??
+                    '';
+                  const currentValue =
+                    field.type === 'select' &&
+                    isSizeField &&
+                    rawValue &&
+                    !resolvedOptions.includes(rawValue)
+                      ? ''
+                      : rawValue;
+
+                  return (
+                    <div key={fieldKey} className="space-y-1.5">
+                      {field.type === 'select' ? (
+                        <Select
+                          label={field.label}
                           value={currentValue}
-                          onChange={(e) => handleAttributeChange(fieldKey, e.target.value)}
-                          placeholder={field.placeholder || `Enter ${field.label.toLowerCase()}`}
-                          className="h-12 rounded-xl text-xs font-normal"
+                          onChange={(val) => handleAttributeChange(fieldKey, val)}
+                          options={resolvedOptions.map((opt) => ({
+                            value: opt,
+                            label: opt,
+                          }))}
+                          placeholder={`Select ${field.label.toLowerCase()}…`}
+                          className="w-full"
                         />
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+                      ) : (
+                        <>
+                          <label className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
+                            {field.label}
+                          </label>
+                          <Input
+                            type={field.type === 'number' ? 'number' : 'text'}
+                            value={currentValue}
+                            onChange={(e) => handleAttributeChange(fieldKey, e.target.value)}
+                            placeholder={field.placeholder || `Enter ${field.label.toLowerCase()}`}
+                            className="h-12 rounded-xl text-xs font-normal"
+                          />
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
       </Card>
 
       <Card
@@ -1227,7 +1237,7 @@ export default function ProductForm({
         </div>
 
         <div className="grid grid-cols-1 gap-4 pt-1 md:grid-cols-2">
-          {(!catalogSchema || catalogSchema.size_scheme === 'none') && (
+          {sizeRows.length === 0 && (!catalogSchema || catalogSchema.size_scheme === 'none') && (
             <div className="space-y-1.5">
               <label className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-muted)]">
                 Quantity Available{' '}

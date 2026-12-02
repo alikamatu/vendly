@@ -2,8 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { Crown } from 'lucide-react';
+import { cloudinaryImage } from '@/lib/cloudinary-url';
 import type { TopProVendor } from '@/lib/api/store';
 
 interface VendorCardProps {
@@ -11,8 +11,9 @@ interface VendorCardProps {
   rank?: number;
 }
 
-function VendorCard({ vendor, rank }: VendorCardProps) {
+function VendorCard({ vendor }: VendorCardProps) {
   const [logoError, setLogoError] = React.useState(false);
+  const optimizedLogo = vendor.logo_url ? cloudinaryImage(vendor.logo_url, 192, 192) : null;
 
   return (
     <Link
@@ -20,30 +21,30 @@ function VendorCard({ vendor, rank }: VendorCardProps) {
       className="group block h-full"
       aria-label={`Visit ${vendor.store_name} store`}
     >
-      <motion.div
-        whileHover={{ y: -4 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-        className="hover:border-[var(--color-accent)]/40 flex h-full flex-col items-center justify-center gap-4"
-      >
+      <div className="hover:border-[var(--color-accent)]/40 flex h-full flex-col items-center justify-center gap-4 transition-transform duration-200 hover:-translate-y-1">
         <div className="relative">
           <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-[var(--color-background)] bg-[var(--color-background)] shadow-sm">
-            {vendor.logo_url && !logoError ? (
+            {optimizedLogo && !logoError ? (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={vendor.logo_url}
+                src={optimizedLogo}
                 alt={vendor.store_name}
+                width={96}
+                height={96}
                 loading="lazy"
+                decoding="async"
                 onError={() => setLogoError(true)}
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
               />
             ) : (
-              <div className="bg-[var(--color-accent)]/10 flex h-full w-full items-center justify-center text-xl font-bold uppercase text-[var(--color-accent)]">
+              <div className="flex h-full w-full items-center justify-center bg-red-600/10 text-xl font-bold uppercase text-red-700 dark:text-red-400">
                 {vendor.store_name.slice(0, 2)}
               </div>
             )}
           </div>
-          {/* Pro Badge */}
-          <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border-2 border-[var(--color-surface)] bg-[var(--color-accent)] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
-            <Crown size={12} strokeWidth={3} />
+          {/* Pro Badge — red-700 for WCAG AA/AAA contrast with white text */}
+          <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border-2 border-[var(--color-surface)] bg-red-700 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
+            <Crown size={12} strokeWidth={3} aria-hidden="true" />
             PRO
           </div>
         </div>
@@ -53,7 +54,7 @@ function VendorCard({ vendor, rank }: VendorCardProps) {
             {vendor.store_name}
           </p>
         </div>
-      </motion.div>
+      </div>
     </Link>
   );
 }

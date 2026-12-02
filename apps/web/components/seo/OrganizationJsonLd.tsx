@@ -17,13 +17,27 @@ export default function OrganizationJsonLd() {
           url: SITE_URL,
           logo: `${SITE_URL}/logos/verndly.png`,
           description: SITE_DESCRIPTION,
-          // sameAs: add only URLs that return a real profile
+          areaServed: {
+            '@type': 'Country',
+            name: 'Ghana',
+          },
+          contactPoint: [
+            {
+              '@type': 'ContactPoint',
+              contactType: 'customer support',
+              email: 'support@verndly.com',
+              telephone: '+233534065652',
+              areaServed: 'GH',
+              availableLanguage: ['en'],
+            },
+          ],
         },
         {
           '@context': 'https://schema.org',
           '@type': 'WebSite',
           name: SITE_NAME,
           url: SITE_URL,
+          description: SITE_DESCRIPTION,
           potentialAction: {
             '@type': 'SearchAction',
             target: {

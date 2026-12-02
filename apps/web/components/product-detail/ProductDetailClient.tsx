@@ -572,11 +572,14 @@ export default function ProductDetailClient({
                   className="h-full w-full"
                 >
                   {currentMedia?.type === 'video' ? (
-                    <div className="relative h-full w-full cursor-pointer" onClick={togglePlay}>
+                    <div
+                      className="relative flex h-full w-full cursor-pointer items-center justify-center p-2 sm:p-4"
+                      onClick={togglePlay}
+                    >
                       <video
                         ref={videoRef}
                         src={currentMedia.url}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain object-center"
                         autoPlay
                         muted
                         loop
@@ -584,22 +587,24 @@ export default function ProductDetailClient({
                       />
                     </div>
                   ) : (
-                    <img
-                      src={
-                        currentMedia?.type === 'image'
-                          ? currentMedia.url
-                          : '/placeholder-product.png'
-                      }
-                      alt={product.title}
-                      draggable={false}
-                      /* LCP: main product image — load eagerly + flag high
-                         fetch priority so the browser dispatches it before
-                         any below-the-fold work. */
-                      loading={currentMediaIndex === 0 ? 'eager' : 'lazy'}
-                      fetchPriority={currentMediaIndex === 0 ? 'high' : undefined}
-                      decoding="async"
-                      className="h-full w-full object-cover"
-                    />
+                    <div className="flex h-full w-full items-center justify-center p-3 sm:p-5">
+                      <img
+                        src={
+                          currentMedia?.type === 'image'
+                            ? currentMedia.url
+                            : '/placeholder-product.png'
+                        }
+                        alt={product.title}
+                        draggable={false}
+                        /* LCP: main product image — load eagerly + flag high
+                           fetch priority so the browser dispatches it before
+                           any below-the-fold work. */
+                        loading={currentMediaIndex === 0 ? 'eager' : 'lazy'}
+                        fetchPriority={currentMediaIndex === 0 ? 'high' : undefined}
+                        decoding="async"
+                        className="h-full w-full object-contain object-center"
+                      />
+                    </div>
                   )}
                 </motion.div>
               </AnimatePresence>
@@ -653,7 +658,7 @@ export default function ProductDetailClient({
               <button
                 key={idx}
                 onClick={() => goToMediaIndex(idx)}
-                className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 transition-all ${
+                className={`bg-surface relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 p-1 transition-all ${
                   idx === currentMediaIndex
                     ? 'border-primary scale-105'
                     : 'border-transparent opacity-50'
@@ -663,7 +668,7 @@ export default function ProductDetailClient({
                   <>
                     <video
                       src={item.url}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain object-center"
                       muted
                       preload="metadata"
                       playsInline
@@ -673,7 +678,11 @@ export default function ProductDetailClient({
                     </div>
                   </>
                 ) : (
-                  <img src={item.url} alt="" className="h-full w-full object-cover" />
+                  <img
+                    src={item.url}
+                    alt=""
+                    className="h-full w-full object-contain object-center"
+                  />
                 )}
               </button>
             ))}

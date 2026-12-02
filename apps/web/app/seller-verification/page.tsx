@@ -10,7 +10,7 @@ import SellerVerificationForm from './SellerVerificationForm';
 export const metadata = buildMetadata({
   title: 'Get verified to sell on Verndly',
   description:
-    'Get verified to sell on Verndly in 24–48 hours using an existing Instagram or TikTok store link, your Ghana Card and sales proof, or a quick manual review with our Accra team.',
+    'Get verified on Verndly in 24–48h with an Instagram/TikTok link, Ghana Card & sales proof, or Accra team review — plus 30 days complimentary Pro.',
   path: '/seller-verification',
   keywords: [
     'get verified to sell on verndly',

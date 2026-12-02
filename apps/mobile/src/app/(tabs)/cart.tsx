@@ -2,10 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fadeInUp, LAYOUT_SPRING } from '@/components/motion';
 import { Button, EmptyState, useThemeColors } from '@/components/ui';
 import { formatPrice } from '@/lib/format';
+import { hapticTap } from '@/lib/haptics';
 import { cartKey, useCart, type CartItem } from '@/providers/cart-provider';
 
 function QuantityStepper({ item }: { item: CartItem }) {
@@ -13,29 +17,38 @@ function QuantityStepper({ item }: { item: CartItem }) {
   const colors = useThemeColors();
   const key = cartKey(item.productId, item.variantId);
   return (
-    <View className="border-border dark:border-border-dark flex-row items-center rounded-full border">
+    <View
+      style={{ backgroundColor: colors.background }}
+      className="flex-row items-center rounded-full"
+    >
       <Pressable
         hitSlop={6}
         accessibilityLabel="Decrease quantity"
-        onPress={() => updateQuantity(key, item.quantity - 1)}
+        onPress={() => {
+          hapticTap();
+          updateQuantity(key, item.quantity - 1);
+        }}
         className="h-8 w-8 items-center justify-center"
       >
         <Ionicons
           name={item.quantity === 1 ? 'trash-outline' : 'remove'}
-          size={16}
-          color={colors.foreground}
+          size={14}
+          color={item.quantity === 1 ? colors.accent : colors.foreground}
         />
       </Pressable>
-      <Text className="min-w-6 text-center font-semibold text-neutral-900 dark:text-neutral-100">
+      <Text className="min-w-6 text-center text-xs font-semibold text-neutral-950 dark:text-neutral-50">
         {item.quantity}
       </Text>
       <Pressable
         hitSlop={6}
         accessibilityLabel="Increase quantity"
-        onPress={() => updateQuantity(key, item.quantity + 1)}
+        onPress={() => {
+          hapticTap();
+          updateQuantity(key, item.quantity + 1);
+        }}
         className="h-8 w-8 items-center justify-center"
       >
-        <Ionicons name="add" size={16} color={colors.foreground} />
+        <Ionicons name="add" size={14} color={colors.foreground} />
       </Pressable>
     </View>
   );
@@ -43,101 +56,150 @@ function QuantityStepper({ item }: { item: CartItem }) {
 
 export default function CartScreen() {
   const { groups, itemCount } = useCart();
-
-  if (itemCount === 0) {
-    return (
-      <EmptyState
-        icon="bag-outline"
-        title="Your cart is empty"
-        message="Items you add will show up here, grouped by store."
-        action={{ title: 'Start shopping', onPress: () => router.navigate('/') }}
-      />
-    );
-  }
+  const colors = useThemeColors();
 
   return (
-    <ScrollView
-      className="flex-1 bg-white dark:bg-neutral-950"
-      contentContainerClassName="gap-4 p-4 pb-10"
-    >
-      <Text className="text-muted dark:text-muted-dark text-sm">
-        Each store is checked out separately.
-      </Text>
-      {groups.map((group) => (
-        <View
-          key={group.storeLink}
-          className="border-border dark:border-border-dark gap-4 rounded-2xl border p-4"
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'baseline',
+          justifyContent: 'space-between',
+          paddingHorizontal: 16,
+          paddingTop: 8,
+          paddingBottom: 12,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.border,
+          backgroundColor: colors.background,
+        }}
+      >
+        <Text className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
+          Bag
+        </Text>
+        {itemCount > 0 ? (
+          <Text className="text-muted dark:text-muted-dark text-xs">
+            {itemCount} {itemCount === 1 ? 'item' : 'items'}
+          </Text>
+        ) : null}
+      </View>
+
+      {itemCount === 0 ? (
+        <EmptyState
+          icon="bag-outline"
+          title="Your bag is empty"
+          message="Items you add will show up here, grouped by store."
+          action={{ title: 'Start shopping', onPress: () => router.navigate('/') }}
+        />
+      ) : (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ gap: 14, padding: 16, paddingBottom: 36 }}
+          showsVerticalScrollIndicator={false}
         >
-          <View className="flex-row items-center gap-2">
-            {group.logoUrl ? (
-              <Image
-                source={{ uri: group.logoUrl }}
-                style={{ width: 24, height: 24, borderRadius: 12 }}
-              />
-            ) : (
-              <Ionicons name="storefront-outline" size={20} color="#6b7280" />
-            )}
-            <Text className="flex-1 font-semibold text-neutral-900 dark:text-neutral-100">
-              {group.storeName}
+          <View
+            style={{ backgroundColor: colors.surface }}
+            className="flex-row items-center gap-2.5 rounded-2xl px-4 py-3"
+          >
+            <Ionicons name="shield-checkmark-outline" size={16} color="#10b981" />
+            <Text className="text-muted dark:text-muted-dark flex-1 text-xs">
+              Each store checks out separately under 3-day Paystack escrow.
             </Text>
           </View>
 
-          {group.items.map((item) => (
-            <View key={cartKey(item.productId, item.variantId)} className="flex-row gap-3">
-              <Pressable
-                onPress={() =>
-                  router.push({ pathname: '/product/[id]', params: { id: item.productId } })
-                }
-              >
-                <Image
-                  source={{ uri: item.imageUrl }}
-                  style={{ width: 72, height: 72, borderRadius: 12 }}
-                  contentFit="cover"
-                />
-              </Pressable>
-              <View className="flex-1 justify-between">
-                <View>
-                  <Text
-                    numberOfLines={2}
-                    className="text-sm text-neutral-900 dark:text-neutral-100"
-                  >
-                    {item.title}
-                  </Text>
-                  {item.variantLabel ? (
-                    <Text className="text-muted dark:text-muted-dark text-xs">
-                      {item.variantLabel}
-                    </Text>
-                  ) : null}
-                </View>
-                <View className="flex-row items-center justify-between">
-                  <Text className="font-bold text-neutral-900 dark:text-neutral-100">
-                    {formatPrice(Number(item.price) * item.quantity)}
-                  </Text>
-                  <QuantityStepper item={item} />
-                </View>
+          {groups.map((group, idx) => (
+            <Animated.View
+              key={group.storeLink}
+              entering={fadeInUp(idx * 50, 12)}
+              layout={LAYOUT_SPRING}
+              style={{ backgroundColor: colors.surface }}
+              className="gap-4 rounded-3xl p-4"
+            >
+              <View className="flex-row items-center gap-2.5">
+                {group.logoUrl ? (
+                  <Image
+                    source={{ uri: group.logoUrl }}
+                    style={{ width: 24, height: 24, borderRadius: 12 }}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Ionicons name="storefront-outline" size={18} color={colors.muted} />
+                )}
+                <Text className="flex-1 text-sm font-semibold text-neutral-950 dark:text-neutral-50">
+                  {group.storeName}
+                </Text>
               </View>
-            </View>
-          ))}
 
-          <View className="border-border dark:border-border-dark flex-row items-center justify-between border-t pt-3">
-            <Text className="text-muted dark:text-muted-dark">
-              Subtotal ({group.totalItems} {group.totalItems === 1 ? 'item' : 'items'})
-            </Text>
-            <Text className="text-lg font-bold text-neutral-900 dark:text-neutral-100">
-              {formatPrice(group.totalPrice)}
-            </Text>
-          </View>
-          <Button
-            title="Checkout"
-            onPress={() =>
-              router.push({
-                pathname: '/checkout/[storeLink]',
-                params: { storeLink: group.storeLink },
-              })
-            }
-          />
-        </View>
-      ))}
-    </ScrollView>
+              {group.items.map((item) => (
+                <View key={cartKey(item.productId, item.variantId)} className="flex-row gap-3">
+                  <Pressable
+                    onPress={() =>
+                      router.push({ pathname: '/product/[id]', params: { id: item.productId } })
+                    }
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: 16,
+                      overflow: 'hidden',
+                      backgroundColor: colors.background,
+                    }}
+                  >
+                    <Image
+                      source={{ uri: item.imageUrl }}
+                      style={{ width: '100%', height: '100%' }}
+                      contentFit="cover"
+                    />
+                  </Pressable>
+                  <View className="flex-1 justify-between py-0.5">
+                    <View>
+                      <Text
+                        numberOfLines={1}
+                        className="text-sm font-medium text-neutral-950 dark:text-neutral-50"
+                      >
+                        {item.title}
+                      </Text>
+                      {item.variantLabel ? (
+                        <Text className="text-muted dark:text-muted-dark mt-0.5 text-xs">
+                          {item.variantLabel}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View className="flex-row items-center justify-between pt-1">
+                      <Text className="text-accent text-sm font-semibold">
+                        {formatPrice(Number(item.price) * item.quantity)}
+                      </Text>
+                      <QuantityStepper item={item} />
+                    </View>
+                  </View>
+                </View>
+              ))}
+
+              <View
+                className="flex-row items-center justify-between pt-3"
+                style={{
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderTopColor: colors.border,
+                }}
+              >
+                <Text className="text-muted dark:text-muted-dark text-xs">
+                  Subtotal ({group.totalItems} {group.totalItems === 1 ? 'item' : 'items'})
+                </Text>
+                <Text className="text-base font-semibold text-neutral-950 dark:text-neutral-50">
+                  {formatPrice(group.totalPrice)}
+                </Text>
+              </View>
+              <Button
+                title="Checkout"
+                onPress={() =>
+                  router.push({
+                    pathname: '/checkout/[storeLink]',
+                    params: { storeLink: group.storeLink },
+                  })
+                }
+              />
+            </Animated.View>
+          ))}
+        </ScrollView>
+      )}
+    </SafeAreaView>
   );
 }

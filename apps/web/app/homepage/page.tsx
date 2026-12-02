@@ -17,7 +17,7 @@ import { getProductPath } from '@/lib/product-slug';
 export const metadata = buildMetadata({
   title: 'Verndly — Ghana’s AI-Native Marketplace for Verified Stores',
   description:
-    'Shop verified independent stores in Ghana with Verndly AI, read checked reviews from stores that sell here, or launch your online storefront in seconds from product photos, a website URL, or WhatsApp screenshots. Protected by 3-day Paystack escrow.',
+    'Shop verified Ghana stores with Verndly AI and checked seller reviews, or launch your storefront in minutes with 3-day Paystack escrow protection.',
   path: '/homepage',
   keywords: [
     'Verndly',

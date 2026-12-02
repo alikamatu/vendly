@@ -1,10 +1,14 @@
 import { api } from './client';
 import type {
   Address,
+  AiBuyerSearchResponse,
+  AiConversationTurn,
   Brand,
   BrowseProductsParams,
   BrowseStoresParams,
   BrowseStoresResponse,
+  CatalogParent,
+  CatalogSchema,
   Category,
   CreateOrderResult,
   Favorite,
@@ -281,4 +285,22 @@ export const addressApi = {
   list: () => api.get<Address[]>('/address'),
   create: (data: Omit<Address, 'id'>) => api.post<Address>('/address', data),
   remove: (id: string) => api.delete<{ success: boolean }>(`/address/${id}`),
+};
+
+export const catalogApi = {
+  tree: async (): Promise<CatalogParent[]> => {
+    const res = await api.get<CatalogParent[]>('/categories/tree', { anonymous: true });
+    return Array.isArray(res) ? res : [];
+  },
+  schema: (id: string) =>
+    api.get<CatalogSchema>(`/categories/${encodeURIComponent(id)}/schema`, { anonymous: true }),
+};
+
+export const aiApi = {
+  buyerSearch: (query: string, limit = 8, history?: AiConversationTurn[]) =>
+    api.post<AiBuyerSearchResponse>(
+      '/ai/buyer-search',
+      { query, limit, history: history?.length ? history : undefined },
+      { anonymous: true },
+    ),
 };

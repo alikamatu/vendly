@@ -31,7 +31,7 @@ export const CATEGORY_PROFILES: CategorySeoProfile[] = [
     name: 'Fashion & Apparel',
     metaTitle: 'Ghanaian Fashion from Verified Independent Brands Online',
     metaDescription:
-      'Shop clothing, footwear, thrift finds, and accessories from verified Ghanaian fashion brands on Verndly. Protected by 3-day Paystack escrow and nationwide delivery.',
+      'Shop shirts, trousers, dresses, thrift, and bags by size from verified Ghanaian fashion brands on Verndly — backed by 3-day Paystack escrow.',
     headline: 'Ghanaian fashion from verified independent brands.',
     subheadline:
       'Discover streetwear, tailored pieces, footwear, bags, and curated thrift from vetted local designers and boutiques — every order protected by 3-day Paystack escrow.',
@@ -525,6 +525,298 @@ export const CATEGORY_PROFILES: CategorySeoProfile[] = [
       'office supplies ghana online',
       'packaging materials accra',
       'desk accessories ghana',
+    ],
+  },
+  {
+    slug: 'shoes-footwear',
+    apiName: 'Shoes & Footwear',
+    name: 'Shoes & Footwear',
+    metaTitle: 'Sneakers, Shoes & Footwear in Ghana from Verified Stores',
+    metaDescription:
+      'Shop sneakers, loafers, heels, boots, sandals, and slides by exact EU/UK size from verified Ghanaian footwear stores with 3-day Paystack escrow.',
+    headline: 'Sneakers, boots, heels, and everyday footwear in your exact size.',
+    subheadline:
+      'Pick your exact EU/UK shoe size and colour before checkout from verified Ghanaian footwear stores — every pair backed by 3-day Paystack escrow.',
+    editorialCopy: [
+      'Buying sneakers, dress shoes, or heels online in Ghana used to mean guessing fit over WhatsApp and risking a non-refundable MoMo transfer. On Verndly, every footwear listing uses structured EU/UK shoe sizes and colour swatches so you select your exact size before adding to cart.',
+      'Your Mobile Money or card payment stays protected in 3-day Paystack escrow until your pair arrives and you confirm sizing, stitching, and authenticity.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Structured EU/UK size selection',
+        detail: 'Pick exact sizes and colourways directly on product cards before checkout.',
+      },
+      {
+        title: '3-day fit & quality protection',
+        detail:
+          'Wrong size sent or defective sole? File a protected return within 3 days of delivery.',
+      },
+      {
+        title: 'Verified local sneaker & shoe stores',
+        detail: 'Every footwear seller passes identity verification before taking orders.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I choose my shoe size and colour before checking out on Verndly?',
+        answer:
+          'Yes. Every Shoes & Footwear listing supports structured size and colour selectors directly on product cards and product detail pages before you add to cart.',
+      },
+      {
+        question: 'What if the wrong shoe size is delivered?',
+        answer:
+          'Submit a return claim within 3 calendar days of delivery with photos. If the seller sent the wrong size or colour, you are protected for a free exchange or full Paystack refund.',
+      },
+    ],
+    keywords: [
+      'buy sneakers online ghana',
+      'shoes online accra',
+      'footwear stores ghana',
+      'loafers heels boots ghana',
+      'verified sneaker shops accra',
+    ],
+  },
+  {
+    slug: 'home-furniture',
+    apiName: 'Home & Furniture',
+    name: 'Home & Furniture',
+    metaTitle: 'Home Decor, Furniture & Kitchen Essentials in Ghana — Verndly',
+    metaDescription:
+      'Shop furniture, home decor, bedding, lighting, and kitchen essentials from verified Ghanaian stores with distance-priced delivery and 3-day escrow.',
+    headline: 'Furniture, decor, and home essentials from verified Ghanaian makers.',
+    subheadline:
+      'Furnish your space with sofas, bedding, lighting, appliances, and handcrafted home decor backed by 3-day Paystack escrow.',
+    editorialCopy: [
+      'Discover furniture workshops, decor boutiques, and kitchenware stores across Ghana. Sellers configure transparent pickup or distance-based delivery pricing from their store location, while Paystack escrow protects high-value home purchases until safe delivery.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Escrow on big-ticket furniture',
+        detail: 'Payments stay safely held until your items arrive intact and pass inspection.',
+      },
+      {
+        title: 'Transparent delivery pricing',
+        detail:
+          'See seller pickup options or distance-calculated delivery fees upfront at checkout.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Are furniture and appliance orders protected against transit damage?',
+        answer:
+          'Yes. Inspect your delivery upon arrival and file a claim within 3 days if anything arrives damaged or missing parts.',
+      },
+    ],
+    keywords: [
+      'furniture online ghana',
+      'home decor accra',
+      'bedding and lighting ghana',
+      'kitchen appliances online ghana',
+    ],
+  },
+  {
+    slug: 'sports-fitness',
+    apiName: 'Sports & Fitness',
+    name: 'Sports & Fitness',
+    metaTitle: 'Gym Gear, Activewear & Sports Equipment in Ghana — Verndly',
+    metaDescription:
+      'Order gym weights, activewear, jerseys, running shoes, and outdoor gear from verified Ghanaian sports stores with 3-day Paystack escrow.',
+    headline: 'Gym equipment, activewear, and sports gear built for performance.',
+    subheadline:
+      'Shop verified Ghanaian fitness and sports vendors with transparent sizing, distance delivery, and 3-day buyer protection.',
+    editorialCopy: [
+      'Whether you are setting up a home gym in Accra or picking up match jerseys and training gear, Verndly connects you with verified sports vendors under 3-day Paystack escrow.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Verified sports & gym merchants',
+        detail: 'Authentic dumbbells, mats, jerseys, and activewear from vetted stores.',
+      },
+      {
+        title: '3-day inspection guarantee',
+        detail: 'Confirm build quality and sizing before escrow settles to the seller.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I pick up heavy gym equipment directly from the seller?',
+        answer:
+          'Yes. Sellers offering Store Pickup let you collect orders directly at zero delivery cost.',
+      },
+    ],
+    keywords: [
+      'gym equipment ghana online',
+      'activewear accra',
+      'sports gear ghana',
+      'fitness accessories ghana',
+    ],
+  },
+  {
+    slug: 'groceries-food',
+    apiName: 'Groceries & Food',
+    name: 'Groceries & Food',
+    metaTitle: 'Ghanaian Groceries, Pantry Staples & Artisanal Foods — Verndly',
+    metaDescription:
+      'Buy packaged Ghanaian groceries, spices, honey, snacks, and drinks from verified local food producers with fast delivery and Paystack escrow.',
+    headline: 'Authentic Ghanaian pantry staples, spices, and local foods.',
+    subheadline:
+      'Order directly from verified food brands and specialty grocers across Ghana with Paystack escrow protection.',
+    editorialCopy: [
+      'Support local food makers producing organic honey, shito, roasted coffee, cocoa products, snacks, and everyday groceries — with clear weights, expiry dates, and reliable delivery.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Direct from Ghanaian producers',
+        detail: 'Freshly packed local staples, spices, snacks, and beverages.',
+      },
+      {
+        title: 'Protected delivery & seal checks',
+        detail: 'Damaged seals or wrong items qualify for protected refunds under 3-day escrow.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'How fast are grocery orders delivered?',
+        answer:
+          'Greater Accra stores typically offer same-day dispatch or Store Pickup depending on the seller’s configured delivery zones.',
+      },
+    ],
+    keywords: [
+      'buy groceries online ghana',
+      'ghanaian snacks and spices online',
+      'artisanal food stores accra',
+    ],
+  },
+  {
+    slug: 'vehicles-auto-parts',
+    apiName: 'Vehicles & Auto Parts',
+    name: 'Vehicles & Auto Parts',
+    metaTitle: 'Auto Parts, Car Accessories & Care Products in Ghana — Verndly',
+    metaDescription:
+      'Shop car accessories, spare parts, motor oils, dashcams, and auto care from verified Ghanaian auto stores with 3-day Paystack escrow.',
+    headline: 'Auto parts, car accessories, and vehicle care from verified shops.',
+    subheadline:
+      'Find genuine car care kits, electronics, tires, and replacement parts with Paystack escrow peace of mind.',
+    editorialCopy: [
+      'Avoid counterfeit parts and unverified roadside transfers. Verndly lists verified Ghanaian auto accessory and spare-part merchants with clear compatibility details and 3-day buyer protection.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Compatibility & spec clarity',
+        detail: 'Check brand, model fit, and condition before ordering.',
+      },
+      {
+        title: 'Escrow-backed spare parts',
+        detail: 'Protected refunds if a part arrives damaged or does not match the listing.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Are car electronics and accessories covered by 3-day buyer protection?',
+        answer:
+          'Yes. Every online order on Verndly is protected by 3-day Paystack escrow for defects, damage, or misrepresentation.',
+      },
+    ],
+    keywords: ['car accessories ghana online', 'auto parts accra', 'vehicle care products ghana'],
+  },
+  {
+    slug: 'tools-hardware',
+    apiName: 'Tools & Hardware',
+    name: 'Tools & Hardware',
+    metaTitle: 'Power Tools, Hardware & DIY Supplies in Ghana — Verndly',
+    metaDescription:
+      'Order power tools, hand tools, electricals, plumbing gear, and safety equipment from verified Ghanaian hardware stores with 3-day Paystack escrow.',
+    headline: 'Reliable tools, hardware, and workshop gear delivered.',
+    subheadline:
+      'Source power tools, hand tools, electrical fittings, and DIY essentials from verified Ghanaian merchants.',
+    editorialCopy: [
+      'From home DIY toolkits to contractor-grade drills, solar fittings, and safety gear, Verndly gives buyers verified hardware suppliers and clean digital receipts under Paystack escrow.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Verified hardware merchants',
+        detail: 'Order genuine power tools and electricals without pre-payment risk.',
+      },
+      {
+        title: '3-day testing window',
+        detail: 'Test tools on arrival before funds release to the seller.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can contractors get digital receipts for hardware orders?',
+        answer: 'Yes. Every Verndly order generates a permanent digital receipt in your account.',
+      },
+    ],
+    keywords: ['power tools ghana online', 'hardware store accra online', 'diy tools ghana'],
+  },
+  {
+    slug: 'pets-animals',
+    apiName: 'Pets & Animals',
+    name: 'Pets & Animals',
+    metaTitle: 'Pet Food, Toys & Grooming Supplies in Ghana — Verndly',
+    metaDescription:
+      'Shop dog and cat food, leashes, grooming supplies, and pet accessories from verified Ghanaian pet stores with 3-day Paystack escrow.',
+    headline: 'Pet food, grooming gear, and accessories for happy pets.',
+    subheadline:
+      'Order trusted pet food, bowls, collars, and care supplies from verified Ghanaian pet shops.',
+    editorialCopy: [
+      'Keep your pets stocked with authentic food, treats, toys, and grooming products from verified local pet stores with convenient doorstep delivery or Store Pickup.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Trusted pet care vendors',
+        detail: 'Authentic food and grooming essentials from vetted local pet stores.',
+      },
+      {
+        title: 'Convenient home delivery',
+        detail: 'Skip errands with distance-priced courier delivery across your area.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Are sealed pet food orders protected by Verndly escrow?',
+        answer:
+          'Yes. Unopened or damaged-in-transit items are protected under our 3-day buyer protection policy.',
+      },
+    ],
+    keywords: ['pet shop ghana online', 'dog food accra online', 'pet accessories ghana'],
+  },
+  {
+    slug: 'gifts-hampers',
+    apiName: 'Gifts & Hampers',
+    name: 'Gifts & Hampers',
+    metaTitle: 'Curated Gift Boxes, Hampers & Flowers in Ghana — Verndly',
+    metaDescription:
+      'Send curated gift boxes, birthday hampers, flowers, and custom presents from verified Ghanaian gift shops with 3-day Paystack escrow.',
+    headline: 'Thoughtful gift boxes, hampers, and custom keepsakes.',
+    subheadline:
+      'Find birthday hampers, anniversary boxes, flowers, and personalized gifts from verified Ghanaian creators — or ask Verndly AI for gift ideas by budget.',
+    editorialCopy: [
+      'Celebrating a birthday, graduation, or corporate milestone in Ghana? Browse curated hampers and personalized gifts from verified local studios, or describe the recipient and your GH₵ budget to Verndly AI for instant matches.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Verndly AI gift finder',
+        detail: 'Search by occasion and GH₵ budget in plain English to find curated gifts fast.',
+      },
+      {
+        title: 'Verified gift studios',
+        detail:
+          'Pay safely via Paystack escrow even when ordering from abroad for loved ones in Ghana.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I pay with a card or Mobile Money for a gift delivered in Accra?',
+        answer:
+          'Yes. Verndly accepts Visa, Mastercard, MTN MoMo, Telecel Cash, and AirtelTigo Money through Paystack escrow.',
+      },
+    ],
+    keywords: [
+      'gift hampers ghana online',
+      'birthday gift boxes accra',
+      'send gifts to ghana online',
     ],
   },
 ];

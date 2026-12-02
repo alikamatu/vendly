@@ -8,6 +8,7 @@ import VerndlyAiIcon from '@/components/ai/VerndlyAiIcon';
 import AiReplySkeleton from '@/components/ai/AiReplySkeleton';
 import { openVerndlyAi } from '@/lib/ai/open-verndly-ai';
 import { aiApi, type AiBuyerSearchResponse } from '@/lib/api/ai';
+import { cloudinaryImage } from '@/lib/cloudinary-url';
 import { getProductPath } from '@/lib/product-slug';
 import HeroVerndlyOrb from './HeroVerndlyOrb';
 import { EASE_OUT_EXPO, SPRING_GLIDE } from './types';
@@ -96,27 +97,22 @@ export default function AiNativeHero({ compactBottom = false }: AiNativeHeroProp
         compactBottom ? 'pb-12 md:pb-16' : 'pb-20 md:pb-32'
       }`}
     >
-      {/* Huge Interactive Verndly AI Avatar + Live Thought Pill */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.88, y: 16 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: EASE_OUT_EXPO }}
-        className="mb-7 flex flex-col items-center gap-4 sm:mb-9"
-      >
+      {/* Huge Interactive Verndly AI Avatar + Live Thought Pill — immediately visible for LCP */}
+      <div className="mb-7 flex flex-col items-center gap-4 sm:mb-9">
         <HeroVerndlyOrb
           onClick={() => openVerndlyAi()}
           isTypingPrompt={promptInput.trim().length > 0}
         />
 
-        <div className="bg-surface inline-flex min-h-9 max-w-[92vw] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium">
+        <div className="bg-surface inline-flex h-9 max-w-[92vw] items-center gap-2 overflow-hidden rounded-full px-4 text-xs font-medium">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-red-600" />
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             <motion.span
               key={thoughtIndex}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
               className="text-foreground truncate"
             >
               {LIVE_THOUGHTS[thoughtIndex]}
@@ -127,41 +123,26 @@ export default function AiNativeHero({ compactBottom = false }: AiNativeHeroProp
             className="verndly-caret inline-block h-3.5 w-[2px] shrink-0 rounded-full bg-red-700"
           />
         </div>
-      </motion.div>
+      </div>
 
-      {/* Monumental Display Headline */}
-      <motion.div
-        initial={{ opacity: 0, y: 22 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.75, delay: 0.08, ease: EASE_OUT_EXPO }}
-        className="max-w-5xl"
-      >
+      {/* Monumental Display Headline — rendered at opacity: 1 immediately for instant LCP */}
+      <div className="max-w-5xl">
         <h1
           id="ai-homepage-hero-heading"
           className="text-5xl font-semibold leading-[0.96] tracking-[-0.045em] sm:text-7xl md:text-8xl lg:text-[6.25rem]"
         >
           Commerce, <span className="text-muted font-normal">native to intelligence.</span>
         </h1>
-      </motion.div>
+      </div>
 
-      <motion.p
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.75, delay: 0.16, ease: EASE_OUT_EXPO }}
-        className="text-muted mt-6 max-w-2xl text-base leading-relaxed sm:mt-8 sm:text-xl"
-      >
+      <p className="text-muted mt-6 max-w-2xl text-base leading-relaxed sm:mt-8 sm:text-xl">
         Verndly is Ghana’s AI-native marketplace. Ask in plain English to shop verified independent
         stores — or drop product photos, a website link, or WhatsApp screenshots to launch your
         storefront in seconds.
-      </motion.p>
+      </p>
 
       {/* Google-Clarity Omnibar */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.75, delay: 0.24, ease: EASE_OUT_EXPO }}
-        className="mt-10 w-full max-w-3xl space-y-4 sm:mt-12"
-      >
+      <div className="mt-10 w-full max-w-3xl space-y-4 sm:mt-12">
         {/* Mode Switcher */}
         <div className="bg-surface mx-auto inline-flex rounded-full p-1">
           {(['shop', 'sell'] as const).map((mode) => {
@@ -207,11 +188,12 @@ export default function AiNativeHero({ compactBottom = false }: AiNativeHeroProp
               />
               <button
                 type="submit"
+                aria-label="Ask Verndly AI"
                 disabled={searchStatus === 'loading' || promptInput.trim().length < 2}
                 className="bg-foreground text-background inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-5 text-xs font-semibold transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-40 sm:px-6 sm:text-sm"
               >
                 <span className="hidden sm:inline">Ask Verndly</span>
-                <ArrowUp className="h-4 w-4" />
+                <ArrowUp className="h-4 w-4" aria-hidden="true" />
               </button>
             </form>
 
@@ -328,7 +310,7 @@ export default function AiNativeHero({ compactBottom = false }: AiNativeHeroProp
             </Link>
           </div>
         )}
-      </motion.div>
+      </div>
     </section>
   );
 }
@@ -366,10 +348,18 @@ function HeroSearchAnswer({
                   href={getProductPath(product)}
                   className="hover:bg-background group flex items-center gap-3 rounded-2xl p-1.5 transition-colors"
                 >
-                  <div className="bg-background relative h-12 w-12 shrink-0 overflow-hidden rounded-xl">
+                  <div className="bg-background relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl p-1">
                     {thumb ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={thumb} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={cloudinaryImage(thumb, 96, 96)}
+                        alt=""
+                        width={48}
+                        height={48}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-contain object-center"
+                      />
                     ) : null}
                   </div>
                   <div className="min-w-0 flex-1">

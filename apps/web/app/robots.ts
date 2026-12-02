@@ -38,7 +38,9 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/',
+          '/homepage',
           '/sell',
+          '/seller-verification',
           '/buyer-protection',
           '/blog',
           '/blog/',
@@ -54,6 +56,8 @@ export default function robots(): MetadataRoute.Robots {
           '/about',
           '/contact',
           '/help',
+          '/llms.txt',
+          '/llms-full.txt',
         ],
         disallow: disallowedPaths,
       },

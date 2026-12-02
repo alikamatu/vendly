@@ -125,9 +125,14 @@ export default function Footer() {
           <div className="space-y-6 lg:col-span-5">
             <div className="space-y-3">
               <Link href="/" className="group inline-flex items-center gap-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/logos/verndly.png"
-                  alt="Verndly"
+                  alt=""
+                  width={32}
+                  height={32}
+                  loading="lazy"
+                  decoding="async"
                   className="h-8 w-8 object-contain transition-transform group-hover:scale-105"
                 />
                 <span className="text-foreground text-lg font-bold uppercase tracking-tight">
@@ -153,8 +158,8 @@ export default function Footer() {
                 <span className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
                   Direct Support &amp; Administration
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                <span className="bg-emerald-500/12 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600 dark:bg-emerald-400" />
                   Active Support
                 </span>
               </div>

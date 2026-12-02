@@ -6,12 +6,15 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fadeInUp, MinimalPill } from '@/components/motion';
 import { StoreCardSkeleton, StoreListSkeleton } from '@/components/skeleton';
 import { StoreCard } from '@/components/store-card';
 import { EmptyState, ErrorState, useThemeColors } from '@/components/ui';
@@ -61,107 +64,86 @@ export default function StoresScreen() {
   const totalStores = storesQuery.data?.pages[0]?.total ?? stores.length;
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-white dark:bg-neutral-950">
-      <View className="border-border/70 dark:border-border-dark gap-2.5 border-b px-4 pb-3 pt-2">
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <View className="flex-row items-center gap-1.5">
-              <View className="bg-accent h-1.5 w-1.5 rounded-full" />
-              <Text className="text-accent text-[10px] font-medium uppercase tracking-widest">
-                Verndly Directory
-              </Text>
-            </View>
-            <Text className="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-              Verified Entrepreneurs
-            </Text>
-          </View>
-          <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark rounded-full border px-3 py-1.5">
-            <Text className="text-xs font-medium text-neutral-900 dark:text-neutral-100">
-              {totalStores} {totalStores === 1 ? 'store' : 'stores'}
-            </Text>
-          </View>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View
+        style={{
+          paddingHorizontal: 16,
+          paddingTop: 8,
+          paddingBottom: 12,
+          gap: 10,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.border,
+          backgroundColor: colors.background,
+        }}
+      >
+        <View className="flex-row items-baseline justify-between">
+          <Text className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
+            Stores
+          </Text>
+          <Text className="text-muted dark:text-muted-dark text-xs">{totalStores} verified</Text>
         </View>
 
-        {/* Search Input */}
-        <View className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark flex-row items-center gap-2 rounded-2xl border px-3.5">
-          <Ionicons name="search" size={18} color={colors.muted} />
+        <View
+          style={{ backgroundColor: colors.surface }}
+          className="flex-row items-center gap-2 rounded-full px-4"
+        >
+          <Ionicons name="search" size={16} color={colors.muted} />
           <TextInput
             value={searchInput}
             onChangeText={setSearchInput}
-            placeholder="Search stores by name, handle, or location…"
+            placeholder="Search stores by name, handle, or city…"
             placeholderTextColor={colors.muted}
             returnKeyType="search"
-            className="h-11 flex-1 text-sm text-neutral-900 dark:text-neutral-100"
+            className="h-11 flex-1 text-sm text-neutral-950 dark:text-neutral-50"
           />
           {searchInput.length > 0 ? (
             <Pressable onPress={() => setSearchInput('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={colors.muted} />
+              <Ionicons name="close-circle" size={17} color={colors.muted} />
             </Pressable>
           ) : null}
         </View>
 
-        {/* Sort & Pro Toggle */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerClassName="items-center gap-2"
+          contentContainerStyle={{ alignItems: 'center', gap: 8 }}
         >
-          {SORTS.map((s) => {
-            const active = sort === s.key;
-            return (
-              <Pressable
-                key={s.key}
-                onPress={() => setSort(s.key)}
-                className={`rounded-full px-3.5 py-1.5 ${
-                  active
-                    ? 'bg-black dark:bg-white'
-                    : 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark border'
-                }`}
-              >
-                <Text
-                  className={`text-xs font-medium ${
-                    active ? 'text-white dark:text-black' : 'text-neutral-800 dark:text-neutral-200'
-                  }`}
-                >
-                  {s.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-
-          <Pressable
+          {SORTS.map((s) => (
+            <MinimalPill
+              key={s.key}
+              label={s.label}
+              active={sort === s.key}
+              onPress={() => setSort(s.key)}
+            />
+          ))}
+          <MinimalPill
+            label="PRO"
+            icon="sparkles"
+            active={proOnly}
+            tone="accent"
             onPress={() => setProOnly((v) => !v)}
-            className={`flex-row items-center gap-1 rounded-full px-3.5 py-1.5 ${
-              proOnly
-                ? 'bg-accent'
-                : 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark border'
-            }`}
-          >
-            <Ionicons name="sparkles" size={12} color={proOnly ? '#fff' : colors.accent} />
-            <Text
-              className={`text-xs font-medium ${
-                proOnly ? 'text-white' : 'text-neutral-800 dark:text-neutral-200'
-              }`}
-            >
-              PRO Vendors Only
-            </Text>
-          </Pressable>
+          />
         </ScrollView>
       </View>
 
       {storesQuery.isPending ? (
-        <ScrollView className="flex-1 bg-white dark:bg-neutral-950" scrollEnabled={false}>
+        <ScrollView style={{ flex: 1 }} scrollEnabled={false}>
           <StoreListSkeleton count={3} />
         </ScrollView>
       ) : storesQuery.isError ? (
         <ErrorState message={storesQuery.error.message} onRetry={() => storesQuery.refetch()} />
       ) : (
         <FlatList
-          className="flex-1 bg-white dark:bg-neutral-950"
+          style={{ flex: 1 }}
           data={stores}
           keyExtractor={(s) => s.id}
-          contentContainerClassName="gap-4 p-4 pb-10"
-          renderItem={({ item }) => <StoreCard store={item} />}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ gap: 16, padding: 16, paddingBottom: 36 }}
+          renderItem={({ item, index }) => (
+            <Animated.View entering={fadeInUp(Math.min(index, 6) * 45, 14)}>
+              <StoreCard store={item} />
+            </Animated.View>
+          )}
           refreshControl={
             <RefreshControl
               refreshing={storesQuery.isRefetching && !storesQuery.isFetchingNextPage}

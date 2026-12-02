@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <style>
+    .bg { fill: #ffffff; }
+    .mark { fill: #ff2a2a; stroke: #ff2a2a; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0a0a0a; }
+      .mark { fill: #ff3b3b; stroke: #ff3b3b; }
+    }
+  </style>
+  <rect class="bg" width="64" height="64" rx="14" />
+  <circle class="mark" cx="17.5" cy="21" r="7.2" stroke="none" />
+  <line class="mark" x1="44.5" y1="21" x2="31.5" y2="43.5" stroke-width="14.4" stroke-linecap="round" />
+</svg>

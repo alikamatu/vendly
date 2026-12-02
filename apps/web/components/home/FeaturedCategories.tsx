@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { motion, HTMLMotionProps } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
+import { cloudinaryImage } from '@/lib/cloudinary-url';
 import { resolveCategoryImage } from '@/lib/home/category-image';
 import { filterRailProducts } from '@/lib/product-visibility';
 import type { HomeCategory, HomeProduct } from '@/hooks/useHomeData';
@@ -84,33 +84,34 @@ function FeaturedCard({
   onSelect: (name: string | null) => void;
 }) {
   const isHero = size === 'hero';
-  const imageUrl = resolveCategoryImage(item.category.name, item.category.image_url);
+  const imageUrl = cloudinaryImage(
+    resolveCategoryImage(item.category.name, item.category.image_url),
+    isHero ? 800 : 480,
+  );
 
   return (
-    <motion.button
-      {...({
-        type: 'button',
-        onClick: () => onSelect(active ? null : item.category.name),
-        initial: { opacity: 0, y: 12 },
-        animate: { opacity: 1, y: 0 },
-        transition: { duration: 0.4 },
-        whileHover: { scale: 1.005 },
-        className: `group relative overflow-hidden rounded-[1.5rem] md:rounded-[2rem] text-left transition-all border w-full
-          ${isHero ? 'md:col-span-2 min-h-[280px] md:min-h-[400px]' : 'min-h-[140px] md:min-h-[192px]'}
-          ${
-            active
-              ? 'border-[var(--color-accent)] ring-4 ring-[var(--color-accent)]/20 shadow-lg shadow-[var(--color-accent)]/10'
-              : 'border-[var(--color-border)] hover:border-[var(--color-accent)]/40 hover:shadow-xl hover:shadow-[var(--color-accent)]/5'
-          }`,
-        'aria-pressed': active,
-        'aria-label': `Browse ${item.category.name}`,
-      } as HTMLMotionProps<'button'>)}
+    <button
+      type="button"
+      onClick={() => onSelect(active ? null : item.category.name)}
+      aria-pressed={active}
+      aria-label={`Browse ${item.category.name}`}
+      className={`group relative w-full overflow-hidden rounded-[1.5rem] border text-left transition-all hover:scale-[1.005] md:rounded-[2rem] ${
+        isHero ? 'min-h-[280px] md:col-span-2 md:min-h-[400px]' : 'min-h-[140px] md:min-h-[192px]'
+      } ${
+        active
+          ? 'shadow-[var(--color-accent)]/10 ring-[var(--color-accent)]/20 border-[var(--color-accent)] shadow-lg ring-4'
+          : 'hover:border-[var(--color-accent)]/40 hover:shadow-[var(--color-accent)]/5 border-[var(--color-border)] hover:shadow-xl'
+      }`}
     >
-      <div
-        className="absolute inset-0 bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-110"
-        style={{ backgroundImage: `url(${imageUrl})` }}
-        role="img"
-        aria-label={item.category.name}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={imageUrl}
+        alt=""
+        width={isHero ? 800 : 480}
+        height={isHero ? 400 : 200}
+        loading="lazy"
+        decoding="async"
+        className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-110"
       />
       <div className="absolute inset-0 bg-black/60" />
       <div
@@ -159,6 +160,6 @@ function FeaturedCard({
           </div>
         </div>
       </div>
-    </motion.button>
+    </button>
   );
 }

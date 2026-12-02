@@ -1,37 +1,37 @@
 # Verndly Mobile App
 
-React Native mobile application for the Verndly marketplace, built with [Expo](https://expo.dev) (SDK 58), [Expo Router](https://docs.expo.dev/router/introduction/), and [NativeWind](https://www.nativewind.dev/) (Tailwind CSS v3).
+React Native mobile application for the Verndly marketplace, built with [Expo](https://expo.dev), [Expo Router](https://docs.expo.dev/router/introduction/), [NativeWind](https://www.nativewind.dev/), and [React Native Reanimated](https://docs.swmansion.com/react-native-reanimated/).
 
 ## Tech Stack
 
-- **Framework**: Expo (SDK 58) managed workflow with Continuous Native Generation (CNG)
+- **Framework**: Expo managed workflow with Continuous Native Generation (CNG)
 - **Routing**: Expo Router (file-based navigation with typed routes)
-- **Styling**: NativeWind (Tailwind CSS v3 utilities matching Verndly web tokens)
-- **State & Caching**: TanStack React Query + React Context (Auth, Cart, Favorites)
+- **Styling & Motion**: NativeWind (minimal monochrome palette matching the Verndly web storefront) + `react-native-reanimated` 60/120fps spring primitives (`src/components/motion.tsx`) + `expo-haptics`
+- **Graphics & Media**: `expo-image` (edge-to-edge `contentFit="cover"` cards) and `react-native-svg` (3D radial-shaded Verndly AI sphere)
+- **State & Caching**: TanStack React Query + React Context (`Auth`, `Cart`, `Favorites`, `AiProvider`)
 - **Storage**: `expo-secure-store` for auth JWTs (iOS Keychain / Android Keystore) + `@react-native-async-storage/async-storage` for carts and preferences
-- **Payments**: Paystack checkout flow with in-app browser (`expo-web-browser`) and backend payment verification
-- **Icons & Images**: `@expo/vector-icons` (Ionicons) and `expo-image`
+- **Payments**: Paystack 3-day escrow checkout via in-app browser (`expo-web-browser`) and backend payment verification
 
 ---
 
 ## Features
 
-### 🛍️ Buyer Experience
+### Buyer Experience (Web Parity)
 
-- **Shop / Home Tab**: Browse products with live search, category chips, sort options (Newest, Popular, Price, Discounts), and infinite scroll.
-- **Product Details (`/product/[id]`)**: High-res image carousel, price / discount indicators, live stock counter, interactive variant selector (sizes, colors), seller profile card, and add-to-cart stepper.
-- **Cart (`/cart`)**: Multi-vendor shopping cart automatically grouped by store, with quantity steppers and per-store checkout.
-- **Checkout (`/checkout/[storeLink]`)**: Delivery options (Store Pickup vs Delivery with address and notes), payment timing enforcement, Paystack online payment or Cash on Delivery, and Paystack popup via in-app browser.
-- **Orders (`/orders` & `/orders/[id]`)**: Buyer order history with status badges, item breakdown, WhatsApp vendor direct-messaging, payment retry for pending transactions, and cancellation.
-- **Favorites / Saved (`/favorites`)**: Optimistic heart toggle with server sync.
-- **Account (`/account`)**: User profile, quick links to orders and web portals, and secure logout.
+- **Verndly AI Assistant (`VerndlyAiSheet` & `VerndlyAiOrb`)**: Tap the 3D radial-shaded Verndly AI sphere from Home, Explore, or Stores to run natural-language shopping queries, tap quick prompts, and open matched verified products directly.
+- **Minimal Home & Explore Tabs**: Clean web-aligned monochrome UI with smooth spring motion, 14-department & subcategory browsing (`/categories`), live search, sort options, discounts, and 2-column edge-to-edge cover masonry product grids.
+- **Sized Variants & Colour Swatches (`VariantSheet`, `ColourSwatches`)**: Products with sizes or colours open an interactive bottom variant sheet (and inline PDP selectors) before adding to cart, keeping cart items variant-accurate.
+- **Product Details (`/product/[id]`)**: Full-bleed swipeable gallery, discount indicators, live stock counter, colour swatches & size picker, verified store card, and haptic add-to-cart feedback.
+- **Verified Stores (`/stores` & `/store/[slug]`)**: Browse verified Ghanaian storefronts with ratings, service areas, and store catalogs.
+- **Cart & Escrow Checkout (`/cart`, `/checkout/[storeLink]`)**: Multi-vendor cart grouped by store, Store Pickup or Delivery checkout, Paystack escrow payment via in-app browser, and 10-digit Ghana phone normalization.
+- **Orders (`/orders` & `/orders/[id]`)**: Order history, 3-day escrow inspection status, WhatsApp vendor messaging, payment retry, and cancellations.
+- **Favorites & Account (`/favorites`, `/account`)**: Optimistic heart sync, saved addresses, profile management, and secure logout.
 
-### 🔐 Authentication & Security
+### Authentication & Security
 
-- Email + password sign in with full **Two-Factor Authentication (2FA)** support (Authenticator TOTP codes, SMS OTPs with resend, and backup codes).
-- New buyer registration with Ghana phone number validation, password strength rules, and terms agreement.
-- Forgot password workflow.
-- Token refresh & automatic sign-out on session expiry (401).
+- Email + password sign-in with full **Two-Factor Authentication (2FA)** support (TOTP authenticator codes, SMS OTPs with resend, and backup codes).
+- Buyer registration with 10-digit Ghana phone validation, password rules, and terms agreement.
+- Forgot password workflow and automatic session handling on `401`.
 
 ---
 
@@ -47,8 +47,8 @@ cp apps/mobile/.env.example apps/mobile/.env
 
 Set `EXPO_PUBLIC_API_URL`:
 
-- **Physical Device**: Use your computer's local network IP (e.g. `http://192.168.1.50:1000`), not `localhost`.
-- **Android Emulator**: `http://10.0.2.2:1000` (maps to your machine's `localhost:1000`).
+- **Physical Device**: Use your computer's local network IP (e.g., `http://192.168.1.50:1000`), not `localhost`.
+- **Android Emulator**: `http://10.0.2.2:1000`.
 - **iOS Simulator**: `http://localhost:1000`.
 
 ### 2. Run the App
@@ -68,9 +68,7 @@ pnpm --filter @vendly/mobile web
 ### 3. Quality Checks
 
 ```bash
-# Run TypeScript type check
-pnpm --filter @vendly/mobile type-check
-
-# Run Expo doctor
+pnpm --filter @vendly/mobile exec tsc --noEmit
+pnpm --filter @vendly/mobile lint
 pnpm --filter @vendly/mobile doctor
 ```

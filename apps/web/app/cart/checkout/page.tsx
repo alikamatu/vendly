@@ -551,7 +551,7 @@ export default function CheckoutPage() {
                     <img
                       src={item.imageUrl || '/placeholder-product.png'}
                       alt=""
-                      className="bg-surface h-10 w-10 shrink-0 rounded-xl object-cover"
+                      className="bg-surface h-10 w-10 shrink-0 rounded-xl object-contain object-center p-1"
                     />
                     <div className="min-w-0">
                       <p className="text-foreground truncate font-medium">{item.title}</p>

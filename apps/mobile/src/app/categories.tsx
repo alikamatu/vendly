@@ -3,15 +3,33 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fadeInUp, IconCircleButton, SegmentedPill, SpringPressable } from '@/components/motion';
 import { CategoriesSkeleton } from '@/components/skeleton';
 import { EmptyState, ErrorState, SectionHeader, useThemeColors } from '@/components/ui';
-import { productApi, type Brand, type Category } from '@/lib/api';
+import { catalogApi, productApi, type Brand, type CatalogChild } from '@/lib/api';
 import { resolveCategoryImage } from '@/lib/format';
 
 type ViewTab = 'all' | 'categories' | 'brands';
+
+interface MergedCategory {
+  id: string;
+  name: string;
+  count: number;
+  image_url?: string | null;
+  children: CatalogChild[];
+}
 
 export default function CategoriesScreen() {
   const router = useRouter();
@@ -26,19 +44,48 @@ export default function CategoriesScreen() {
     staleTime: 5 * 60_000,
   });
 
+  const catalogTreeQuery = useQuery({
+    queryKey: ['catalog-tree'],
+    queryFn: catalogApi.tree,
+    staleTime: 5 * 60_000,
+  });
+
   const brandsQuery = useQuery({
     queryKey: ['brands-gallery'],
     queryFn: () => productApi.brands(50),
     staleTime: 5 * 60_000,
   });
 
-  const categories = useMemo(
-    () => (categoriesQuery.data ?? []).filter((c) => c.count > 0 || c.name),
-    [categoriesQuery.data],
-  );
+  const categories = useMemo<MergedCategory[]>(() => {
+    const countMap = new Map<string, { count: number; image_url?: string | null }>();
+    for (const c of categoriesQuery.data ?? []) {
+      countMap.set(c.category.toLowerCase(), { count: c.count, image_url: c.image_url });
+    }
+    const tree = catalogTreeQuery.data ?? [];
+    if (tree.length > 0) {
+      return tree.map((node) => {
+        const meta = countMap.get(node.name.toLowerCase());
+        return {
+          id: node.id,
+          name: node.name,
+          count: meta?.count ?? 0,
+          image_url: meta?.image_url ?? null,
+          children: node.children ?? [],
+        };
+      });
+    }
+    return (categoriesQuery.data ?? [])
+      .filter((c) => c.count > 0 || c.name)
+      .map((c) => ({
+        id: c.id || c.name,
+        name: c.category || c.name,
+        count: c.count,
+        image_url: c.image_url ?? null,
+        children: [],
+      }));
+  }, [categoriesQuery.data, catalogTreeQuery.data]);
 
   const brands = useMemo(() => brandsQuery.data ?? [], [brandsQuery.data]);
-
   const query = searchQuery.trim().toLowerCase();
 
   const filteredCategories = useMemo(() => {
@@ -46,8 +93,7 @@ export default function CategoriesScreen() {
     return categories.filter(
       (c) =>
         c.name.toLowerCase().includes(query) ||
-        c.category.toLowerCase().includes(query) ||
-        (c.description && c.description.toLowerCase().includes(query)),
+        c.children.some((sub) => sub.name.toLowerCase().includes(query)),
     );
   }, [categories, query]);
 
@@ -58,19 +104,26 @@ export default function CategoriesScreen() {
     );
   }, [brands, query]);
 
-  const isLoading = categoriesQuery.isPending || brandsQuery.isPending;
-  const isError = categoriesQuery.isError || brandsQuery.isError;
-  const errorMessage =
-    categoriesQuery.error?.message || brandsQuery.error?.message || 'Failed to load categories';
+  const isLoading =
+    (categoriesQuery.isPending && catalogTreeQuery.isPending) || brandsQuery.isPending;
+  const isError = categoriesQuery.isError && catalogTreeQuery.isError;
+  const errorMessage = categoriesQuery.error?.message || 'Failed to load categories';
 
   const onRefresh = async () => {
-    await Promise.all([categoriesQuery.refetch(), brandsQuery.refetch()]);
+    await Promise.all([
+      categoriesQuery.refetch(),
+      catalogTreeQuery.refetch(),
+      brandsQuery.refetch(),
+    ]);
   };
 
-  const handleCategoryPress = (cat: Category) => {
+  const openCategory = (categoryName: string, subcategoryName?: string) => {
     router.push({
       pathname: '/explore',
-      params: { category: cat.category || cat.name },
+      params: {
+        category: categoryName,
+        ...(subcategoryName ? { subcategory: subcategoryName } : {}),
+      },
     });
   };
 
@@ -87,39 +140,48 @@ export default function CategoriesScreen() {
     (activeTab === 'brands' && filteredBrands.length > 0);
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-white dark:bg-neutral-950">
-      {/* Header bar */}
-      <View className="border-border/80 dark:border-border-dark gap-3 border-b px-4 pb-3.5 pt-2">
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-3">
-            <Pressable
-              onPress={() => router.back()}
-              hitSlop={8}
-              className="bg-surface dark:bg-surface-dark border-border dark:border-border-dark h-9 w-9 items-center justify-center rounded-full border"
-            >
-              <Ionicons name="arrow-back" size={18} color={colors.foreground} />
-            </Pressable>
-            <View>
-              <Text className="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-                Categories & Brands
-              </Text>
-              <Text className="text-muted dark:text-muted-dark text-[11px]">
-                {categories.length} departments • {brands.length} verified brands
-              </Text>
-            </View>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View
+        style={{
+          paddingHorizontal: 16,
+          paddingTop: 8,
+          paddingBottom: 14,
+          gap: 12,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.border,
+          backgroundColor: colors.background,
+        }}
+      >
+        <View className="flex-row items-center gap-3">
+          <IconCircleButton
+            icon="arrow-back"
+            size={36}
+            iconSize={18}
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+          />
+          <View>
+            <Text className="text-xl font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
+              Departments & Brands
+            </Text>
+            <Text className="text-muted dark:text-muted-dark text-[11px]">
+              {categories.length} departments · {brands.length} brands
+            </Text>
           </View>
         </View>
 
-        {/* Search input */}
-        <View className="border-border bg-surface dark:border-border-dark dark:bg-surface-dark h-11 flex-row items-center gap-2.5 rounded-2xl border px-3.5">
-          <Ionicons name="search" size={17} color={colors.muted} />
+        <View
+          style={{ backgroundColor: colors.surface }}
+          className="h-11 flex-row items-center gap-2.5 rounded-full px-4"
+        >
+          <Ionicons name="search" size={16} color={colors.muted} />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search categories, collections, or brands..."
+            placeholder="Search shirts, sneakers, electronics, brands…"
             placeholderTextColor={colors.muted}
             returnKeyType="search"
-            className="h-full flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100"
+            className="h-full flex-1 text-sm text-neutral-950 dark:text-neutral-50"
           />
           {searchQuery.length > 0 ? (
             <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
@@ -128,70 +190,19 @@ export default function CategoriesScreen() {
           ) : null}
         </View>
 
-        {/* Filter Pills */}
-        <View className="flex-row items-center gap-2 pt-0.5">
-          <Pressable
-            onPress={() => setActiveTab('all')}
-            className={`rounded-full px-3.5 py-1.5 ${
-              activeTab === 'all'
-                ? 'bg-black dark:bg-white'
-                : 'border-border bg-surface dark:border-border-dark dark:bg-surface-dark border'
-            }`}
-          >
-            <Text
-              className={`text-xs font-semibold ${
-                activeTab === 'all'
-                  ? 'text-white dark:text-black'
-                  : 'text-neutral-700 dark:text-neutral-300'
-              }`}
-            >
-              All ({categories.length + brands.length})
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActiveTab('categories')}
-            className={`rounded-full px-3.5 py-1.5 ${
-              activeTab === 'categories'
-                ? 'bg-black dark:bg-white'
-                : 'border-border bg-surface dark:border-border-dark dark:bg-surface-dark border'
-            }`}
-          >
-            <Text
-              className={`text-xs font-semibold ${
-                activeTab === 'categories'
-                  ? 'text-white dark:text-black'
-                  : 'text-neutral-700 dark:text-neutral-300'
-              }`}
-            >
-              Categories ({filteredCategories.length})
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActiveTab('brands')}
-            className={`rounded-full px-3.5 py-1.5 ${
-              activeTab === 'brands'
-                ? 'bg-black dark:bg-white'
-                : 'border-border bg-surface dark:border-border-dark dark:bg-surface-dark border'
-            }`}
-          >
-            <Text
-              className={`text-xs font-semibold ${
-                activeTab === 'brands'
-                  ? 'text-white dark:text-black'
-                  : 'text-neutral-700 dark:text-neutral-300'
-              }`}
-            >
-              Brands ({filteredBrands.length})
-            </Text>
-          </Pressable>
-        </View>
+        <SegmentedPill
+          options={[
+            { key: 'all', label: 'All' },
+            { key: 'categories', label: `Departments (${filteredCategories.length})` },
+            { key: 'brands', label: `Brands (${filteredBrands.length})` },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
       </View>
 
-      {/* Main Content */}
       {isLoading ? (
-        <ScrollView className="flex-1" scrollEnabled={false}>
+        <ScrollView style={{ flex: 1 }} scrollEnabled={false}>
           <CategoriesSkeleton />
         </ScrollView>
       ) : isError ? (
@@ -200,106 +211,117 @@ export default function CategoriesScreen() {
         <EmptyState
           icon="search-outline"
           title="No results found"
-          message={`We couldn't find any categories or brands matching "${searchQuery}".`}
-          action={{ title: 'Clear Search', onPress: () => setSearchQuery('') }}
+          message={`Nothing matched "${searchQuery}".`}
+          action={{ title: 'Clear search', onPress: () => setSearchQuery('') }}
         />
       ) : (
         <ScrollView
-          className="flex-1 bg-white dark:bg-neutral-950"
-          contentContainerClassName="p-4 gap-7 pb-16"
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, gap: 24, paddingBottom: 48 }}
+          showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={categoriesQuery.isRefetching || brandsQuery.isRefetching}
+              refreshing={categoriesQuery.isRefetching || catalogTreeQuery.isRefetching}
               onRefresh={onRefresh}
               tintColor={colors.accent}
             />
           }
         >
-          {/* Categories Showcase */}
           {activeTab !== 'brands' && filteredCategories.length > 0 ? (
             <View className="gap-3.5">
               <SectionHeader
-                eyebrow="Marketplace Departments"
-                eyebrowIcon="grid-outline"
-                title="Browse by Category"
-                subtitle="Explore curated listings by product category"
+                eyebrow="Catalog"
+                title="Departments"
+                subtitle="Tap any department or subcategory to shop"
               />
 
-              <View className="flex-row flex-wrap gap-3">
-                {filteredCategories.map((cat) => {
+              <View className="gap-3.5">
+                {filteredCategories.map((cat, idx) => {
                   const bgUrl = resolveCategoryImage(cat.name, cat.image_url);
                   return (
-                    <Pressable
-                      key={cat.id || cat.name}
-                      onPress={() => handleCategoryPress(cat)}
-                      style={{ width: '48%' }}
-                      className="border-border/80 dark:border-border-dark relative h-40 overflow-hidden rounded-2xl border bg-neutral-900 active:opacity-90"
+                    <Animated.View
+                      key={cat.id}
+                      entering={fadeInUp(Math.min(idx, 8) * 35, 12)}
+                      style={{
+                        borderRadius: 24,
+                        overflow: 'hidden',
+                        backgroundColor: colors.surface,
+                      }}
                     >
-                      <Image
-                        source={{ uri: bgUrl }}
-                        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-                        contentFit="cover"
-                      />
-                      <View className="flex-1 justify-between bg-black/55 p-3.5">
-                        <View className="backdrop-blur-xs self-start rounded-full bg-white/20 px-2.5 py-0.5">
-                          <Text className="text-[10px] font-semibold text-white">
-                            {cat.count} {cat.count === 1 ? 'item' : 'items'}
-                          </Text>
-                        </View>
-
-                        <View className="gap-1">
-                          <Text
-                            numberOfLines={1}
-                            className="text-base font-bold tracking-tight text-white"
-                          >
-                            {cat.category || cat.name}
-                          </Text>
-                          <View className="flex-row items-center gap-1">
-                            <Text className="text-[11px] font-medium text-white/90">
-                              Explore collection
-                            </Text>
-                            <Ionicons name="arrow-forward" size={11} color="#ffffff" />
+                      <SpringPressable
+                        haptic="select"
+                        onPress={() => openCategory(cat.name)}
+                        style={{ height: 112, position: 'relative' }}
+                      >
+                        <Image
+                          source={{ uri: bgUrl }}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                          transition={200}
+                        />
+                        <View
+                          style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.42)' }]}
+                        />
+                        <View className="flex-1 justify-between p-4">
+                          <View className="flex-row items-center justify-between">
+                            <View className="rounded-full bg-black/40 px-2.5 py-0.5">
+                              <Text className="text-[10px] font-medium text-white">
+                                {cat.count > 0
+                                  ? `${cat.count} ${cat.count === 1 ? 'item' : 'items'}`
+                                  : `${cat.children.length} subcategories`}
+                              </Text>
+                            </View>
+                            <Ionicons name="arrow-forward" size={15} color="#fff" />
                           </View>
+                          <Text className="text-lg font-semibold tracking-tight text-white">
+                            {cat.name}
+                          </Text>
                         </View>
-                      </View>
-                    </Pressable>
+                      </SpringPressable>
+
+                      {cat.children.length > 0 ? (
+                        <View className="flex-row flex-wrap gap-1.5 p-3">
+                          {cat.children.map((sub) => (
+                            <SpringPressable
+                              key={sub.id}
+                              haptic="select"
+                              scaleTo={0.95}
+                              onPress={() => openCategory(cat.name, sub.name)}
+                              style={{ backgroundColor: colors.background }}
+                              className="rounded-full px-3 py-1.5"
+                            >
+                              <Text className="text-xs font-medium text-neutral-800 dark:text-neutral-200">
+                                {sub.name}
+                              </Text>
+                            </SpringPressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </Animated.View>
                   );
                 })}
               </View>
             </View>
           ) : null}
 
-          {/* Top Brands Showcase */}
           {activeTab !== 'categories' && filteredBrands.length > 0 ? (
             <View className="gap-3.5">
-              <SectionHeader
-                eyebrow="Verified Labels"
-                eyebrowIcon="pricetag-outline"
-                title="Top Brands"
-                subtitle="Shop directly by certified marketplace brands and campus sellers"
-              />
+              <SectionHeader eyebrow="Labels" title="Top brands" />
 
-              <View className="flex-row flex-wrap gap-2.5">
-                {filteredBrands.map((b, idx) => (
-                  <Pressable
+              <View className="flex-row flex-wrap gap-2">
+                {filteredBrands.map((b) => (
+                  <SpringPressable
                     key={b.id || b.name}
+                    haptic="select"
                     onPress={() => handleBrandPress(b)}
-                    className="border-border bg-surface dark:border-border-dark dark:bg-surface-dark flex-row items-center gap-2 rounded-2xl border px-3.5 py-2.5 active:opacity-85"
+                    style={{ backgroundColor: colors.surface }}
+                    className="flex-row items-center gap-2 rounded-full px-4 py-2.5"
                   >
-                    <View className="h-6 w-6 items-center justify-center rounded-full bg-black/10 dark:bg-white/10">
-                      <Text className="text-[10px] font-bold text-neutral-800 dark:text-neutral-200">
-                        {idx + 1}
-                      </Text>
-                    </View>
-                    <Text className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                    <Text className="text-xs font-medium text-neutral-900 dark:text-neutral-100">
                       {b.brand || b.name}
                     </Text>
-                    <View className="rounded-full bg-neutral-200 px-2 py-0.5 dark:bg-neutral-800">
-                      <Text className="text-[10px] font-medium text-neutral-700 dark:text-neutral-300">
-                        {b.count}
-                      </Text>
-                    </View>
-                  </Pressable>
+                    <Text className="text-muted dark:text-muted-dark text-[11px]">{b.count}</Text>
+                  </SpringPressable>
                 ))}
               </View>
             </View>

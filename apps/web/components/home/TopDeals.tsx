@@ -37,8 +37,8 @@ export default function TopDeals({ products, minDiscount = 20, limit = 20 }: Top
           href="/products?has_discount=1"
           className="bg-surface text-foreground hover:bg-foreground hover:text-background inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors"
         >
-          <span>Browse Shop</span>
-          <ArrowRight className="h-3.5 w-3.5" />
+          <span>Browse Deals</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       }
     />

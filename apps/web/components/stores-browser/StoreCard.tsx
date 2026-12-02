@@ -104,14 +104,14 @@ export default function StoreCard({ store, index }: StoreCardProps) {
                     ...product,
                     seller: { store_link: store.store_link, store_name: store.store_name },
                   })}
-                  className="group/item border-[var(--color-border)]/50 relative block aspect-square overflow-hidden rounded-xl border bg-[var(--color-surface)]"
+                  className="group/item border-[var(--color-border)]/50 relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border bg-[var(--color-surface)] p-1.5"
                 >
                   {product.image_url ? (
                     <img
                       src={product.image_url}
                       alt={product.title}
                       loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover/item:scale-110"
+                      className="h-full w-full object-contain object-center transition-transform duration-500 group-hover/item:scale-105"
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-[var(--color-surface)] text-[10px] text-[var(--color-muted)]">

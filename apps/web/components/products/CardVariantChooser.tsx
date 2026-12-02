@@ -211,7 +211,11 @@ export default function CardVariantChooser({
                             active ? 'ring-neutral-900 dark:ring-white' : 'ring-transparent'
                           }`}
                         >
-                          <img src={photo.url} alt="" className="h-full w-full object-cover" />
+                          <img
+                            src={photo.url}
+                            alt=""
+                            className="bg-surface h-full w-full object-contain object-center p-0.5"
+                          />
                         </MotionButton>
                       );
                     })}

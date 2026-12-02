@@ -12,8 +12,10 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://verndly.co
 
 export const SITE_NAME = 'Verndly';
 
+export const TWITTER_HANDLE = '@verndly';
+
 export const SITE_DESCRIPTION =
-  'Discover and shop from trusted, verified independent businesses and young entrepreneurs — all in one place.';
+  'Shop verified independent stores in Ghana with Verndly AI, or launch your online storefront with zero monthly rent and 3-day Paystack escrow.';
 
 /**
  * Default OG image is generated dynamically by `app/opengraph-image.tsx`.
@@ -84,6 +86,8 @@ export function buildMetadata(opts: {
     },
     twitter: {
       card: 'summary_large_image',
+      site: TWITTER_HANDLE,
+      creator: TWITTER_HANDLE,
       title: opts.title,
       description,
       images: [image],

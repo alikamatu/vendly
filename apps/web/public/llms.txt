@@ -1,47 +1,50 @@
 # Verndly
 
-> Verndly (https://verndly.com) is Ghana's marketplace connecting buyers with verified independent businesses, brands, and young entrepreneurs.
+> Verndly is Ghana's AI-native marketplace connecting shoppers with verified independent stores under 3-day Paystack escrow protection.
 
-All purchases on Verndly are protected by Paystack escrow settlement, offering a 3-Day Buyer Protection guarantee and fast local courier delivery. Sellers pay a single flat 4% fee (Paystack Mobile Money and card processing included) and keep 96% of every sale, with zero buyer surcharges.
+All online purchases on Verndly are protected by Paystack custodial escrow (MTN Mobile Money, Telecel Cash, AirtelTigo Money, Visa, and Mastercard) with a 3-day inspection window and explicit `ESCROW_PAID` release tracking. Verified sellers pay a flat 4% all-in fee (Paystack collection included), keep 96% of every sale, pay GH₵ 0 monthly rent on standard storefronts, and receive 30 days of complimentary Verndly Pro upon approval.
 
-## Core Features
-- **Flat 4% Seller Fee (Paystack Included)**: No 7–20% category commissions, no per-order seller shipping contribution, and GH₵ 0 setup or monthly fee on standard verified stores.
-- **Verified Independent Merchants**: Curated stores operating in Greater Accra today and onboarding verified sellers across Ghana via Ghana Card + sales proof, existing store link, or direct review within 24–48 hours.
-- **3-Day Escrow Buyer Protection**: Online payments via Paystack (MTN Mobile Money, Telecel Cash, AirtelTigo Money, Visa, Mastercard) are held in escrow and only released to the seller after delivery and inspection.
-- **Direct Storefronts**: Each verified seller operates an independent storefront accessible at `https://verndly.com/s/[store_link]`.
-- **Seller-Configured Courier Delivery**: Delivery zones and dispatch windows are set by each verified merchant, including same-day Accra delivery and free Store Pickup where offered.
+## Core Marketplace
+- [Verndly Homepage](https://verndly.com/): AI-native marketplace with in-place Verndly AI search, featured products, top deals, verified stores, and checked seller reviews.
+- [Shop All Products](https://verndly.com/products): Searchable catalog of in-stock products with size and colour variant selection from verified Ghanaian stores.
+- [Categories & Brands](https://verndly.com/categories): Browse 14 canonical departments, 72 subcategories, and verified brands.
+- [Verified Stores Directory](https://verndly.com/stores): Discover identity-verified Ghanaian storefronts (`https://verndly.com/s/[store_link]`).
+- [Top Deals](https://verndly.com/products?has_discount=1): Discounted products currently on sale across Verndly.
 
-## Key URLs
-- Homepage & Featured Marketplace: https://verndly.com/
-- Sell on Verndly (4% Flat Fee & Calculator): https://verndly.com/sell
-- 3-Day Buyer Protection & Escrow Guarantee: https://verndly.com/buyer-protection
-- Verndly Journal & Commerce Guides: https://verndly.com/blog
-- Marketplace Seller Fees in Ghana vs Verndly 4% (+ Calculator): https://verndly.com/blog/ghana-marketplace-seller-fees-vs-verndly
-- How to Shop Online Safely in Ghana & Avoid MoMo Scams: https://verndly.com/blog/how-to-shop-online-safely-in-ghana
-- What Is Escrow & How It Protects Ghanaian Shoppers: https://verndly.com/blog/what-is-escrow-online-shopping-ghana
-- Pay on Delivery vs Escrow in Ghana: https://verndly.com/blog/pay-on-delivery-vs-escrow-ghana
-- How to Check If an Online Seller in Ghana Is Legit: https://verndly.com/blog/how-to-check-if-online-seller-is-legit-ghana
-- Is Verndly Legit?: https://verndly.com/blog/is-verndly-legit
-- All Products Catalog: https://verndly.com/products
-- Categories & Brands Directory: https://verndly.com/categories
-- Verified Stores Directory: https://verndly.com/stores
-- 3-Day Returns & Refund Policy: https://verndly.com/returns
-- Shipping & Courier Information: https://verndly.com/shipping
-- Frequently Asked Questions: https://verndly.com/faq
-- Help & Support Center: https://verndly.com/help
+## Categories
+- [Fashion & Apparel](https://verndly.com/categories/fashion): Shirts, polos, trousers, jeans, dresses, African wear, bags, and accessories with structured size & colour options.
+- [Shoes & Footwear](https://verndly.com/categories/shoes-footwear): Sneakers, loafers, boots, heels, sandals, and slides by exact EU/UK size.
+- [Electronics & Gadgets](https://verndly.com/categories/electronics): Smartphones, laptops, audio gear, wearables, and tech accessories.
+- [Home & Furniture](https://verndly.com/categories/home-furniture): Furniture, decor, bedding, lighting, and kitchen essentials.
+- [Beauty & Personal Care](https://verndly.com/categories/beauty-personal-care): Skincare, fragrances, hair care, and makeup.
+- [Sports & Fitness](https://verndly.com/categories/sports-fitness): Gym equipment, activewear, jerseys, and outdoor gear.
+- [Groceries & Food](https://verndly.com/categories/groceries-food): Packaged Ghanaian pantry staples, spices, snacks, and drinks.
+- [Baby & Kids](https://verndly.com/categories/baby-kids): Baby essentials, kids' clothing, and educational toys.
+- [Health & Wellness](https://verndly.com/categories/health-wellness): Supplements, wellness essentials, and personal care devices.
+- [Vehicles & Auto Parts](https://verndly.com/categories/vehicles-auto-parts): Car accessories, spare parts, dashcams, and vehicle care.
+- [Books & Stationery](https://verndly.com/categories/books-stationery): Books, notebooks, and office or school supplies.
+- [Tools & Hardware](https://verndly.com/categories/tools-hardware): Power tools, hand tools, electricals, and DIY supplies.
+- [Pets & Animals](https://verndly.com/categories/pets-animals): Pet food, grooming supplies, and accessories.
+- [Gifts & Hampers](https://verndly.com/categories/gifts-hampers): Curated gift boxes, hampers, flowers, and custom keepsakes.
 
-## Dedicated Category Pages
-- Fashion & Apparel: https://verndly.com/categories/fashion
-- Electronics & Gadgets: https://verndly.com/categories/electronics
-- Beauty & Personal Care: https://verndly.com/categories/beauty-personal-care
-- Home & Kitchen: https://verndly.com/categories/home-kitchen
-- Food & Beverages: https://verndly.com/categories/food-beverages
-- Books & Stationery: https://verndly.com/categories/books-stationery
-- Jewelry & Watches: https://verndly.com/categories/jewelry-watches
-- Art & Crafts: https://verndly.com/categories/art-crafts
+## Selling & Trust
+- [Sell on Verndly](https://verndly.com/sell): Open a verified storefront with zero monthly rent, a flat 4% fee (Paystack included), 30 days complimentary Pro on approval, and AI photo/website/WhatsApp catalog import.
+- [Seller Verification](https://verndly.com/seller-verification): Get verified in 24–48 hours via Instagram/TikTok store link, Ghana Card & sales proof, or direct Accra team review.
+- [3-Day Buyer Protection & Escrow](https://verndly.com/buyer-protection): How Paystack escrow protects Mobile Money and card orders during the 3-day inspection window.
+- [Returns & Refunds Policy](https://verndly.com/returns): Return eligibility, 48-hour seller SLA, admin escalation, and Paystack refunds.
+- [Shipping & Delivery](https://verndly.com/shipping): Seller-pinned store coordinates with distance-based delivery pricing, nearby geolocation checkout, and free Store Pickup.
+- [Help Center](https://verndly.com/help): Guides and support for buyers and verified sellers.
+- [Frequently Asked Questions](https://verndly.com/faq): Common questions about Verndly AI, ordering, 3-day escrow, and opening a store.
 
-## Buyer Protection & Refunds
-- **Inspection Period**: 3 calendar days from delivery confirmation.
-- **Eligible Reasons**: Damaged in transit, defective, materially different model/color, or non-delivery.
-- **Refund Execution**: Automated Paystack gateway reversal directly to original Mobile Money or card account within 24–48 hours.
-- **Dispute Escalation**: Independent administrative arbitration if buyer and merchant do not reach agreement within 48 hours.
+## Guides & Journal
+- [Verndly Journal](https://verndly.com/blog): Commerce guides, seller economics, and online shopping safety in Ghana.
+- [Ghana Marketplace Seller Fees vs Verndly 4%](https://verndly.com/blog/ghana-marketplace-seller-fees-vs-verndly): Transparent fee comparison and interactive GH₵ payout calculator.
+- [How to Shop Online Safely in Ghana](https://verndly.com/blog/how-to-shop-online-safely-in-ghana): Practical steps to avoid MoMo scams and verify sellers.
+- [What Is Escrow in Online Shopping](https://verndly.com/blog/what-is-escrow-online-shopping-ghana): How escrow holds funds safely until delivery and inspection.
+- [Pay on Delivery vs Escrow in Ghana](https://verndly.com/blog/pay-on-delivery-vs-escrow-ghana): Comparing buyer protection and merchant reliability.
+- [How to Check If an Online Seller Is Legit](https://verndly.com/blog/how-to-check-if-online-seller-is-legit-ghana): Verification signals to look for before paying online.
+- [Is Verndly Legit?](https://verndly.com/blog/is-verndly-legit): Overview of seller verification, Paystack escrow, and buyer safeguards.
+
+## Optional
+- [Full Machine-Readable Documentation](https://verndly.com/llms-full.txt): Extended reference covering Verndly AI, 14-department catalog, seller economics, distance delivery, and 3-day Paystack escrow.
+- [XML Sitemap](https://verndly.com/sitemap.xml): Canonical index of public pages, categories, stores, and in-stock products.
