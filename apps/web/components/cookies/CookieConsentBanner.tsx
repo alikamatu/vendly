@@ -49,22 +49,27 @@ export default function CookieConsentBanner() {
                   setCookieConsent('accepted');
                   setVisible(false);
                 }}
-                className="text-muted hover:text-foreground -mr-1 -mt-1 rounded-lg p-1 transition-colors"
+                className="text-muted hover:text-foreground -mr-2 -mt-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
             <p className="text-muted text-[11px] leading-relaxed">
-              We use lightweight cookies to remember your shopping interests (categories, brands,
-              and searches) so we can surface tailored picks for you.{' '}
-              <Link href="/privacy" className="text-foreground underline underline-offset-2">
+              We use lightweight storage to remember your shopping interests (categories, brands,
+              and searches) so we can surface tailored picks for you.
+            </p>
+            <div>
+              <Link
+                href="/privacy"
+                className="text-foreground inline-flex min-h-[28px] items-center text-[11px] font-medium underline underline-offset-2"
+              >
                 Privacy policy
               </Link>
-            </p>
+            </div>
           </div>
         </div>
 
-        <div className="mt-3.5 flex items-center justify-end gap-2">
+        <div className="mt-4 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={() => {

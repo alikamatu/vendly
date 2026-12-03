@@ -124,7 +124,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="space-y-6 lg:col-span-5">
             <div className="space-y-3">
-              <Link href="/" className="group inline-flex items-center gap-2.5">
+              <Link href="/" className="group inline-flex min-h-[36px] items-center gap-2.5 py-1">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/logos/verndly.png"
@@ -205,7 +205,7 @@ export default function Footer() {
               <div className="border-border/40 space-y-2 border-t pt-3 text-xs">
                 <a
                   href={SUPPORT_CONTACT.emailHref}
-                  className="text-muted-foreground hover:text-primary group flex items-center justify-between py-0.5 transition-colors"
+                  className="text-muted-foreground hover:text-primary group flex min-h-[36px] items-center justify-between py-1.5 transition-colors"
                 >
                   <span className="flex items-center gap-2.5">
                     <Mail className="h-3.5 w-3.5 shrink-0 text-blue-500" />
@@ -237,7 +237,7 @@ export default function Footer() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label={label}
-                  className="border-border/70 bg-surface text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 flex h-9 w-9 items-center justify-center rounded-xl border transition-all"
+                  className="border-border/70 bg-surface text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 flex h-10 w-10 items-center justify-center rounded-xl border transition-all"
                   title={label}
                 >
                   <Icon className="h-4 w-4" />
@@ -275,18 +275,27 @@ export default function Footer() {
 
       <div className="border-border/60 bg-surface/50 border-t">
         <div className="text-muted-foreground mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-5 text-xs sm:flex-row md:px-8">
-          <div className="flex flex-wrap items-center gap-2 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-left">
             <span>© {currentYear} Verndly Technologies. All rights reserved.</span>
             <span className="text-border hidden sm:inline">•</span>
-            <Link href="/privacy" className="hover:text-primary transition-colors">
+            <Link
+              href="/privacy"
+              className="hover:text-primary inline-flex min-h-[32px] items-center px-1 py-1.5 transition-colors"
+            >
               Privacy Policy
             </Link>
             <span className="text-border">•</span>
-            <Link href="/terms" className="hover:text-primary transition-colors">
+            <Link
+              href="/terms"
+              className="hover:text-primary inline-flex min-h-[32px] items-center px-1 py-1.5 transition-colors"
+            >
               Terms of Service
             </Link>
             <span className="text-border">•</span>
-            <Link href="/contact" className="hover:text-primary transition-colors">
+            <Link
+              href="/contact"
+              className="hover:text-primary inline-flex min-h-[32px] items-center px-1 py-1.5 transition-colors"
+            >
               Contact Support
             </Link>
             <span className="text-border">•</span>
@@ -297,7 +306,7 @@ export default function Footer() {
                   window.dispatchEvent(new CustomEvent('open-pwa-install'));
                 }
               }}
-              className="hover:text-primary inline-flex cursor-pointer items-center gap-1 font-medium transition-colors"
+              className="hover:text-primary inline-flex min-h-[32px] cursor-pointer items-center gap-1 px-1 py-1.5 font-medium transition-colors"
             >
               <Download className="h-3 w-3 text-amber-500" />
               <span>Install App</span>
@@ -321,16 +330,16 @@ export default function Footer() {
 
 function LinkColumn({ title, links }: { title: string; links: FooterLink[] }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <h4 className="text-foreground text-[11px] font-bold uppercase tracking-wider">{title}</h4>
-      <ul className="space-y-2.5">
+      <ul className="space-y-1">
         {links.map((link) => (
           <li key={link.href + link.label}>
             {link.onClick ? (
               <button
                 type="button"
                 onClick={link.onClick}
-                className="text-muted-foreground hover:text-primary inline-flex cursor-pointer items-center gap-1.5 text-xs transition-colors"
+                className="text-muted-foreground hover:text-primary inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 py-1.5 text-xs transition-colors"
               >
                 <VerndlyAiIcon size={14} animated={false} />
                 <span>{link.label}</span>
@@ -338,7 +347,7 @@ function LinkColumn({ title, links }: { title: string; links: FooterLink[] }) {
             ) : (
               <Link
                 href={link.href}
-                className="text-muted-foreground hover:text-primary inline-flex items-center gap-1 text-xs transition-colors"
+                className="text-muted-foreground hover:text-primary inline-flex min-h-[32px] items-center gap-1 py-1.5 text-xs transition-colors"
               >
                 <span>{link.label}</span>
                 {link.external && <ArrowUpRight className="h-3 w-3 opacity-60" />}
@@ -441,6 +450,7 @@ function NewsletterSubscriptionForm() {
           <Mail className="text-muted-foreground pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" />
           <input
             id="footer-newsletter-email"
+            name="email"
             type="email"
             inputMode="email"
             autoComplete="email"

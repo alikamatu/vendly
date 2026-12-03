@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, ShieldCheck, Percent, Store, Truck } from 'lucide-react';
 import Header from '@/components/layout/Header';
 import AiNativeHero from '@/components/homepage/AiNativeHero';
-import Loading from '@/app/loading';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 import { useHomeData, type InitialHomeData } from '@/hooks/useHomeData';
 import { COVERAGE_COPY } from '@/lib/copy/coverage';
 import { sortByRecent } from '@/lib/home/discount';
@@ -26,11 +26,11 @@ import { recordShoppingHabit } from '@/lib/cookies/shopping-habits';
 import SellerExperienceReviews from './SellerExperienceReviews';
 import type { PublicSellerExperience } from '@/lib/server-api';
 
-const FEATURED_LIMIT = 8;
-const PRODUCTS_PER_BRAND = 6;
-const RECENT_LIMIT = 10;
+const FEATURED_LIMIT = 6;
+const PRODUCTS_PER_BRAND = 4;
+const RECENT_LIMIT = 6;
 const DEALS_MIN_DISCOUNT = 20;
-const DEALS_LIMIT = 10;
+const DEALS_LIMIT = 6;
 const DEFAULT_MIN_PRICE = 0;
 const DEFAULT_MAX_PRICE = 100000;
 
@@ -75,10 +75,10 @@ const MARKETPLACE_PILLARS = [
 
 const FEATURED_CATEGORIES_LINKS = [
   { label: 'Fashion & Apparel', href: '/categories/fashion' },
+  { label: 'Shoes & Footwear', href: '/categories/shoes-footwear' },
   { label: 'Electronics & Gadgets', href: '/categories/electronics' },
   { label: 'Beauty & Personal Care', href: '/categories/beauty-personal-care' },
-  { label: 'Home & Kitchen', href: '/categories/home-kitchen' },
-  { label: 'Food & Beverages', href: '/categories/food-beverages' },
+  { label: 'Home & Furniture', href: '/categories/home-furniture' },
   { label: 'Books & Stationery', href: '/categories/books-stationery' },
 ];
 
@@ -139,7 +139,7 @@ export default function HomeView({
     [goToProducts],
   );
 
-  if (isLoading && !initialData) return <Loading />;
+  if (isLoading && !initialData) return <PageSkeleton />;
 
   return (
     <div className="bg-background min-h-screen">
@@ -156,7 +156,7 @@ export default function HomeView({
       <TopSellingCategories categories={topSellingCategories} />
 
       {topProVendors.some((v) => Boolean(v.logo_url && v.logo_url.trim())) && (
-        <section className="relative z-10 mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
+        <section className="relative z-10 mx-auto max-w-7xl px-4 py-8 [contain-intrinsic-size:1px_360px] [content-visibility:auto] md:px-8 md:py-12">
           <TopProVendors vendors={topProVendors} />
         </section>
       )}
@@ -170,18 +170,18 @@ export default function HomeView({
         <PersonalizedRecommendations
           fallbackProducts={railProducts}
           topSellingCategories={topSellingCategories}
-          limit={8}
+          limit={6}
         />
 
         {!hasResults && products.length > 0 && <EmptyResults onClear={() => undefined} />}
 
-        <RecentlyViewed limit={8} />
+        <RecentlyViewed limit={6} />
 
         <HomeCategorySections
           topSellingCategories={topSellingCategories}
           allProducts={railProducts}
           sectionCount={2}
-          productsPerSection={8}
+          productsPerSection={6}
         />
 
         <BrandSectionsList

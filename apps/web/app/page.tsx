@@ -110,28 +110,32 @@ function slimTopSellingCategory(c: any, idx: number) {
     image_url: c.image_url ?? null,
     units_sold: Number(c.units_sold ?? 0),
     product_count: Number(c.product_count ?? 0),
-    // Only top 3 categories render inline product grids on the homepage;
-    // the remaining 7 only display count/rank chips in the top rail.
-    products: idx < 3 && Array.isArray(c.products) ? c.products.slice(0, 8).map(slimProduct) : [],
+    // Only top 2 categories render inline product grids on the homepage;
+    // the remaining categories display count/rank chips in the top rail.
+    products: idx < 2 && Array.isArray(c.products) ? c.products.slice(0, 6).map(slimProduct) : [],
   };
 }
 
 export default async function HomePage() {
   const [rawProducts, rawCategories, rawBrands, rawTopProVendors, rawTopSelling, sellerExperience] =
     await Promise.all([
-      fetchHomeProductsServer(32),
+      fetchHomeProductsServer(24),
       fetchCategoriesServer(),
       fetchBrandsServer(),
       fetchTopProVendorsServer(6),
-      fetchTopSellingCategoriesServer(10, 8),
+      fetchTopSellingCategoriesServer(10, 6),
       fetchSellerExperienceReviewsServer(),
     ]);
 
   const products = rawProducts.map(slimProduct);
   const categories = rawCategories.map(slimCategory);
-  const brands = rawBrands.slice(0, 24).map(slimBrand);
+  const brands = rawBrands.slice(0, 16).map(slimBrand);
   const topProVendors = rawTopProVendors.map(slimVendor);
   const topSellingCategories = rawTopSelling.map(slimTopSellingCategory);
+  const slimSellerExperience = {
+    ...sellerExperience,
+    reviews: Array.isArray(sellerExperience.reviews) ? sellerExperience.reviews.slice(0, 6) : [],
+  };
 
   const inStockProducts = filterRailProducts(products);
   const topProducts = inStockProducts.slice(0, 10);
@@ -152,9 +156,9 @@ export default async function HomePage() {
           }))}
         />
       )}
-      <SellerExperienceJsonLd experience={sellerExperience} />
+      <SellerExperienceJsonLd experience={slimSellerExperience} />
       <HomeView
-        sellerExperience={sellerExperience}
+        sellerExperience={slimSellerExperience}
         initialData={{
           products,
           categories,

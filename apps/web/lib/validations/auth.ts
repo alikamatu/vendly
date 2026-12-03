@@ -1,4 +1,7 @@
 import { z } from 'zod';
+
+// Prevent Zod v4 from probing `new Function("")` under strict CSP (no 'unsafe-eval').
+z.config({ jitless: true });
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 /**

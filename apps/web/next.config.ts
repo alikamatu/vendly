@@ -20,6 +20,15 @@ const VERCEL_LIVE =
   'https://vercel.live https://*.vercel.live https://va.vercel-scripts.com https://vitals.vercel-insights.com';
 const VERCEL_LIVE_WS = 'wss://*.vercel.live wss://*.pusher.com';
 
+const CONNECT_HOSTS = Array.from(
+  new Set([
+    API_HOST,
+    'https://api.verndly.com',
+    'https://www.api.verndly.com',
+    'https://vendly-lfr6.onrender.com',
+  ]),
+).join(' ');
+
 // In dev Next.js injects inline scripts, uses eval for HMR, and opens a
 // websocket back to the dev server — a strict CSP breaks all of that. We
 // keep the policy tight in prod and let dev breathe.
@@ -42,7 +51,7 @@ const csp = [
   // video URLs silently fall back to `default-src 'self'` and the browser
   // blocks them with no visible UI — videos just don't play.
   `media-src 'self' data: blob: ${CLOUDINARY}`,
-  `connect-src 'self' ${API_HOST} https://api.verndly.com https://www.api.verndly.com https://vendly-lfr6.onrender.com ${CLOUDINARY} ${PAYSTACK} ${SENTRY_INGEST} ${VERCEL_LIVE} ${VERCEL_LIVE_WS}${isProd ? '' : ' ws: wss: http://localhost:* https://localhost:* http://127.0.0.1:*'}`,
+  `connect-src 'self' ${CONNECT_HOSTS} ${CLOUDINARY} ${PAYSTACK} ${SENTRY_INGEST} ${VERCEL_LIVE} ${VERCEL_LIVE_WS}${isProd ? '' : ' ws: wss: http://localhost:* https://localhost:* http://127.0.0.1:*'}`,
   `frame-src 'self' ${PAYSTACK} ${VERCEL_LIVE}`,
   "object-src 'none'",
   "base-uri 'self'",

@@ -121,13 +121,11 @@ export default function HeroVerndlyOrb({ onClick, isTypingPrompt = false }: Hero
       aria-label="Talk to Verndly AI"
       className="relative inline-flex h-36 w-36 cursor-pointer items-center justify-center outline-none transition-transform duration-200 hover:scale-[1.04] active:scale-95 sm:h-44 sm:w-44 md:h-52 md:w-52"
     >
-      <motion.svg
+      <svg
         viewBox="0 0 100 100"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        animate={{ y: [0, -5, 0] }}
-        transition={{ duration: 4.4, repeat: Infinity, ease: 'easeInOut' }}
-        className="h-full w-full select-none overflow-visible"
+        className="verndly-orb-float h-full w-full select-none overflow-visible"
       >
         <defs>
           <radialGradient id={sphereGradId} cx="34%" cy="26%" r="74%" fx="28%" fy="22%">
@@ -189,7 +187,7 @@ export default function HeroVerndlyOrb({ onClick, isTypingPrompt = false }: Hero
             />
           </motion.g>
         </g>
-      </motion.svg>
+      </svg>
     </button>
   );
 }

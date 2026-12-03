@@ -2,7 +2,7 @@
 
 import React from 'react';
 
-export default function Loading() {
+export default function PageSkeleton() {
   const skeletons = Array.from({ length: 10 });
 
   return (

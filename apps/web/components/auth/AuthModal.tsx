@@ -1,11 +1,13 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import Modal from '../ui/Modal';
 import { useAuthModal } from '@/lib/contexts/auth-modal-context';
-import AuthTabs from './auth-tabs';
 import { Fingerprint } from 'lucide-react';
 import Alert from '../ui/Alert';
+
+const AuthTabs = dynamic(() => import('./auth-tabs'), { ssr: false });
 
 export default function AuthModal() {
   const { isOpen, view, closeModal, message, onSuccess } = useAuthModal();

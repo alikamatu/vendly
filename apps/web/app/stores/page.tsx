@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import StoresBrowser from '@/components/stores-browser/StoresBrowser';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 import RecentlyViewed from '@/components/home/RecentlyViewed';
 import { buildMetadata } from '@/lib/seo';
 import BreadcrumbJsonLd from '@/components/seo/BreadcrumbJsonLd';
@@ -25,7 +27,9 @@ export default async function StoresPage() {
           { name: 'Stores', path: '/stores' },
         ]}
       />
-      <StoresBrowser initialData={initialData} />
+      <Suspense fallback={<PageSkeleton />}>
+        <StoresBrowser initialData={initialData} />
+      </Suspense>
       <section className="mx-auto max-w-7xl px-4 py-12 md:px-8">
         <RecentlyViewed limit={12} title="Products you were looking at" />
       </section>

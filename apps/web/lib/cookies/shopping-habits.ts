@@ -50,28 +50,30 @@ const EMPTY_HABITS = (): ShoppingHabitsProfile => ({
 });
 
 function readRawCookie(name: string): string | null {
-  if (typeof document === 'undefined') return null;
-  const prefix = `${name}=`;
-  const parts = document.cookie.split(';');
-  for (const raw of parts) {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith(prefix)) {
-      return decodeURIComponent(trimmed.slice(prefix.length));
-    }
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(name);
+  } catch {
+    return null;
   }
-  return null;
 }
 
-function writeRawCookie(name: string, value: string, maxAgeSec = COOKIE_MAX_AGE_SEC) {
-  if (typeof document === 'undefined') return;
-  const secure =
-    typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAgeSec}; SameSite=Lax${secure}`;
+function writeRawCookie(name: string, value: string, _maxAgeSec = COOKIE_MAX_AGE_SEC) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(name, value);
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
 }
 
 function deleteCookie(name: string) {
-  if (typeof document === 'undefined') return;
-  document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(name);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function getCookieConsent(): CookieConsentChoice {

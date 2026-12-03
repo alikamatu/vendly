@@ -179,7 +179,10 @@ export default function AiNativeHero({ compactBottom = false }: AiNativeHeroProp
             >
               <VerndlyAiIcon size={24} animated={false} />
               <input
+                id="verndly-hero-search"
+                name="q"
                 type="text"
+                autoComplete="off"
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
                 placeholder="Chat or ask Verndly AI — e.g. laptops under GH₵ 5,000 or say hi…"
@@ -248,10 +251,10 @@ export default function AiNativeHero({ compactBottom = false }: AiNativeHeroProp
             </AnimatePresence>
 
             {/* 1-Tap Prompt Pills + Direct Browse Shop CTA */}
-            <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 href="/products"
-                className="bg-foreground text-background inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                className="bg-foreground text-background inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
               >
                 <span>Browse Shop</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -261,7 +264,7 @@ export default function AiNativeHero({ compactBottom = false }: AiNativeHeroProp
                   key={item.label}
                   type="button"
                   onClick={() => void runSearch(item.query)}
-                  className="bg-surface text-foreground hover:bg-foreground hover:text-background rounded-full px-4 py-2 text-xs font-medium transition-colors"
+                  className="bg-surface text-foreground hover:bg-foreground hover:text-background min-h-[36px] rounded-full px-4 py-2 text-xs font-medium transition-colors"
                 >
                   {item.label}
                 </button>

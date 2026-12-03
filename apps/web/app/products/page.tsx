@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import ProductsBrowser from '@/components/products-browser/ProductsBrowser';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 import { buildMetadata } from '@/lib/seo';
 import BreadcrumbJsonLd from '@/components/seo/BreadcrumbJsonLd';
 import ItemListJsonLd from '@/components/seo/ItemListJsonLd';
@@ -58,11 +60,13 @@ export default async function ProductsPage() {
           }))}
         />
       )}
-      <ProductsBrowser
-        initialData={browseRes}
-        initialCategories={categories}
-        initialBrands={brands}
-      />
+      <Suspense fallback={<PageSkeleton />}>
+        <ProductsBrowser
+          initialData={browseRes}
+          initialCategories={categories}
+          initialBrands={brands}
+        />
+      </Suspense>
     </>
   );
 }
