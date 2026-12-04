@@ -50,6 +50,7 @@ import { toast } from 'sonner';
 import { guardPhoneKeyDown, sanitizePhoneNumber } from '@/lib/utils/phone';
 import VerndlyAiIcon from '@/components/ai/VerndlyAiIcon';
 import VerndlyAiOverlay from '@/components/ai/VerndlyAiOverlay';
+import ShopStatusControl from '@/components/dashboard/ShopStatusControl';
 import Alert from '@/components/ui/Alert';
 
 /* ─── iOS-style toggle ──────────────────────────────────────────────── */
@@ -599,6 +600,9 @@ export default function StoreSettingsPage() {
         ]}
         subtitle="Review every field before saving to your public storefront."
       />
+
+      {/* Shop Open / Closed Availability Control */}
+      <ShopStatusControl />
 
       {/* Verndly AI Storefront Setup — flat tonal, borderless */}
       <div className="bg-surface mb-6 space-y-4 rounded-3xl p-5 sm:p-6">

@@ -461,6 +461,56 @@ describe('OrderService', () => {
       expect(prismaMock.product.findMany).not.toHaveBeenCalled();
     });
 
+    it('blocks createOrder with ForbiddenException when a verified shop is temporarily closed', async () => {
+      const prismaMock = {
+        sellerProfile: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'seller-closed',
+            user_id: 'seller-owner-3',
+            store_name: 'Accra Kicks',
+            store_link: 'accra-kicks',
+            payment_timing: 'BOTH',
+            is_seller_verified: true,
+            is_shop_open: false,
+            shop_closed_message: 'Restocking for the weekend',
+            shop_reopens_at: null,
+            user: {
+              is_suspended: false,
+              disabled_at: null,
+              deletion_scheduled_for: null,
+            },
+          }),
+        },
+        product: { findMany: jest.fn() },
+      };
+
+      const service = new OrderService(
+        prismaMock as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+      await expect(
+        service.createOrder('buyer-9', {
+          storeLink: 'accra-kicks',
+          items: [{ productId: 'prod-1', quantity: 1 }],
+          customerName: 'Kofi Mensah',
+          customerPhone: '+233240000001',
+          deliveryMethod: 'PICKUP',
+          deliveryLocation: 'Store Pickup',
+          paymentMethod: 'PAYSTACK',
+        }),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Accra Kicks is temporarily closed and not accepting new orders right now.',
+        ),
+      );
+      expect(prismaMock.product.findMany).not.toHaveBeenCalled();
+    });
+
     it('hard-blocks reinitializeOrderPayment when store is unverified', async () => {
       const prismaMock = {
         order: {

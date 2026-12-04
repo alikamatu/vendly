@@ -15,7 +15,7 @@ import {
 import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { fadeInUp, IconCircleButton, SegmentedPill, SpringPressable } from '@/components/motion';
+import { BackButton, fadeInUp, SegmentedPill, SpringPressable } from '@/components/motion';
 import { CategoriesSkeleton } from '@/components/skeleton';
 import { EmptyState, ErrorState, SectionHeader, useThemeColors } from '@/components/ui';
 import { catalogApi, productApi, type Brand, type CatalogChild } from '@/lib/api';
@@ -153,13 +153,7 @@ export default function CategoriesScreen() {
         }}
       >
         <View className="flex-row items-center gap-3">
-          <IconCircleButton
-            icon="arrow-back"
-            size={36}
-            iconSize={18}
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-          />
+          <BackButton />
           <View>
             <Text className="text-xl font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
               Departments & Brands

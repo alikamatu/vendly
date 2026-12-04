@@ -49,6 +49,10 @@ export interface User {
     paystack_subaccount_code?: string | null;
     onboarding_completed: boolean;
     is_seller_verified?: boolean;
+    is_shop_open?: boolean;
+    shop_closed_message?: string | null;
+    shop_reopens_at?: string | null;
+    shop_closed_at?: string | null;
     can_receive_orders?: boolean;
     structured_location?: {
       id: string;

@@ -29,6 +29,10 @@ import {
 } from './category-taxonomy';
 import { liveOrderItemFilter } from './product-order-guard';
 import {
+  canStoreReceiveOrders,
+  resolveShopAvailability,
+} from '../store/shop-availability';
+import {
   applyCatalogProduct,
   parseSizeStocks,
 } from '../category/catalog-apply';
@@ -646,6 +650,9 @@ export class ProductService {
       logo_url: true,
       store_link: true,
       is_seller_verified: true,
+      is_shop_open: true,
+      shop_closed_message: true,
+      shop_reopens_at: true,
       user: {
         select: {
           is_pro: true,
@@ -684,6 +691,7 @@ export class ProductService {
           typeof item.seller.is_seller_verified === 'boolean'
             ? item.seller.is_seller_verified
             : Boolean(item.seller.user?.is_verified);
+        const availability = resolveShopAvailability(item.seller, now);
         return {
           ...item,
           seller: {
@@ -691,7 +699,12 @@ export class ProductService {
             is_pro: isActiveProSeller(item.seller, now),
             is_verified: sellerVerified,
             is_seller_verified: sellerVerified,
-            can_receive_orders: sellerVerified,
+            ...availability,
+            can_receive_orders: canStoreReceiveOrders(
+              item.seller,
+              sellerVerified,
+              now,
+            ),
           },
         };
       });
@@ -983,6 +996,7 @@ export class ProductService {
       typeof product.seller?.is_seller_verified === 'boolean'
         ? product.seller.is_seller_verified
         : Boolean(product.seller?.user?.is_verified);
+    const availability = resolveShopAvailability(product.seller, now);
 
     return {
       ...product,
@@ -993,7 +1007,12 @@ export class ProductService {
             is_pro: sellerIsPro,
             is_verified: sellerVerified,
             is_seller_verified: sellerVerified,
-            can_receive_orders: sellerVerified,
+            ...availability,
+            can_receive_orders: canStoreReceiveOrders(
+              product.seller,
+              sellerVerified,
+              now,
+            ),
           }
         : product.seller,
     };
@@ -1018,6 +1037,10 @@ export class ProductService {
             store_name: true,
             logo_url: true,
             store_link: true,
+            is_seller_verified: true,
+            is_shop_open: true,
+            shop_closed_message: true,
+            shop_reopens_at: true,
           },
         },
       },
@@ -1025,7 +1048,23 @@ export class ProductService {
         created_at: 'desc',
       },
     });
-    return attachProductSlugs(items);
+    const now = new Date();
+    return attachProductSlugs(items).map((item: any) => {
+      if (!item.seller) return item;
+      const availability = resolveShopAvailability(item.seller, now);
+      return {
+        ...item,
+        seller: {
+          ...item.seller,
+          ...availability,
+          can_receive_orders: canStoreReceiveOrders(
+            item.seller,
+            undefined,
+            now,
+          ),
+        },
+      };
+    });
   }
 
   async getCategories() {
@@ -1058,6 +1097,9 @@ export class ProductService {
               logo_url: true,
               store_link: true,
               is_seller_verified: true,
+              is_shop_open: true,
+              shop_closed_message: true,
+              shop_reopens_at: true,
               user: { select: { is_pro: true, pro_expires_at: true } },
             },
           },
@@ -1193,6 +1235,7 @@ export class ProductService {
           ? attachProductSlugs(
               sortedProducts.slice(0, productsPerCategory).map((p) => {
                 const { seller, ...rest } = p;
+                const availability = resolveShopAvailability(seller);
                 return {
                   ...rest,
                   seller: {
@@ -1200,6 +1243,8 @@ export class ProductService {
                     logo_url: seller.logo_url,
                     store_link: seller.store_link,
                     is_seller_verified: seller.is_seller_verified,
+                    ...availability,
+                    can_receive_orders: canStoreReceiveOrders(seller),
                   },
                 };
               }),

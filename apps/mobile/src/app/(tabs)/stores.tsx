@@ -138,7 +138,7 @@ export default function StoresScreen() {
           data={stores}
           keyExtractor={(s) => s.id}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ gap: 16, padding: 16, paddingBottom: 36 }}
+          contentContainerStyle={{ gap: 16, padding: 16, paddingBottom: 116 }}
           renderItem={({ item, index }) => (
             <Animated.View entering={fadeInUp(Math.min(index, 6) * 45, 14)}>
               <StoreCard store={item} />

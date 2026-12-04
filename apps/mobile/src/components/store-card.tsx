@@ -107,6 +107,13 @@ export function StoreCard({ store, compact = false }: { store: StoreCardItem; co
           {'is_verified' in store && store.is_verified ? (
             <Ionicons name="checkmark-circle" size={15} color="#3b82f6" />
           ) : null}
+          {store.is_shop_open === false ? (
+            <View className="rounded-full bg-amber-500/15 px-2 py-0.5">
+              <Text className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                Closed
+              </Text>
+            </View>
+          ) : null}
         </View>
         <Text className="text-muted dark:text-muted-dark text-xs">@{store.store_link}</Text>
 

@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   Pressable,
+  StyleSheet,
   Text,
   View,
   type LayoutChangeEvent,
@@ -9,6 +11,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
   FadeIn,
@@ -433,6 +436,97 @@ export function LiveThoughtPill({ thoughts }: { thoughts: string[] }) {
           caretStyle,
         ]}
       />
+    </View>
+  );
+}
+
+/**
+ * Custom circular back button matching the Product Details header control:
+ * 38×38 borderless surface circle, 19px `arrow-back` icon, spring press & haptic tap.
+ */
+export function BackButton({
+  onPress,
+  icon = 'arrow-back',
+  accessibilityLabel = 'Go back',
+}: {
+  onPress?: () => void;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
+  accessibilityLabel?: string;
+}) {
+  const router = useRouter();
+  return (
+    <IconCircleButton
+      icon={icon}
+      size={38}
+      iconSize={19}
+      accessibilityLabel={accessibilityLabel}
+      onPress={() => {
+        if (onPress) {
+          onPress();
+          return;
+        }
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/');
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * Minimal custom Stack header used across all pushed screens so every screen
+ * shares the exact custom `BackButton` (and avoids native iOS bar button capsules).
+ */
+export function MinimalStackHeader({
+  title,
+  canGoBack,
+  onBack,
+  right,
+}: {
+  title?: string;
+  canGoBack: boolean;
+  onBack?: () => void;
+  right?: React.ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const palette = useMinimalPalette();
+
+  return (
+    <View
+      style={{
+        paddingTop: insets.top + 6,
+        paddingBottom: 10,
+        paddingHorizontal: 16,
+        backgroundColor: palette.background,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: palette.dark ? '#262626' : '#e5e7eb',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+      }}
+    >
+      <View style={{ width: 38, alignItems: 'flex-start' }}>
+        {canGoBack ? <BackButton onPress={onBack} /> : null}
+      </View>
+
+      <Text
+        numberOfLines={1}
+        style={{
+          flex: 1,
+          textAlign: 'center',
+          fontSize: 16,
+          fontWeight: '600',
+          letterSpacing: -0.25,
+          color: palette.foreground,
+        }}
+      >
+        {title ?? ''}
+      </Text>
+
+      <View style={{ minWidth: 38, alignItems: 'flex-end' }}>{right ?? null}</View>
     </View>
   );
 }

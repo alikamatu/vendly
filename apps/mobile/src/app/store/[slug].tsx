@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   Linking,
@@ -14,9 +14,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MasonryGrid } from '@/components/masonry-grid';
-import { IconCircleButton, MinimalPill, SpringPressable } from '@/components/motion';
+import { BackButton, IconCircleButton, MinimalPill, SpringPressable } from '@/components/motion';
 import { MasonrySkeleton, StorefrontSkeleton } from '@/components/skeleton';
 import { EmptyState, ErrorState, useThemeColors } from '@/components/ui';
 import { productApi, reviewApi, storeApi, type Product } from '@/lib/api';
@@ -25,6 +26,7 @@ import { formatDate, formatWhatsappUrl, humanizeStatus } from '@/lib/format';
 export default function StorefrontScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
@@ -80,6 +82,11 @@ export default function StorefrontScreen() {
         store_link: store.store_link,
         logo_url: store.logo_url,
         is_verified: store.is_verified,
+        is_seller_verified: store.is_seller_verified,
+        is_shop_open: store.is_shop_open,
+        shop_closed_message: store.shop_closed_message,
+        shop_reopens_at: store.shop_reopens_at,
+        can_receive_orders: store.can_receive_orders,
         is_pro: store.is_pro,
       },
     }));
@@ -109,10 +116,9 @@ export default function StorefrontScreen() {
   }
 
   return (
-    <>
-      <Stack.Screen options={{ title: store.store_name }} />
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
-        style={{ flex: 1, backgroundColor: colors.background }}
+        style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: 48 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -126,8 +132,8 @@ export default function StorefrontScreen() {
           />
         }
       >
-        {/* Banner */}
-        <View className="relative h-36 bg-neutral-900">
+        {/* Banner with floating custom Back & Share controls matching Product Details */}
+        <View className="relative bg-neutral-900" style={{ height: 152 + insets.top }}>
           {store.banner_url ? (
             <Image
               source={{ uri: store.banner_url }}
@@ -136,6 +142,27 @@ export default function StorefrontScreen() {
             />
           ) : null}
           <View className="absolute inset-0 bg-black/25" />
+
+          <View
+            style={{
+              position: 'absolute',
+              top: insets.top + 10,
+              left: 16,
+              right: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <BackButton />
+            <IconCircleButton
+              icon="share-social-outline"
+              size={38}
+              iconSize={18}
+              accessibilityLabel="Share store"
+              onPress={handleShareStore}
+            />
+          </View>
         </View>
 
         <View className="px-4">
@@ -170,13 +197,6 @@ export default function StorefrontScreen() {
                   <Text className="text-xs font-semibold text-white">WhatsApp</Text>
                 </SpringPressable>
               ) : null}
-              <IconCircleButton
-                icon="share-social-outline"
-                size={38}
-                iconSize={18}
-                accessibilityLabel="Share store"
-                onPress={handleShareStore}
-              />
             </View>
           </View>
 
@@ -193,8 +213,29 @@ export default function StorefrontScreen() {
                 <Text className="text-[10px] font-semibold uppercase text-white">PRO</Text>
               </View>
             ) : null}
+            {store.is_shop_open === false ? (
+              <View className="flex-row items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5">
+                <Ionicons name="time-outline" size={11} color="#b45309" />
+                <Text className="text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                  Shop Closed
+                </Text>
+              </View>
+            ) : null}
           </View>
           <Text className="text-muted dark:text-muted-dark text-sm">@{store.store_link}</Text>
+
+          {store.is_shop_open === false ? (
+            <View className="bg-amber-500/12 mt-3 rounded-2xl px-4 py-3">
+              <Text className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                This shop is temporarily closed
+              </Text>
+              <Text className="mt-0.5 text-xs leading-4 text-amber-900/80 dark:text-amber-200/80">
+                {store.shop_closed_message ||
+                  'You can browse their products, while new orders are paused.'}
+                {store.shop_reopens_at ? ` Reopens ${formatDate(store.shop_reopens_at)}.` : ''}
+              </Text>
+            </View>
+          ) : null}
 
           {store.bio ? (
             <Text className="mt-2.5 text-sm leading-5 text-neutral-700 dark:text-neutral-300">
@@ -350,6 +391,6 @@ export default function StorefrontScreen() {
           </View>
         </View>
       </ScrollView>
-    </>
+    </View>
   );
 }

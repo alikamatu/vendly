@@ -22,6 +22,10 @@ import {
   quoteDeliveryFee,
   toCoord,
 } from '../common/delivery-distance';
+import {
+  formatClosedStoreMessage,
+  resolveShopAvailability,
+} from '../store/shop-availability';
 import { syncProductQuantity } from '../category/catalog-apply';
 
 export const DEFAULT_ESCROW_RELEASE_DAYS = 3;
@@ -175,6 +179,13 @@ export class OrderService {
     if (!seller.is_seller_verified) {
       throw new ForbiddenException(
         'This store has not completed seller verification and cannot receive orders yet.',
+      );
+    }
+
+    const shopAvailability = resolveShopAvailability(seller);
+    if (!shopAvailability.is_shop_open) {
+      throw new ForbiddenException(
+        formatClosedStoreMessage(seller.store_name, shopAvailability),
       );
     }
 
@@ -1655,6 +1666,13 @@ export class OrderService {
     if (!seller.is_seller_verified) {
       throw new ForbiddenException(
         'This store has not completed seller verification and cannot receive orders yet.',
+      );
+    }
+
+    const shopAvailability = resolveShopAvailability(seller);
+    if (!shopAvailability.is_shop_open) {
+      throw new ForbiddenException(
+        formatClosedStoreMessage(seller.store_name, shopAvailability),
       );
     }
 

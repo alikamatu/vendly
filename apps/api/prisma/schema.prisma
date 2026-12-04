@@ -123,6 +123,10 @@ model SellerProfile {
   location_set             Boolean                   @default(false)
   payment_setup_completed  Boolean                   @default(false)
   is_seller_verified       Boolean                   @default(false)
+  is_shop_open             Boolean                   @default(true)
+  shop_closed_message      String?
+  shop_reopens_at          DateTime?
+  shop_closed_at           DateTime?
   accepted_payment_methods String[]                  @default([])
   payment_timing           PaymentTiming?
   service_area             ServiceArea?

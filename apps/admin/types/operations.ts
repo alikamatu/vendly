@@ -29,6 +29,11 @@ export interface SellerProfileSummary {
   account_number?: string | null;
   paystack_subaccount_code?: string | null;
   onboarding_completed?: boolean;
+  is_seller_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_closed_message?: string | null;
+  shop_reopens_at?: string | null;
+  shop_closed_at?: string | null;
   payment_timing?: string | null;
   service_area?: string | null;
   avg_delivery_time?: string | null;

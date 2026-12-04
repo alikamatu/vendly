@@ -21,6 +21,7 @@ import { StoreService } from './store.service';
 import { PlacesService } from './places.service';
 import { CreateStoreDto } from './dto/create-store.dto';
 import { UpdateStoreDto } from './dto/update-store.dto';
+import { UpdateShopStatusDto } from './dto/update-shop-status.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -73,6 +74,17 @@ export class StoreController {
     logo?: Express.Multer.File,
   ) {
     return this.storeService.updateStore(req.user.id, dto, logo);
+  }
+
+  @Patch('shop-status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SELLER', 'ADMIN')
+  async updateShopStatus(@Request() req, @Body() dto: UpdateShopStatusDto) {
+    return this.storeService.updateShopStatus(
+      req.user.id,
+      dto,
+      actorFromReq(req),
+    );
   }
 
   @Post('payout-details/request-verification')

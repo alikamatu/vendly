@@ -39,6 +39,9 @@ export interface StorefrontHeaderData {
   area?: string | null;
   is_verified?: boolean;
   is_seller_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_closed_message?: string | null;
+  shop_reopens_at?: string | null;
   can_receive_orders?: boolean;
   is_pro?: boolean;
   member_since?: string | Date | null;
@@ -96,6 +99,20 @@ export default function StorefrontHeader({ store, productsCount }: StorefrontHea
   const memberSince = memberSinceLabel(store.member_since);
   const locationLabel = [store.area, store.location].filter(Boolean).join(' · ');
   const socials = store.social_links || {};
+  const isVerifiedStore = store.is_seller_verified !== false && store.is_verified !== false;
+  const isShopClosed = store.is_shop_open === false;
+  const reopenLabel = (() => {
+    if (!store.shop_reopens_at) return null;
+    const d = new Date(store.shop_reopens_at);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  })();
 
   const handleMessageClick = () => {
     if (!store.whatsapp_number) {
@@ -226,17 +243,15 @@ export default function StorefrontHeader({ store, productsCount }: StorefrontHea
 
             {/* Action Buttons: Message / WhatsApp DM (verified stores only), Share, Info */}
             <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
-              {store.can_receive_orders !== false &&
-                store.is_seller_verified !== false &&
-                store.is_verified !== false && (
-                  <button
-                    onClick={handleMessageClick}
-                    className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-xs font-semibold uppercase tracking-wider text-white shadow-none transition-all hover:bg-emerald-700 active:scale-95 md:flex-none"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    <span>Message</span>
-                  </button>
-                )}
+              {isVerifiedStore && (
+                <button
+                  onClick={handleMessageClick}
+                  className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-xs font-semibold uppercase tracking-wider text-white shadow-none transition-all hover:bg-emerald-700 active:scale-95 md:flex-none"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  <span>Message</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setIsShareModalOpen(true)}
@@ -246,17 +261,15 @@ export default function StorefrontHeader({ store, productsCount }: StorefrontHea
                 <span>Share</span>
               </button>
 
-              {store.can_receive_orders !== false &&
-                store.is_seller_verified !== false &&
-                store.is_verified !== false && (
-                  <button
-                    onClick={() => setIsContactModalOpen(true)}
-                    className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-muted)] transition-all hover:bg-[var(--color-surface)] hover:text-[var(--color-foreground)] active:scale-95"
-                    title="Store details & contact"
-                  >
-                    <Info className="h-4 w-4" />
-                  </button>
-                )}
+              {isVerifiedStore && (
+                <button
+                  onClick={() => setIsContactModalOpen(true)}
+                  className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-muted)] transition-all hover:bg-[var(--color-surface)] hover:text-[var(--color-foreground)] active:scale-95"
+                  title="Store details & contact"
+                >
+                  <Info className="h-4 w-4" />
+                </button>
+              )}
 
               {store.id && !isOwner && (
                 <button
@@ -279,7 +292,7 @@ export default function StorefrontHeader({ store, productsCount }: StorefrontHea
                 <h1 className="text-2xl font-bold uppercase tracking-tight text-[var(--color-foreground)] md:text-3xl">
                   {store.store_name}
                 </h1>
-                {store.is_verified ? (
+                {isVerifiedStore ? (
                   <span
                     title="Verified young entrepreneur store"
                     className="inline-flex items-center gap-1 rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-blue-500"
@@ -292,21 +305,37 @@ export default function StorefrontHeader({ store, productsCount }: StorefrontHea
                     Orders disabled · Pending verification
                   </span>
                 )}
+                {isShopClosed && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                    <Clock className="h-3 w-3" />
+                    Shop Closed
+                  </span>
+                )}
               </div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-accent)]">
                 @{store.store_link}
               </p>
             </div>
 
-            {(store.can_receive_orders === false ||
-              store.is_seller_verified === false ||
-              store.is_verified === false) && (
+            {!isVerifiedStore ? (
               <div className="rounded-2xl bg-amber-500/10 px-4 py-3 text-xs text-amber-950 dark:text-amber-100">
                 <strong className="font-semibold">Store pending seller verification.</strong>{' '}
                 Products can be browsed, but orders and direct store contact are disabled until
                 verification is approved.
               </div>
-            )}
+            ) : isShopClosed ? (
+              <div className="rounded-2xl bg-amber-500/10 px-4 py-3 text-xs text-amber-950 dark:text-amber-100">
+                <strong className="font-semibold">This shop is temporarily closed.</strong>{' '}
+                {store.shop_closed_message ? (
+                  <span>{store.shop_closed_message} </span>
+                ) : (
+                  <span>You can browse their catalog, while new orders are paused. </span>
+                )}
+                {reopenLabel && (
+                  <span className="font-medium">Scheduled to reopen {reopenLabel}.</span>
+                )}
+              </div>
+            ) : null}
 
             {store.bio && (
               <p className="text-[var(--color-foreground)]/80 max-w-3xl text-xs font-normal leading-relaxed md:text-sm">
@@ -341,28 +370,25 @@ export default function StorefrontHeader({ store, productsCount }: StorefrontHea
             </div>
 
             {/* Social Links Chips (hidden on unverified stores) */}
-            {quickSocials.length > 0 &&
-              store.can_receive_orders !== false &&
-              store.is_seller_verified !== false &&
-              store.is_verified !== false && (
-                <div className="border-[var(--color-border)]/60 flex flex-wrap items-center gap-2 border-t pt-2">
-                  <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                    Connect:
-                  </span>
-                  {quickSocials.map((s) => (
-                    <a
-                      key={s.key}
-                      href={s.url!}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:border-[var(--color-accent)]/50 inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-2.5 py-1 text-[10px] font-medium text-[var(--color-foreground)] transition-colors hover:text-[var(--color-accent)]"
-                    >
-                      {s.icon}
-                      <span>{s.name}</span>
-                    </a>
-                  ))}
-                </div>
-              )}
+            {quickSocials.length > 0 && isVerifiedStore && (
+              <div className="border-[var(--color-border)]/60 flex flex-wrap items-center gap-2 border-t pt-2">
+                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  Connect:
+                </span>
+                {quickSocials.map((s) => (
+                  <a
+                    key={s.key}
+                    href={s.url!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:border-[var(--color-accent)]/50 inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-2.5 py-1 text-[10px] font-medium text-[var(--color-foreground)] transition-colors hover:text-[var(--color-accent)]"
+                  >
+                    {s.icon}
+                    <span>{s.name}</span>
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </motion.div>

@@ -42,6 +42,31 @@ export const storeApi = {
     return res.data;
   },
 
+  async updateShopStatus(
+    token: string,
+    payload: {
+      is_shop_open: boolean;
+      shop_closed_message?: string | null;
+      shop_reopens_at?: string | null;
+    },
+  ) {
+    const res = await api.patch<{
+      message: string;
+      store: {
+        id: string;
+        store_name: string;
+        store_link: string;
+        is_seller_verified: boolean;
+        is_shop_open: boolean;
+        shop_closed_message: string | null;
+        shop_reopens_at: string | null;
+        shop_closed_at: string | null;
+        can_receive_orders: boolean;
+      };
+    }>('/stores/shop-status', payload, { token });
+    return res.data;
+  },
+
   async resolvePayoutAccount(token: string, bankCode: string, accountNumber: string) {
     const qs = new URLSearchParams({
       bank_code: bankCode,
@@ -176,6 +201,11 @@ export interface BrowseStore {
   products_count: number;
   is_pro: boolean;
   is_verified: boolean;
+  is_seller_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_closed_message?: string | null;
+  shop_reopens_at?: string | null;
+  can_receive_orders?: boolean;
   products: ShowcaseProduct[];
 }
 
@@ -231,4 +261,8 @@ export interface TopProVendor {
   location: string | null;
   products_count: number;
   is_pro: boolean;
+  is_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_reopens_at?: string | null;
+  can_receive_orders?: boolean;
 }

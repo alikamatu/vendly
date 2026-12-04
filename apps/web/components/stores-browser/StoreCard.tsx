@@ -65,6 +65,11 @@ export default function StoreCard({ store, index }: StoreCardProps) {
                     Pending verification
                   </span>
                 )}
+                {store.is_shop_open === false && (
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-semibold text-amber-800 dark:text-amber-300">
+                    Closed
+                  </span>
+                )}
               </div>
             </div>
 

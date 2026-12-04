@@ -257,8 +257,23 @@ export default function ProductDetailClient({
     ? matchedVariant.quantity_available
     : product?.quantity_available;
   const isOwner = useMemo(() => isOwnStore(user, product?.seller), [user, product?.seller]);
+  const isShopClosed = product?.seller?.is_shop_open === false;
+  const isSellerUnverified = product?.seller?.is_seller_verified === false;
   const storeAcceptsOrders =
-    product?.seller?.can_receive_orders !== false && product?.seller?.is_seller_verified !== false;
+    product?.seller?.can_receive_orders !== false && !isSellerUnverified && !isShopClosed;
+  const shopReopenLabel = (() => {
+    const raw = product?.seller?.shop_reopens_at;
+    if (!raw) return null;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  })();
   const canPurchase =
     !isOwner &&
     storeAcceptsOrders &&
@@ -316,7 +331,11 @@ export default function ProductDetailClient({
       return;
     }
     if (!storeAcceptsOrders) {
-      toast.error('This store is pending seller verification and cannot receive orders yet.');
+      toast.error(
+        isShopClosed
+          ? `${product.seller.store_name || 'This shop'} is temporarily closed and not accepting orders right now.`
+          : 'This store is pending seller verification and cannot receive orders yet.',
+      );
       return;
     }
     if (choiceRequired) {
@@ -350,7 +369,11 @@ export default function ProductDetailClient({
       return;
     }
     if (!storeAcceptsOrders) {
-      toast.error('This store is pending seller verification and cannot receive orders yet.');
+      toast.error(
+        isShopClosed
+          ? `${product.seller.store_name || 'This shop'} is temporarily closed and not accepting orders right now.`
+          : 'This store is pending seller verification and cannot receive orders yet.',
+      );
       return;
     }
     if (choiceRequired) {
@@ -888,13 +911,28 @@ export default function ProductDetailClient({
               className="space-y-3 pt-4"
             >
               <div className="rounded-2xl bg-amber-500/10 px-4 py-3 text-amber-950 dark:text-amber-100">
-                <p className="text-xs font-semibold">
-                  Orders disabled — Store pending verification
-                </p>
-                <p className="mt-0.5 text-[11px] opacity-80">
-                  This seller is still completing Verndly verification. You can browse their
-                  products, and checkout will unlock once verified.
-                </p>
+                {isSellerUnverified ? (
+                  <>
+                    <p className="text-xs font-semibold">
+                      Orders disabled — Store pending verification
+                    </p>
+                    <p className="mt-0.5 text-[11px] opacity-80">
+                      This seller is still completing Verndly verification. You can browse their
+                      products, and checkout will unlock once verified.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs font-semibold">
+                      This shop is temporarily closed
+                      {shopReopenLabel ? ` · Reopens ${shopReopenLabel}` : ''}
+                    </p>
+                    <p className="mt-0.5 text-[11px] opacity-80">
+                      {product?.seller?.shop_closed_message ||
+                        'You can browse this item and save it to your favorites. Checkout will resume once the seller reopens.'}
+                    </p>
+                  </>
+                )}
               </div>
               <div className="flex flex-row gap-2.5 sm:gap-3">
                 <Button
@@ -911,7 +949,9 @@ export default function ProductDetailClient({
                   className="bg-foreground/30 text-background sm:h-13 h-12 flex-1 cursor-not-allowed gap-2 rounded-xl border-0 text-xs font-semibold sm:rounded-2xl sm:text-sm"
                 >
                   <Zap className="h-4 w-4 shrink-0" />
-                  <span className="truncate">Orders Unavailable</span>
+                  <span className="truncate">
+                    {isShopClosed ? 'Shop Closed' : 'Orders Unavailable'}
+                  </span>
                 </Button>
               </div>
             </motion.div>

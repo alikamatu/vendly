@@ -28,6 +28,10 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { SubmitVerificationDto } from './dto/submit-verification.dto';
 import {
+  canStoreReceiveOrders,
+  resolveShopAvailability,
+} from '../store/shop-availability';
+import {
   buildOtpAuthUrl,
   generateBackupCodes,
   generateSecret,
@@ -457,9 +461,8 @@ export class AuthService {
               is_seller_verified: Boolean(
                 user.seller_profile.is_seller_verified,
               ),
-              can_receive_orders: Boolean(
-                user.seller_profile.is_seller_verified,
-              ),
+              ...resolveShopAvailability(user.seller_profile),
+              can_receive_orders: canStoreReceiveOrders(user.seller_profile),
             }
           : null,
       },
@@ -546,7 +549,8 @@ export class AuthService {
               user.seller_profile.paystack_subaccount_code,
             onboarding_completed: user.seller_profile.onboarding_completed,
             is_seller_verified: Boolean(user.seller_profile.is_seller_verified),
-            can_receive_orders: Boolean(user.seller_profile.is_seller_verified),
+            ...resolveShopAvailability(user.seller_profile),
+            can_receive_orders: canStoreReceiveOrders(user.seller_profile),
             structured_location: user.seller_profile.structured_location
               ? {
                   id: user.seller_profile.structured_location.id,
@@ -798,9 +802,8 @@ export class AuthService {
               is_seller_verified: Boolean(
                 user.seller_profile.is_seller_verified,
               ),
-              can_receive_orders: Boolean(
-                user.seller_profile.is_seller_verified,
-              ),
+              ...resolveShopAvailability(user.seller_profile),
+              can_receive_orders: canStoreReceiveOrders(user.seller_profile),
             }
           : null,
       },

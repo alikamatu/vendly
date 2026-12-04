@@ -6,6 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 
+import { MinimalStackHeader } from '@/components/motion';
 import { useThemeColors } from '@/components/ui';
 import { VerndlyAiProvider } from '@/providers/ai-provider';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
@@ -29,19 +30,36 @@ function RootNavigator() {
       <StatusBar style={colors.dark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
-          headerTintColor: colors.foreground,
-          headerStyle: { backgroundColor: colors.background },
-          headerShadowVisible: false,
-          headerBackButtonDisplayMode: 'minimal',
+          header: ({ options, route, back, navigation }) => {
+            const title =
+              typeof options.title === 'string'
+                ? options.title
+                : typeof options.headerTitle === 'string'
+                  ? options.headerTitle
+                  : route.name;
+            const right = options.headerRight
+              ? options.headerRight({
+                  canGoBack: Boolean(back),
+                  tintColor: colors.foreground,
+                })
+              : null;
+            return (
+              <MinimalStackHeader
+                title={title}
+                canGoBack={Boolean(back)}
+                onBack={() => navigation.goBack()}
+                right={right}
+              />
+            );
+          },
           contentStyle: { backgroundColor: colors.background },
-          headerTitleStyle: { fontWeight: '600' },
           animation: 'slide_from_right',
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="categories" options={{ headerShown: false }} />
         <Stack.Screen name="product/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="store/[slug]" options={{ title: 'Storefront' }} />
+        <Stack.Screen name="store/[slug]" options={{ headerShown: false }} />
         <Stack.Screen name="checkout/[storeLink]" options={{ title: 'Checkout' }} />
         <Stack.Screen name="orders/index" options={{ title: 'My Orders' }} />
         <Stack.Screen name="orders/[id]" options={{ title: 'Order Details' }} />

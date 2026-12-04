@@ -1,17 +1,24 @@
 import {
   Injectable,
   Inject,
+  Logger,
   ConflictException,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import * as crypto from 'crypto';
 import { NotificationType, Role, ApprovalStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateStoreDto } from './dto/create-store.dto';
+import { UpdateShopStatusDto } from './dto/update-shop-status.dto';
+import {
+  canStoreReceiveOrders,
+  resolveShopAvailability,
+} from './shop-availability';
 import { CloudinaryService } from '../common/cloudinary.service';
 import { attachProductSlugs } from '../product/product-slug';
 import { PaymentsService } from '../payments/payments.service';
@@ -67,6 +74,8 @@ function maskEmailAddress(email: string): string {
 
 @Injectable()
 export class StoreService {
+  private readonly logger = new Logger(StoreService.name);
+
   constructor(
     private prisma: PrismaService,
     private cloudinaryService: CloudinaryService,
@@ -168,6 +177,10 @@ export class StoreService {
         store_link: store.store_link,
         logo_url: store.logo_url,
         is_seller_verified: store.is_seller_verified,
+        is_shop_open: true,
+        shop_closed_message: null,
+        shop_reopens_at: null,
+        shop_closed_at: null,
         can_receive_orders: store.is_seller_verified,
       },
     };
@@ -388,8 +401,151 @@ export class StoreService {
         bank_code: updated.bank_code,
         account_number: updated.account_number,
         paystack_subaccount_code: updated.paystack_subaccount_code,
+        ...resolveShopAvailability(updated),
+        can_receive_orders: canStoreReceiveOrders(updated),
       },
     };
+  }
+
+  /**
+   * Toggle a seller's storefront between Open and Temporarily Closed.
+   * Existing in-progress orders stay fulfillable; new orders are paused while closed.
+   */
+  async updateShopStatus(
+    userId: string,
+    dto: UpdateShopStatusDto,
+    actor?: Actor,
+  ) {
+    const store = await this.prisma.sellerProfile.findUnique({
+      where: { user_id: userId },
+    });
+
+    if (!store) {
+      throw new NotFoundException('Store not found');
+    }
+
+    const isOpening = Boolean(dto.is_shop_open);
+    let closedMessage: string | null = null;
+    let reopensAt: Date | null = null;
+    let closedAt: Date | null = null;
+
+    if (!isOpening) {
+      closedMessage =
+        typeof dto.shop_closed_message === 'string' &&
+        dto.shop_closed_message.trim().length > 0
+          ? dto.shop_closed_message.trim().slice(0, 240)
+          : null;
+
+      if (dto.shop_reopens_at) {
+        const parsed = new Date(dto.shop_reopens_at);
+        if (Number.isNaN(parsed.getTime())) {
+          throw new BadRequestException('Invalid reopen date and time.');
+        }
+        if (parsed.getTime() <= Date.now()) {
+          throw new BadRequestException(
+            'Scheduled reopen time must be in the future.',
+          );
+        }
+        reopensAt = parsed;
+      }
+
+      closedAt =
+        store.is_shop_open === false && store.shop_closed_at
+          ? store.shop_closed_at
+          : new Date();
+    }
+
+    const updated = await this.prisma.sellerProfile.update({
+      where: { id: store.id },
+      data: {
+        is_shop_open: isOpening,
+        shop_closed_message: isOpening ? null : closedMessage,
+        shop_reopens_at: isOpening ? null : reopensAt,
+        shop_closed_at: isOpening ? null : closedAt,
+      },
+    });
+
+    await Promise.allSettled([this.cacheManager.del('top_pro_stores')]);
+
+    const availability = resolveShopAvailability(updated);
+
+    void this.auditLogs.record({
+      actorId: actor?.id ?? userId,
+      actorRole: actor?.role ?? Role.SELLER,
+      action: isOpening ? 'store.open' : 'store.close',
+      entityType: 'SellerProfile',
+      entityId: store.id,
+      before: {
+        is_shop_open: store.is_shop_open,
+        shop_closed_message: store.shop_closed_message,
+        shop_reopens_at: store.shop_reopens_at?.toISOString() ?? null,
+      },
+      after: {
+        is_shop_open: availability.is_shop_open,
+        shop_closed_message: availability.shop_closed_message,
+        shop_reopens_at: availability.shop_reopens_at,
+      },
+      ip: actor?.ip ?? null,
+      userAgent: actor?.userAgent ?? null,
+    });
+
+    return {
+      message: isOpening
+        ? 'Your shop is now open and accepting orders.'
+        : 'Your shop is now closed. Shoppers can still browse your catalog, but new orders are paused.',
+      store: {
+        id: updated.id.toString(),
+        store_name: updated.store_name,
+        store_link: updated.store_link,
+        is_seller_verified: Boolean(updated.is_seller_verified),
+        ...availability,
+        can_receive_orders: canStoreReceiveOrders(updated),
+      },
+    };
+  }
+
+  /**
+   * Automatically persists reopening for any closed shop whose `shop_reopens_at`
+   * has elapsed and notifies the seller.
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async reopenScheduledShops() {
+    const now = new Date();
+    const due = await this.prisma.sellerProfile.findMany({
+      where: {
+        is_shop_open: false,
+        shop_reopens_at: { lte: now },
+      },
+      select: { id: true, user_id: true, store_name: true },
+      take: 100,
+    });
+
+    if (due.length === 0) return;
+
+    await this.prisma.sellerProfile.updateMany({
+      where: { id: { in: due.map((s) => s.id) } },
+      data: {
+        is_shop_open: true,
+        shop_closed_message: null,
+        shop_reopens_at: null,
+        shop_closed_at: null,
+      },
+    });
+
+    await Promise.allSettled([
+      this.cacheManager.del('top_pro_stores'),
+      ...due.map((s) =>
+        this.notifications.create({
+          userId: s.user_id,
+          type: NotificationType.SYSTEM,
+          title: 'Your shop has reopened',
+          body: `${s.store_name} automatically reopened on schedule and is now accepting new orders.`,
+          link: '/dashboard',
+        }),
+      ),
+    ]);
+
+    this.logger.log(`Auto-reopened ${due.length} scheduled shop(s).`);
   }
 
   private payoutOtpKey(userId: string) {
@@ -830,16 +986,23 @@ export class StoreService {
       take: limit,
     });
 
-    return stores.map((s) => ({
-      id: s.id,
-      store_name: s.store_name,
-      store_link: s.store_link,
-      logo_url: s.logo_url,
-      bio: s.bio,
-      location: s.location,
-      products_count: s._count.products,
-      is_pro: true,
-    }));
+    return stores.map((s) => {
+      const availability = resolveShopAvailability(s, now);
+      return {
+        id: s.id,
+        store_name: s.store_name,
+        store_link: s.store_link,
+        logo_url: s.logo_url,
+        bio: s.bio,
+        location: s.location,
+        products_count: s._count.products,
+        is_pro: true,
+        is_verified: Boolean(s.is_seller_verified),
+        is_shop_open: availability.is_shop_open,
+        shop_reopens_at: availability.shop_reopens_at,
+        can_receive_orders: canStoreReceiveOrders(s, undefined, now),
+      };
+    });
   }
 
   async getPublicStores(query: {
@@ -953,6 +1116,7 @@ export class StoreService {
         !!s.user?.is_pro &&
         (!s.user.pro_expires_at || s.user.pro_expires_at > now);
 
+      const availability = resolveShopAvailability(s, now);
       return {
         id: s.id.toString(),
         store_name: s.store_name,
@@ -965,7 +1129,8 @@ export class StoreService {
         is_pro: proActive,
         is_verified: Boolean(s.is_seller_verified),
         is_seller_verified: Boolean(s.is_seller_verified),
-        can_receive_orders: Boolean(s.is_seller_verified),
+        ...availability,
+        can_receive_orders: canStoreReceiveOrders(s, undefined, now),
         products: attachProductSlugs(
           s.products.map((p) => ({
             id: p.id.toString(),
@@ -1023,6 +1188,7 @@ export class StoreService {
       (!store.user.pro_expires_at || store.user.pro_expires_at > now);
 
     const sellerVerified = Boolean(store.is_seller_verified);
+    const availability = resolveShopAvailability(store, now);
 
     return {
       id: store.id.toString(),
@@ -1049,7 +1215,8 @@ export class StoreService {
       pro_expires_at: store.user?.pro_expires_at ?? null,
       is_verified: sellerVerified,
       is_seller_verified: sellerVerified,
-      can_receive_orders: sellerVerified,
+      ...availability,
+      can_receive_orders: canStoreReceiveOrders(store, sellerVerified, now),
       member_since: store.user?.created_at ?? store.created_at,
       products_count: store._count.products,
     };

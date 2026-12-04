@@ -53,6 +53,9 @@ interface QuickCheckoutModalProps {
       logo_url?: string | null;
       payment_timing?: string | null;
       is_seller_verified?: boolean;
+      is_shop_open?: boolean;
+      shop_closed_message?: string | null;
+      shop_reopens_at?: string | null;
       can_receive_orders?: boolean;
       service_area?: string | null;
       fulfillment_mode?: 'PICKUP_ONLY' | 'DELIVERY_ONLY' | 'BOTH' | null;
@@ -257,11 +260,14 @@ export default function QuickCheckoutModal({
       return;
     }
 
-    if (
-      product.seller?.can_receive_orders === false ||
-      product.seller?.is_seller_verified === false
-    ) {
+    if (product.seller?.is_seller_verified === false) {
       setError('This store has not completed seller verification and cannot receive orders yet.');
+      return;
+    }
+    if (product.seller?.is_shop_open === false || product.seller?.can_receive_orders === false) {
+      setError(
+        `${product.seller?.store_name || 'This shop'} is temporarily closed and not accepting new orders right now.`,
+      );
       return;
     }
 

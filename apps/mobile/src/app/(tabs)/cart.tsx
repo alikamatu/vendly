@@ -93,7 +93,7 @@ export default function CartScreen() {
       ) : (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 14, padding: 16, paddingBottom: 36 }}
+          contentContainerStyle={{ gap: 14, padding: 16, paddingBottom: 116 }}
           showsVerticalScrollIndicator={false}
         >
           <View

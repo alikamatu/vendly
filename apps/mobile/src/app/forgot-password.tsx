@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } fro
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthTrustFooter } from '@/components/auth-header';
+import { BackButton } from '@/components/motion';
 import { Button, TextField } from '@/components/ui';
 import { authApi } from '@/lib/api';
 
@@ -43,6 +44,10 @@ export default function ForgotPasswordScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View className="gap-6">
+            <View className="flex-row items-center">
+              <BackButton />
+            </View>
+
             {/* Header Icon & Title */}
             <View className="gap-3">
               <View className="h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100 dark:bg-neutral-800">

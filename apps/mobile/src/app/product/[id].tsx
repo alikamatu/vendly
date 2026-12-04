@@ -18,7 +18,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ColourSwatches } from '@/components/colour-swatches';
-import { fadeInUp, IconCircleButton, SpringPressable } from '@/components/motion';
+import { BackButton, fadeInUp, IconCircleButton, SpringPressable } from '@/components/motion';
 import { ProductCard } from '@/components/product-card';
 import { ProductDetailSkeleton } from '@/components/skeleton';
 import { Badge, Button, EmptyState, ErrorState, useThemeColors } from '@/components/ui';
@@ -174,6 +174,11 @@ export default function ProductDetailScreen() {
     ? currentVariant.quantity_available
     : product.quantity_available;
   const isOutOfStock = availableStock <= 0;
+  const isShopClosed = product.seller?.is_shop_open === false;
+  const isStoreBlocked =
+    isShopClosed ||
+    product.seller?.can_receive_orders === false ||
+    product.seller?.is_seller_verified === false;
 
   function isAxisValueAvailable(axisKey: string, val: string) {
     return variants.some((v) => {
@@ -197,6 +202,16 @@ export default function ProductDetailScreen() {
 
   function addCurrentItemToCart(): string | null {
     if (!product) return null;
+    if (isStoreBlocked) {
+      Alert.alert(
+        isShopClosed ? 'Shop Temporarily Closed' : 'Orders Unavailable',
+        isShopClosed
+          ? product.seller?.shop_closed_message ||
+              'This shop is temporarily closed and not accepting new orders right now.'
+          : 'This store cannot receive orders right now.',
+      );
+      return null;
+    }
     if (hasVariants && !currentVariant) {
       Alert.alert('Select Options', 'Please choose your preferred option before adding to bag.');
       return null;
@@ -314,13 +329,7 @@ export default function ProductDetailScreen() {
               justifyContent: 'space-between',
             }}
           >
-            <IconCircleButton
-              icon="arrow-back"
-              size={38}
-              iconSize={19}
-              accessibilityLabel="Go back"
-              onPress={() => router.back()}
-            />
+            <BackButton />
             <View className="flex-row items-center gap-2">
               <IconCircleButton
                 icon="share-outline"
@@ -682,53 +691,75 @@ export default function ProductDetailScreen() {
           paddingBottom: Math.max(insets.bottom, 12),
         }}
       >
-        <View className="flex-row items-center gap-2.5">
-          <View
-            style={{ backgroundColor: colors.surface }}
-            className="flex-row items-center rounded-full"
-          >
-            <Pressable
-              disabled={quantity <= 1}
-              onPress={() => {
-                hapticTap();
-                setQuantity((q) => Math.max(1, q - 1));
-              }}
-              className="h-12 w-9 items-center justify-center"
-            >
-              <Ionicons
-                name="remove"
-                size={16}
-                color={quantity <= 1 ? colors.muted : colors.foreground}
-              />
-            </Pressable>
-            <Text className="min-w-5 text-center text-sm font-semibold text-neutral-950 dark:text-neutral-50">
-              {quantity}
-            </Text>
-            <Pressable
-              disabled={quantity >= availableStock}
-              onPress={() => {
-                hapticTap();
-                setQuantity((q) => q + 1);
-              }}
-              className="h-12 w-9 items-center justify-center"
-            >
-              <Ionicons name="add" size={16} color={colors.foreground} />
-            </Pressable>
+        {isStoreBlocked ? (
+          <View className="gap-1.5">
+            <View className="bg-amber-500/12 rounded-2xl px-3.5 py-2.5">
+              <Text className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                {isShopClosed ? 'This shop is temporarily closed' : 'Orders currently unavailable'}
+              </Text>
+              <Text className="mt-0.5 text-[11px] text-amber-900/80 dark:text-amber-200/80">
+                {isShopClosed
+                  ? product.seller?.shop_closed_message ||
+                    'You can save this item to favorites and order once the shop reopens.'
+                  : 'Checkout will unlock once seller verification is complete.'}
+              </Text>
+            </View>
+            <Button
+              title={isShopClosed ? 'Shop Closed' : 'Orders Unavailable'}
+              disabled
+              variant="outline"
+              onPress={() => undefined}
+            />
           </View>
+        ) : (
+          <View className="flex-row items-center gap-2.5">
+            <View
+              style={{ backgroundColor: colors.surface }}
+              className="flex-row items-center rounded-full"
+            >
+              <Pressable
+                disabled={quantity <= 1}
+                onPress={() => {
+                  hapticTap();
+                  setQuantity((q) => Math.max(1, q - 1));
+                }}
+                className="h-12 w-9 items-center justify-center"
+              >
+                <Ionicons
+                  name="remove"
+                  size={16}
+                  color={quantity <= 1 ? colors.muted : colors.foreground}
+                />
+              </Pressable>
+              <Text className="min-w-5 text-center text-sm font-semibold text-neutral-950 dark:text-neutral-50">
+                {quantity}
+              </Text>
+              <Pressable
+                disabled={quantity >= availableStock}
+                onPress={() => {
+                  hapticTap();
+                  setQuantity((q) => q + 1);
+                }}
+                className="h-12 w-9 items-center justify-center"
+              >
+                <Ionicons name="add" size={16} color={colors.foreground} />
+              </Pressable>
+            </View>
 
-          <Button
-            title={addedToast ? 'Added' : isOutOfStock ? 'Sold out' : 'Add to Bag'}
-            disabled={isOutOfStock}
-            variant="outline"
-            onPress={handleAddToCart}
-            className="flex-1"
-            icon={addedToast ? 'checkmark' : 'bag-add-outline'}
-          />
+            <Button
+              title={addedToast ? 'Added' : isOutOfStock ? 'Sold out' : 'Add to Bag'}
+              disabled={isOutOfStock}
+              variant="outline"
+              onPress={handleAddToCart}
+              className="flex-1"
+              icon={addedToast ? 'checkmark' : 'bag-add-outline'}
+            />
 
-          {!isOutOfStock ? (
-            <Button title="Buy Now" variant="primary" onPress={handleBuyNow} className="flex-1" />
-          ) : null}
-        </View>
+            {!isOutOfStock ? (
+              <Button title="Buy Now" variant="primary" onPress={handleBuyNow} className="flex-1" />
+            ) : null}
+          </View>
+        )}
       </View>
     </View>
   );

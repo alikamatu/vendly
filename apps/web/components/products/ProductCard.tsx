@@ -36,6 +36,9 @@ interface ProductCardProps {
       store_link: string;
       is_verified?: boolean;
       is_seller_verified?: boolean;
+      is_shop_open?: boolean;
+      shop_closed_message?: string | null;
+      shop_reopens_at?: string | null;
       can_receive_orders?: boolean;
     };
     variants?: ProductVariant[];
@@ -70,8 +73,11 @@ export default function ProductCard({ product }: ProductCardProps) {
   const [logoError, setLogoError] = useState(false);
 
   const isOwnProduct = isOwnStore(user, product.seller);
+  const isShopClosed = product.seller?.is_shop_open === false;
   const storeAcceptsOrders =
-    product.seller?.can_receive_orders !== false && product.seller?.is_seller_verified !== false;
+    product.seller?.can_receive_orders !== false &&
+    product.seller?.is_seller_verified !== false &&
+    !isShopClosed;
   const favorited = isFavorited(String(product.id));
   const discount = computeDiscount(product.price, product.original_price);
 
@@ -358,7 +364,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             <p className="text-muted truncate text-[10px]">@{product.seller.store_link}</p>
             {!storeAcceptsOrders && (
               <span className="bg-amber-500/12 ml-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-400">
-                Pending verification
+                {isShopClosed ? 'Shop closed' : 'Pending verification'}
               </span>
             )}
           </div>

@@ -39,6 +39,12 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
   const fav = isFavorite(product.id);
   const discount = discountPercent(product.price, product.original_price);
   const soldOut = product.quantity_available <= 0;
+  const shopClosed = product.seller?.is_shop_open === false;
+  const canOrder =
+    !soldOut &&
+    !shopClosed &&
+    product.seller?.can_receive_orders !== false &&
+    product.seller?.is_seller_verified !== false;
   const storeLink = product.seller?.store_link;
   const storeName = product.seller?.store_name || storeLink || 'Verndly Seller';
 
@@ -65,7 +71,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
   async function handleQuickAdd(e: any) {
     e?.stopPropagation?.();
     e?.preventDefault?.();
-    if (soldOut || resolving) return;
+    if (!canOrder || resolving) return;
 
     let variants = normalizeChoiceVariants(product.variants);
     let attrs = product.attributes ?? null;
@@ -177,11 +183,15 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
             <View className="absolute right-3 top-3 rounded-full bg-black/75 px-2.5 py-1">
               <Text className="text-[10px] font-medium text-white">Sold out</Text>
             </View>
+          ) : shopClosed ? (
+            <View className="absolute right-3 top-3 rounded-full bg-amber-600/90 px-2.5 py-1">
+              <Text className="text-[10px] font-medium text-white">Shop closed</Text>
+            </View>
           ) : null}
 
           {/* Clean surface quick-action circles */}
           <View className="absolute bottom-2.5 left-2.5 flex-row items-center gap-1.5">
-            {!soldOut ? (
+            {canOrder ? (
               resolving ? (
                 <View
                   style={{

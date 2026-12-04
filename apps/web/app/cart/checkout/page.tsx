@@ -208,15 +208,30 @@ export default function CheckoutPage() {
           free: Boolean(store.delivery_free),
           bands: Array.isArray(store.delivery_bands) ? store.delivery_bands : [],
         });
-        const acceptsOrders =
-          store.can_receive_orders !== false &&
-          store.is_seller_verified !== false &&
-          store.is_verified !== false;
+        const isUnverified = store.is_seller_verified === false || store.is_verified === false;
+        const isClosed = store.is_shop_open === false;
+        const acceptsOrders = store.can_receive_orders !== false && !isUnverified && !isClosed;
         setStoreAcceptsOrders(acceptsOrders);
         if (!acceptsOrders) {
-          setError(
-            'This store has not completed seller verification yet and cannot receive orders right now.',
-          );
+          if (isUnverified) {
+            setError(
+              'This store has not completed seller verification yet and cannot receive orders right now.',
+            );
+          } else {
+            const reopenStr = store.shop_reopens_at
+              ? ` Reopens ${new Date(store.shop_reopens_at).toLocaleString(undefined, {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}.`
+              : '';
+            const note = store.shop_closed_message ? ` “${store.shop_closed_message}”` : '';
+            setError(
+              `${store.store_name || 'This shop'} is temporarily closed and not accepting new orders right now.${note}${reopenStr}`,
+            );
+          }
         }
         const timing = store.payment_timing || 'BOTH';
         setPaymentTiming(timing);

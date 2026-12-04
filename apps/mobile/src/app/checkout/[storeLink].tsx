@@ -76,7 +76,22 @@ function CheckoutForm({ storeLink }: { storeLink: string }) {
     );
   }
 
+  const isShopClosed = storeQuery.data?.is_shop_open === false;
+  const storeBlocked =
+    isShopClosed ||
+    storeQuery.data?.can_receive_orders === false ||
+    storeQuery.data?.is_seller_verified === false;
+
   const handleSubmit = async () => {
+    if (storeBlocked) {
+      setError(
+        isShopClosed
+          ? storeQuery.data?.shop_closed_message ||
+              'This shop is temporarily closed and not accepting new orders right now.'
+          : 'This store cannot receive orders right now.',
+      );
+      return;
+    }
     if (!customerName.trim() || customerName.trim().length < 2) {
       setError('Please provide your name.');
       return;
@@ -371,14 +386,29 @@ function CheckoutForm({ storeLink }: { storeLink: string }) {
           ) : null}
         </View>
 
+        {isShopClosed ? (
+          <View className="bg-amber-500/12 rounded-2xl px-4 py-3">
+            <Text className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+              This shop is temporarily closed
+            </Text>
+            <Text className="mt-0.5 text-xs text-amber-900/80 dark:text-amber-200/80">
+              {storeQuery.data?.shop_closed_message ||
+                'New orders are paused until the seller reopens.'}
+            </Text>
+          </View>
+        ) : null}
+
         <Button
           title={
-            isSubmitting
-              ? 'Processing...'
-              : paymentMethod === 'PAYSTACK'
-                ? `Pay ${formatPrice(group.totalPrice)} Now`
-                : `Place Order (${formatPrice(group.totalPrice)})`
+            isShopClosed
+              ? 'Shop Temporarily Closed'
+              : isSubmitting
+                ? 'Processing...'
+                : paymentMethod === 'PAYSTACK'
+                  ? `Pay ${formatPrice(group.totalPrice)} Now`
+                  : `Place Order (${formatPrice(group.totalPrice)})`
           }
+          disabled={storeBlocked}
           loading={isSubmitting}
           onPress={handleSubmit}
           className="mt-2"

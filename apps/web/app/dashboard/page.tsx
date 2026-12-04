@@ -20,6 +20,7 @@ import { useAuth } from '@/lib/contexts/auth-context';
 import { storeApi } from '@/lib/api/store';
 import { adminApi } from '@/lib/api/admin';
 import ProFeaturesSection from '@/components/dashboard/ProFeaturesSection';
+import ShopStatusControl from '@/components/dashboard/ShopStatusControl';
 import VerndlyAiIcon from '@/components/ai/VerndlyAiIcon';
 
 const IconMap: Record<string, React.ElementType> = {
@@ -172,6 +173,8 @@ export default function DashboardPage() {
           </Link>
         </div>
       </section>
+
+      {user?.role !== 'ADMIN' && <ShopStatusControl compact />}
 
       {/* KPI Metrics Grid */}
       {user?.role === 'ADMIN' && hotSalesStats ? (

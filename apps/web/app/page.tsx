@@ -67,6 +67,7 @@ function slimProduct(p: any) {
           store_link: p.seller.store_link ?? '',
           is_verified: p.seller.is_verified,
           is_seller_verified: p.seller.is_seller_verified,
+          is_shop_open: p.seller.is_shop_open,
           can_receive_orders: p.seller.can_receive_orders,
         }
       : { store_name: 'Verndly Seller', store_link: '' },
@@ -99,6 +100,7 @@ function slimVendor(v: any) {
     logo_url: v.logo_url ?? null,
     is_pro: Boolean(v.is_pro),
     is_verified: Boolean(v.is_verified),
+    is_shop_open: v.is_shop_open !== false,
   };
 }
 

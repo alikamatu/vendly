@@ -53,6 +53,11 @@ function VendorCard({ vendor }: VendorCardProps) {
           <p className="truncate px-2 text-sm font-semibold tracking-tight text-[var(--color-foreground)]">
             {vendor.store_name}
           </p>
+          {vendor.is_shop_open === false && (
+            <span className="mt-1 inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-semibold text-amber-800 dark:text-amber-300">
+              Temporarily closed
+            </span>
+          )}
         </div>
       </div>
     </Link>

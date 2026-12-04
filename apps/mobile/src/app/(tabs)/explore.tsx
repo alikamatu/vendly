@@ -476,7 +476,7 @@ export default function ExploreScreen() {
       ) : (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ padding: 16, paddingBottom: 36 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 116 }}
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={200}
           onScroll={({ nativeEvent }) => {

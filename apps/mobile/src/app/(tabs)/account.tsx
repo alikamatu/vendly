@@ -119,7 +119,7 @@ function AccountContent() {
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ gap: 18, padding: 16, paddingBottom: 36 }}
+        contentContainerStyle={{ gap: 18, padding: 16, paddingBottom: 116 }}
         showsVerticalScrollIndicator={false}
       >
         <Animated.View

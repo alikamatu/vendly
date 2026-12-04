@@ -4,6 +4,8 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { BackButton } from '@/components/motion';
+
 const verndlyLogo = require('../../assets/verndly-logo.png');
 
 interface AuthHeaderProps {
@@ -42,14 +44,7 @@ export function AuthHeader({ currentTab, title, subtitle }: AuthHeaderProps) {
               Verified
             </Text>
           </View>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityLabel="Close"
-            className="border-border bg-surface dark:border-border-dark dark:bg-surface-dark h-8 w-8 items-center justify-center rounded-full border active:opacity-75"
-          >
-            <Ionicons name="close" size={18} color="#888888" />
-          </Pressable>
+          <BackButton icon="close" accessibilityLabel="Close" />
         </View>
       </View>
 

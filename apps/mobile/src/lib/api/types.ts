@@ -12,6 +12,10 @@ export interface User {
     store_name?: string;
     store_link?: string;
     logo_url?: string | null;
+    is_shop_open?: boolean;
+    shop_closed_message?: string | null;
+    shop_reopens_at?: string | null;
+    can_receive_orders?: boolean;
   } | null;
   created_at?: string;
 }
@@ -32,6 +36,11 @@ export interface SellerSummary {
   user_id?: string;
   whatsapp_number?: string | null;
   is_verified?: boolean;
+  is_seller_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_closed_message?: string | null;
+  shop_reopens_at?: string | null;
+  can_receive_orders?: boolean;
   is_pro?: boolean;
 }
 
@@ -150,6 +159,10 @@ export interface BrowseStore {
   products_count: number;
   is_pro: boolean;
   is_verified: boolean;
+  is_shop_open?: boolean;
+  shop_closed_message?: string | null;
+  shop_reopens_at?: string | null;
+  can_receive_orders?: boolean;
   products: ShowcaseProduct[];
   previewProducts?: Product[];
 }
@@ -184,6 +197,9 @@ export interface TopProVendor {
   products_count: number;
   is_pro: boolean;
   is_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_reopens_at?: string | null;
+  can_receive_orders?: boolean;
   products?: ShowcaseProduct[];
   previewProducts?: Product[];
 }
@@ -214,6 +230,11 @@ export interface StoreDetail {
     | null;
   is_pro?: boolean;
   is_verified?: boolean;
+  is_seller_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_closed_message?: string | null;
+  shop_reopens_at?: string | null;
+  can_receive_orders?: boolean;
   member_since?: string | null;
   created_at?: string | null;
   products_count?: number;

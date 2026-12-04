@@ -483,9 +483,22 @@ export default function UsersManagementPage() {
                       <TableCell>
                         {u.seller_profile ? (
                           <div className="min-w-0 max-w-[180px]">
-                            <p className="text-foreground truncate text-xs font-semibold">
-                              {u.seller_profile.store_name}
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-foreground truncate text-xs font-semibold">
+                                {u.seller_profile.store_name}
+                              </p>
+                              {u.seller_profile.is_shop_open === false && (
+                                <span
+                                  title={
+                                    u.seller_profile.shop_closed_message ||
+                                    'Seller temporarily closed their shop'
+                                  }
+                                  className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300"
+                                >
+                                  Closed
+                                </span>
+                              )}
+                            </div>
                             <p className="text-muted-foreground truncate text-[10px]">
                               @{u.seller_profile.store_link} •{' '}
                               {u.seller_profile.products_count ?? 0} items
