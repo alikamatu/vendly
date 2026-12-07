@@ -267,3 +267,17 @@ _(None yet.)_
   - Both confirm-delivery and dispute require the high-entropy tracking token AND a verified `escrow_action` SMS OTP; confirm-delivery calls `PaymentsService.releaseEscrowForOrder()` identically to signed-in orders.
 - **Tests Added:** `guest-orders.service.spec.ts` (5 tests).
 - **Deferred:** None.
+
+### T6.1 — Single-page guest checkout
+
+**Goal & Acceptance Criteria:** Remove the checkout sign-in wall strictly behind `isGuestCheckoutEnabled()` (flag off keeps existing behavior unchanged). Build a lightweight, mobile-first single-page guest checkout (`GuestCheckoutForm`) usable one-handed at 360px width with no horizontal scroll, white surface with red-700 accents, large tap targets, `inputMode="tel"`, live Ghana phone normalization, prefix-defaulted network selector (`MTN`, `Telecel`, `AirtelTigo`), returning-phone detection banner with optional OTP sign-in, persistent order summary, sticky mobile pay button, and `sessionStorage` draft persistence across reloads/errors.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/web/lib/utils/gh-phone.ts`, `apps/web/lib/api/index.ts`, `apps/web/lib/api/guest-checkout.ts`, `apps/web/components/checkout/GuestCheckoutForm.tsx`, `apps/web/app/cart/page.tsx`, `apps/web/app/cart/checkout/page.tsx`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Flag off (`isGuestCheckoutEnabled() === false`) leaves `/cart` and `/cart/checkout` 100% identical to before.
+  - Flag on allows guests to proceed directly from `/cart` to single-page `GuestCheckoutForm` with `inputMode="tel"`, live E.164 normalization, MNP-safe network selector defaulted from prefix, returning-phone non-blocking banner with optional OTP sign-in, `sessionStorage` draft persistence, sticky mobile red-700 CTA, and 360px one-handed layout with no horizontal scroll.
+  - Cart items are intentionally kept intact on submit so switching numbers or retrying preserves the buyer's cart until payment reaches `paid`.
+- **Tests Added:** Web `type-check` and `eslint` (0 errors) passed.
+- **Deferred:** None.

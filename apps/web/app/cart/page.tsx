@@ -37,6 +37,7 @@ import RecentlyViewed from '@/components/home/RecentlyViewed';
 import { useCart, cartItemKey, CartItem } from '@/lib/contexts/cart-context';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { useAuthModal } from '@/lib/contexts/auth-modal-context';
+import { isGuestCheckoutEnabled } from '@/lib/feature-flags';
 import { useFavorites } from '@/lib/contexts/favorite-context';
 import { storeApi } from '@/lib/api/store';
 import { productApi } from '@/lib/api/product';
@@ -369,7 +370,7 @@ export default function CartPage() {
   };
 
   const handleCheckoutClick = (group: any) => {
-    if (!token) {
+    if (!token && !isGuestCheckoutEnabled()) {
       openLogin({
         message: `Sign in to complete your purchase from ${group.storeName}`,
         onSuccess: () => {

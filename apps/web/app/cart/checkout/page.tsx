@@ -35,6 +35,8 @@ import AddressAutocomplete, {
 } from '@/components/location/AddressAutocomplete';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
+import { isGuestCheckoutEnabled } from '@/lib/feature-flags';
+import GuestCheckoutForm from '@/components/checkout/GuestCheckoutForm';
 
 // ─── Input sanitizers ────────────────────────────────────────────────────────
 
@@ -485,6 +487,22 @@ export default function CheckoutPage() {
             </Link>
           </div>
         </main>
+      </div>
+    );
+  }
+
+  if (!token && isGuestCheckoutEnabled()) {
+    return (
+      <div className="min-h-screen bg-white text-neutral-900">
+        <Header />
+        <GuestCheckoutForm
+          group={group}
+          fulfillmentMode={fulfillmentMode}
+          storeAcceptsOrders={storeAcceptsOrders}
+          storeError={error}
+          stockIssues={stockIssues}
+          onFixStockIssues={fixStockIssues}
+        />
       </div>
     );
   }

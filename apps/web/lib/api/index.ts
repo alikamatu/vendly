@@ -42,8 +42,14 @@ async function handleResponse<T>(response: Response): Promise<T> {
     const raw = Array.isArray(errorData.message) ? errorData.message.join(' ') : errorData.message;
 
     const msg = raw && typeof raw === 'string' ? raw : friendlyStatusMessage(response.status);
-    const err = new Error(msg);
-    (err as any).status = response.status;
+    const err = new Error(msg) as Error & { status?: number; code?: string; retryable?: boolean };
+    err.status = response.status;
+    if (typeof errorData.code === 'string') {
+      err.code = errorData.code;
+    }
+    if (typeof errorData.retryable === 'boolean') {
+      err.retryable = errorData.retryable;
+    }
     throw err;
   }
   const json = await response.json();
@@ -67,6 +73,7 @@ type RequestOpts = {
   token?: string;
   cache?: RequestCache;
   raw?: boolean;
+  headers?: Record<string, string>;
 };
 
 function getAuthHeader(token?: string): Record<string, string> {
@@ -92,6 +99,7 @@ async function request<T>(
     headers: {
       ...(jsonMethod && !form ? { 'Content-Type': 'application/json' } : {}),
       ...getAuthHeader(opts?.token),
+      ...(opts?.headers ?? {}),
     },
     ...(jsonMethod ? { body: form ? body : body ? JSON.stringify(body) : undefined } : {}),
     ...(opts?.cache ? { cache: opts.cache } : {}),
