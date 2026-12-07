@@ -49,4 +49,4 @@
 - [x] **T7.1** Analytics events (`checkout_started`, `guest_phone_entered`, `payment_initiated`, `payment_approved`, `payment_failed`, `payment_timeout`, `otp_sent`, `otp_verified`, `account_claimed`)
 - [x] **T7.2** End-to-end tests (networks, wrong code, timeout/retry, lost webhook, duplicate submit, late approval refund, claim)
 - [x] **T7.3** Security review pass (`docs/guest-checkout/SECURITY.md`)
-- [ ] **T7.4** Rollout plan (`docs/guest-checkout/ROLLOUT.md`)
+- [x] **T7.4** Rollout plan (`docs/guest-checkout/ROLLOUT.md`)

@@ -358,3 +358,15 @@ _(None yet.)_
   - Remediated 2 findings during audit: (1) bound cached idempotency replay token exposure to matching `contactPhoneE164`, and (2) gated `/pay/[paymentId]` and `/track/[orderId]` server routes with `isGuestCheckoutEnabled()` → `notFound()`.
 - **Tests Added:** Re-verified `guest-checkout.service.spec.ts` + `guest-checkout-e2e.spec.ts` (12 tests) + API & Web `type-check`.
 - **Deferred:** Production Redis (`REDIS_URL`) and Turnstile `CAPTCHA_VERIFY_SECRET` configuration tracked in rollout doc.
+
+### T7.4 — Rollout plan
+
+**Goal & Acceptance Criteria:** Write an operator-ready `docs/guest-checkout/ROLLOUT.md` covering ~20% canary enablement, concrete success metrics (checkout completion, approval rate per network, time to approve, OTP verification rate, account claim rate, repeat purchase), explicit rollback steps, and a 48-hour monitoring runbook executable by an engineer who did not write the code.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `docs/guest-checkout/ROLLOUT.md`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Documented full pre-flight checklist, 0% dogfood → 20% canary → 50% → 100% rollout schedule, SQL monitoring queries, 48-hour watch list, success metrics table, and zero-downtime 2-step rollback procedure (web first, 15-min API drain, keep DB tables intact).
+- **Tests Added:** N/A (documentation); final full API test suite + API build + Web build + Web tests verification executed.
+- **Deferred:** Live staging PostgreSQL up/down execution (no local `psql` binary in workspace; tracked in Stage A pre-flight).
