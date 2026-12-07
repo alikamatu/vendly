@@ -32,6 +32,7 @@ import { AiModule } from './ai/ai.module';
 import { ReportModule } from './report/report.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { FeatureFlagsModule } from './common/feature-flags/feature-flags.module';
+import { SmsModule } from './sms/sms.module';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ApiResponseInterceptor } from './common/interceptors/api-response.interceptor';
@@ -94,6 +95,7 @@ import { ApiResponseInterceptor } from './common/interceptors/api-response.inter
     NotificationModule,
     PrismaModule,
     FeatureFlagsModule,
+    SmsModule,
     AuditModule,
     AnalyticsModule,
     EventsModule,

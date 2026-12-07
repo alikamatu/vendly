@@ -190,3 +190,15 @@ _(None yet.)_
   - Verified late approvals after expiry when stock is gone issue automatic refunds + SMS + stored `refund_ref` with zero escrow creation.
 - **Tests Added:** `late-and-duplicate-payments.spec.ts` (3 tests).
 - **Deferred:** None.
+
+### T4.1 — SMS service
+
+**Goal & Acceptance Criteria:** Implement a provider-agnostic `SmsGatewayService` backed by a `SmsProviderAdapter` interface, with Arkesel as primary Ghana SMS adapter, Hubtel as fallback adapter, retry with exponential backoff, automatic failover, and delivery status logging to `sms_delivery_logs` (masked phone only, never full phone or OTP text). Swapping providers requires changes only inside an adapter.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/sms/sms-provider.interface.ts`, `apps/api/src/sms/arkesel-sms.adapter.ts`, `apps/api/src/sms/hubtel-sms.adapter.ts`, `apps/api/src/sms/sms-gateway.service.ts`, `apps/api/src/sms/sms.module.ts`, `apps/api/src/sms/sms-gateway.service.spec.ts`, `apps/api/src/app.module.ts`, `apps/api/.env.example`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Created global `SmsModule` with `SmsProviderAdapter` interface, `ArkeselSmsAdapter` (primary), `HubtelSmsAdapter` (optional fallback), exponential backoff retry, automatic failover, and `sms_delivery_logs` persistence storing masked phone (`024****567`) only.
+- **Tests Added:** `sms-gateway.service.spec.ts` (3 tests).
+- **Deferred:** None.
