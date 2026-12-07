@@ -4,12 +4,15 @@ import { ConfigModule, ConfigType } from '@nestjs/config';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PaymentsController } from './payments.controller';
 import { GuestPaymentsController } from './guest-payments.controller';
+import { GuestCheckoutController } from './guest-checkout.controller';
 import { PaystackWebhookController } from './paystack-webhook.controller';
 import { PaymentsService } from './payments.service';
 import { PaymentsRepository } from './payments.repository';
 import { PaymentStateMachineService } from './payment-state-machine.service';
 import { PaystackChargeService } from './paystack-charge.service';
 import { GuestPaymentsService } from './guest-payments.service';
+import { StockHoldsService } from './stock-holds.service';
+import { GuestCheckoutService } from './guest-checkout.service';
 import paystackConfig from './config/paystack.config';
 
 import { EmailModule } from '../email/email.module';
@@ -37,6 +40,7 @@ import { SmsClient } from '../auth/arkesel.client';
   controllers: [
     PaymentsController,
     GuestPaymentsController,
+    GuestCheckoutController,
     PaystackWebhookController,
   ],
   providers: [
@@ -45,6 +49,8 @@ import { SmsClient } from '../auth/arkesel.client';
     PaymentStateMachineService,
     PaystackChargeService,
     GuestPaymentsService,
+    StockHoldsService,
+    GuestCheckoutService,
     SmsClient,
   ],
   exports: [
@@ -52,6 +58,8 @@ import { SmsClient } from '../auth/arkesel.client';
     PaymentStateMachineService,
     PaystackChargeService,
     GuestPaymentsService,
+    StockHoldsService,
+    GuestCheckoutService,
   ],
 })
 export class PaymentsModule {}

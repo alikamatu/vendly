@@ -109,3 +109,17 @@ _(None yet.)_
   - Enforced constant-time SHA-256 token verification (`x-payment-token` / `x-guest-token`) and per-payment max 5 OTP attempts (`429 OTP_RATE_LIMITED`).
 - **Tests Added:** `guest-payments.service.spec.ts` (4 tests).
 - **Deferred:** None.
+
+### T2.3 — Guest checkout endpoint
+
+**Goal & Acceptance Criteria:** Implement `POST /checkout/guest` (guarded by `GUEST_CHECKOUT_ENABLED` and requiring `Idempotency-Key` header). Validates cart items, store availability, and prices strictly server-side (rejecting client price tampering with `PRICE_MISMATCH`), reserves stock atomically for 15 minutes (`OUT_OF_STOCK` before any charge), creates one `Payment` and internal per-seller `Order` + `Transaction` records for single- or multi-seller carts, and initiates a single Paystack Mobile Money charge. Re-submitting the same `Idempotency-Key` returns the same payment/order without a second charge.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/dto/guest-checkout.dto.ts`, `apps/api/src/payments/stock-holds.service.ts`, `apps/api/src/payments/guest-checkout.service.ts`, `apps/api/src/payments/guest-checkout.controller.ts`, `apps/api/src/payments/guest-checkout.service.spec.ts`, `apps/api/src/payments/payments.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Enforced mandatory `Idempotency-Key` header (min 8 chars) backed by DB unique constraint (`payments.idempotency_key`) plus 10-min cache replay so double-submits never create a second Paystack charge.
+  - Grouped cart items by `seller_id` inside one Prisma transaction: single `Payment` + N internal per-seller `Order` & `Transaction` rows + 15-min atomic `StockHold` reservations (`OUT_OF_STOCK` before any charge).
+  - Rejected client price tampering via `expectedUnitPrice` / `expectedTotal` checks (`PRICE_MISMATCH`) while always charging authoritative DB totals.
+- **Tests Added:** `guest-checkout.service.spec.ts` (6 tests).
+- **Deferred:** None.
