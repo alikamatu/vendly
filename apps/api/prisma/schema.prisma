@@ -36,8 +36,10 @@ model User {
   /// Which factor the user authenticates with after their password. TOTP =
   /// authenticator app, SMS = a code texted to phone_e164.
   totp_method                TwoFactorMethod @default(TOTP)
-  /// Verified phone number in E.164 format used for SMS 2FA and phone login.
-  phone_e164                 String?         @unique
+  /// Phone number in E.164 format used for SMS 2FA and phone login.
+  /// Uniqueness for verified phones is enforced via partial unique index
+  /// `users_phone_e164_verified_key` (WHERE phone_e164 IS NOT NULL AND phone_verified_at IS NOT NULL).
+  phone_e164                 String?
   phone_verified_at          DateTime?
   /// Bcrypt-hashed current SMS code + its expiry. Cleared on use.
   sms_code_hash              String?
@@ -74,6 +76,7 @@ model User {
   experience_reviews_moderated SellerExperienceReview[] @relation("SellerExperienceModerator")
 
   @@unique([oauth_provider, oauth_provider_id])
+  @@index([phone_e164])
   @@map("users")
 }
 

@@ -1,12 +1,24 @@
 -- Guest / Phone-Number Checkout Migration (T1.1)
 -- Safe, idempotent, preserves all existing rows.
 
--- 1. Users: allow phone-only accounts (nullable email) and enforce unique phone_e164
+-- 1. Users: allow phone-only accounts (nullable email) and enforce uniqueness on verified phones
+-- Legacy email/password rows may share unverified phone_e164 values, so we index all phone_e164
+-- rows non-uniquely and enforce uniqueness only where phone_verified_at IS NOT NULL.
 ALTER TABLE "users"
   ALTER COLUMN "email" DROP NOT NULL;
 
-CREATE UNIQUE INDEX IF NOT EXISTS "users_phone_e164_key"
+CREATE INDEX IF NOT EXISTS "users_phone_e164_idx"
   ON "users" ("phone_e164");
+
+DO $$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS "users_phone_e164_verified_key"
+    ON "users" ("phone_e164")
+    WHERE "phone_e164" IS NOT NULL AND "phone_verified_at" IS NOT NULL;
+EXCEPTION
+  WHEN unique_violation THEN
+    RAISE NOTICE 'Skipped users_phone_e164_verified_key due to existing duplicate verified phone_e164 rows';
+END $$;
 
 -- 2. Payments table for direct Mobile Money charges & state machine
 CREATE TABLE IF NOT EXISTS "payments" (

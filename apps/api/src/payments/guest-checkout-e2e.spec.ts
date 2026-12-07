@@ -408,6 +408,31 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
         }),
       },
       user: {
+        findFirst: jest.fn(
+          async ({
+            where,
+          }: {
+            where: {
+              phone_e164?: string;
+              phone_verified_at?: { not: null };
+              is_suspended?: boolean;
+            };
+          }) => {
+            for (const u of users.values()) {
+              if (where.phone_e164 && u.phone_e164 !== where.phone_e164)
+                continue;
+              if (where.phone_verified_at?.not === null && !u.phone_verified_at)
+                continue;
+              if (
+                where.is_suspended !== undefined &&
+                Boolean(u.is_suspended) !== where.is_suspended
+              )
+                continue;
+              return u;
+            }
+            return null;
+          },
+        ),
         findUnique: jest.fn(
           async ({
             where,

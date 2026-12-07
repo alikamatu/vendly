@@ -11,7 +11,12 @@ describe('PhoneAuthService — Post-Payment Claim (T5.1)', () => {
 
   let prismaMock: {
     payment: { findUnique: jest.Mock };
-    user: { findUnique: jest.Mock; create: jest.Mock; update: jest.Mock };
+    user: {
+      findFirst: jest.Mock;
+      findUnique: jest.Mock;
+      create: jest.Mock;
+      update: jest.Mock;
+    };
     order: { updateMany: jest.Mock };
   };
   let jwtMock: { sign: jest.Mock };
@@ -22,6 +27,7 @@ describe('PhoneAuthService — Post-Payment Claim (T5.1)', () => {
     prismaMock = {
       payment: { findUnique: jest.fn() },
       user: {
+        findFirst: jest.fn().mockResolvedValue(null),
         findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({
           id: 'user-new-1',
@@ -185,7 +191,7 @@ describe('PhoneAuthService — Post-Payment Claim (T5.1)', () => {
 
   describe('Phone + OTP Login & Returning-Phone Detection (T5.2)', () => {
     it('returning-phone detection exposes zero PII before OTP', async () => {
-      prismaMock.user.findUnique.mockResolvedValueOnce({
+      prismaMock.user.findFirst.mockResolvedValueOnce({
         id: 'user-existing-1',
         phone_verified_at: new Date(),
         is_suspended: false,
@@ -211,7 +217,7 @@ describe('PhoneAuthService — Post-Payment Claim (T5.1)', () => {
         phoneE164: '+233241234567',
         challengeId: 'chal-login-1',
       });
-      prismaMock.user.findUnique.mockResolvedValueOnce({
+      prismaMock.user.findFirst.mockResolvedValueOnce({
         id: 'user-existing-1',
         full_name: 'Kofi Mensah',
         email: null,

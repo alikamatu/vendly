@@ -23,4 +23,6 @@ ALTER TABLE "orders"
 
 DROP TABLE IF EXISTS "payments";
 
+DROP INDEX IF EXISTS "users_phone_e164_verified_key";
+DROP INDEX IF EXISTS "users_phone_e164_idx";
 DROP INDEX IF EXISTS "users_phone_e164_key";

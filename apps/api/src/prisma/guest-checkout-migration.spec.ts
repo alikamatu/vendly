@@ -14,7 +14,9 @@ describe('T1.1 Guest Checkout SQL Migrations', () => {
   it('up migration covers users, orders, payments, stock_holds, otp_challenges and required indexes', () => {
     expect(upSql).toContain('ALTER TABLE "users"');
     expect(upSql).toContain('ALTER COLUMN "email" DROP NOT NULL');
-    expect(upSql).toContain('users_phone_e164_key');
+    expect(upSql).toContain('users_phone_e164_idx');
+    expect(upSql).toContain('users_phone_e164_verified_key');
+    expect(upSql).toContain('"phone_verified_at" IS NOT NULL');
 
     expect(upSql).toContain('ALTER TABLE "orders"');
     expect(upSql).toContain('ALTER COLUMN "buyer_id" DROP NOT NULL');
@@ -48,6 +50,10 @@ describe('T1.1 Guest Checkout SQL Migrations', () => {
     expect(downSql).toContain('DROP COLUMN IF EXISTS "wallet_phone_e164"');
     expect(downSql).toContain('DROP COLUMN IF EXISTS "guest_token_hash"');
     expect(downSql).toContain('DROP COLUMN IF EXISTS "idempotency_key"');
+    expect(downSql).toContain(
+      'DROP INDEX IF EXISTS "users_phone_e164_verified_key"',
+    );
+    expect(downSql).toContain('DROP INDEX IF EXISTS "users_phone_e164_idx"');
     expect(downSql).toContain('DROP INDEX IF EXISTS "users_phone_e164_key"');
   });
 });

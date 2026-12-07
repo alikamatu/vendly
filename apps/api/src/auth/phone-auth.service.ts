@@ -109,9 +109,23 @@ export class PhoneAuthService {
       payment.orders[0]?.customer_name?.trim() ||
       'Verndly Buyer';
 
-    const existingUser = await this.prisma.user.findUnique({
-      where: { phone_e164: verifiedPhone },
+    // Only match an account whose phone is already verified (never take over
+    // a legacy email/password account on an unverified phone_e164 match).
+    const existingUser = await this.prisma.user.findFirst({
+      where: {
+        phone_e164: verifiedPhone,
+        phone_verified_at: { not: null },
+      },
+      orderBy: { created_at: 'asc' },
     });
+
+    if (existingUser?.is_suspended) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_SUSPENDED',
+        message:
+          'This account has been suspended. Contact support if you think this is a mistake.',
+      });
+    }
 
     let user = existingUser;
 
@@ -216,8 +230,12 @@ export class PhoneAuthService {
       });
     }
 
-    const existing = await this.prisma.user.findUnique({
-      where: { phone_e164: parsed.e164 },
+    const existing = await this.prisma.user.findFirst({
+      where: {
+        phone_e164: parsed.e164,
+        phone_verified_at: { not: null },
+        is_suspended: false,
+      },
       select: { id: true, phone_verified_at: true, is_suspended: true },
     });
 
@@ -256,8 +274,12 @@ export class PhoneAuthService {
     });
 
     const verifiedPhone = verified.phoneE164;
-    let user = await this.prisma.user.findUnique({
-      where: { phone_e164: verifiedPhone },
+    let user = await this.prisma.user.findFirst({
+      where: {
+        phone_e164: verifiedPhone,
+        phone_verified_at: { not: null },
+      },
+      orderBy: { created_at: 'asc' },
     });
 
     if (user?.is_suspended) {
