@@ -281,3 +281,16 @@ _(None yet.)_
   - Cart items are intentionally kept intact on submit so switching numbers or retrying preserves the buyer's cart until payment reaches `paid`.
 - **Tests Added:** Web `type-check` and `eslint` (0 errors) passed.
 - **Deferred:** None.
+
+### T6.2 — Payment waiting screen at `/pay/[paymentId]`
+
+**Goal & Acceptance Criteria:** Build `/pay/[paymentId]` covering all payment states: approve-on-phone (amount in `GH₵`, masked number, Verndly merchant, live countdown matching server expiry, network-specific USSD/approvals hint), enter-code (`autoComplete="one-time-code"`), resend/new prompt after 30s, use a different number (keeps cart), timeout with one-tap retry, failure with plain-language reason, and paid transition. Poll `GET /payments/:id` every 2–3s with backoff, resume cleanly after tab switch or reload, announce state changes via ARIA live region, and test every state transition in unit tests.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/web/lib/guest-checkout/waiting-state.ts`, `apps/web/lib/guest-checkout/waiting-state.test.mjs`, `apps/web/components/checkout/PaymentWaitingClient.tsx`, `apps/web/app/pay/[paymentId]/page.tsx`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Built `/pay/[paymentId]` covering `approve_on_phone`, `enter_code` (`autoComplete="one-time-code"`), `timeout` (one-tap retry), `failed`, `paid`, and `unauthorized` states.
+  - Polls `GET /payments/:id` starting at 2.5s with backoff up to 6s, pauses when hidden and immediately refreshes on `visibilitychange`, restores from `sessionStorage` or `?token=` on reload, unlocks resend after 30s, keeps cart intact on "Use a different number", and announces state transitions via `aria-live="polite"`.
+- **Tests Added:** `waiting-state.test.mjs` (3 tests); web `type-check` and `eslint` (0 errors) passed.
+- **Deferred:** None.
