@@ -177,3 +177,16 @@ _(None yet.)_
   - Verified concurrent checkout race for the last 1 unit yields strictly 1 winner and 1 `OUT_OF_STOCK` rejection, and double-release is strictly idempotent.
 - **Tests Added:** `stock-holds.service.spec.ts` (3 tests).
 - **Deferred:** None.
+
+### T3.4 — Late approval and duplicates
+
+**Goal & Acceptance Criteria:** Ensure that (1) when a late Paystack `charge.success` arrives after an order expired and stock is gone, an automatic Paystack refund is issued, `refund_ref` and `Refund` record are stored, the buyer is notified via SMS, and no escrow record is created; and (2) when two successful payments hit the same payment or same order, the extra charge is automatically refunded with stored refund reference, buyer SMS, and zero double escrow records. Cover both paths with unit tests.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/payments.service.ts`, `apps/api/src/payments/late-and-duplicate-payments.spec.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Added cross-payment already-paid-order guard so a second payment attempt hitting an already-paid order automatically issues a Paystack refund, records `refund_ref` + `Refund`, texts the buyer, and creates zero double escrow entries.
+  - Verified late approvals after expiry when stock is gone issue automatic refunds + SMS + stored `refund_ref` with zero escrow creation.
+- **Tests Added:** `late-and-duplicate-payments.spec.ts` (3 tests).
+- **Deferred:** None.

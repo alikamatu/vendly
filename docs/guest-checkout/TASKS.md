@@ -23,7 +23,7 @@
 - [x] **T3.1** Webhook handler (`POST /webhooks/paystack`, raw-body HMAC SHA512, dedupe, amount/currency verify, escrow, SMS)
 - [x] **T3.2** Reconciliation job (every-minute cron checking expired `awaiting_approval` / `awaiting_otp`)
 - [x] **T3.3** Stock holds (reserve on checkout, release on fail/expire/cancel, convert on paid, orphan sweep)
-- [ ] **T3.4** Late approval and duplicates (auto Paystack refund + SMS, no double escrow)
+- [x] **T3.4** Late approval and duplicates (auto Paystack refund + SMS, no double escrow)
 
 ## PHASE 4: SMS and OTP
 

@@ -428,6 +428,29 @@ export class PaymentsService {
       return { outcome: 'already_paid' };
     }
 
+    // If any linked order was already paid by another payment attempt, refund this extra payment (T3.4).
+    const alreadyPaidOrder = payment.orders.find(
+      (o) =>
+        o.status === 'PAID' ||
+        o.status === 'COMPLETED' ||
+        o.transaction?.status === 'SUCCESS',
+    );
+    if (alreadyPaidOrder) {
+      const refundRef = await this.issueAutomaticPaystackRefund({
+        correlationId: payment.id,
+        paystackTransactionRef: providerRef || payment.reference,
+        amountGhs: Number(payment.amount),
+        reason: 'Duplicate payment received for an order that was already paid',
+        contactPhoneE164: payment.contact_phone_e164,
+        orderId: alreadyPaidOrder.id,
+        transactionId: alreadyPaidOrder.transaction?.id,
+      });
+      await this.paymentsRepository.updateGuestPayment(payment.id, {
+        refund_ref: refundRef,
+      });
+      return { outcome: 'duplicate_refunded', refundRef };
+    }
+
     // Late approval after expiry/cancellation (T3.4): check if stock can still be acquired
     if (
       payment.state === 'expired' ||
