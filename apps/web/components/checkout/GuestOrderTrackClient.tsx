@@ -3,7 +3,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Loader2, Package, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Package, ShieldCheck } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import Input from '@/components/ui/Input';
+import Select from '@/components/ui/Select';
+import Spinner from '@/components/ui/Spinner';
+import Textarea from '@/components/ui/Textarea';
 import { guestCheckoutApi, type GuestOrderTrackResponse } from '@/lib/api/guest-checkout';
 
 export default function GuestOrderTrackClient({ orderId }: { orderId: string }) {
@@ -91,26 +96,27 @@ export default function GuestOrderTrackClient({ orderId }: { orderId: string }) 
   };
 
   return (
-    <main className="mx-auto w-full max-w-lg px-4 py-8 sm:py-12">
-      <div className="space-y-5 rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
+    <main className="mx-auto w-full max-w-xl px-4 py-8 sm:py-12">
+      <div className="bg-surface/40 space-y-5 rounded-2xl p-6 sm:p-8">
         {loading && (
           <div className="flex flex-col items-center py-10 text-center">
-            <Loader2 className="h-8 w-8 animate-spin text-red-700" />
-            <p className="mt-3 text-sm text-neutral-600">Loading order status...</p>
+            <Spinner size="lg" className="text-foreground" />
+            <p className="text-muted-foreground mt-3 text-xs">Loading order status...</p>
           </div>
         )}
 
         {!loading && error && !order && (
           <div className="space-y-3 py-6 text-center">
-            <AlertTriangle className="mx-auto h-10 w-10 text-red-700" />
-            <h1 className="text-lg font-bold text-neutral-950">Tracking link unavailable</h1>
-            <p className="text-sm text-neutral-600">{error}</p>
-            <Link
-              href="/"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-red-700 px-5 text-sm font-semibold text-white"
-            >
-              Go to Verndly
-            </Link>
+            <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
+            <h1 className="text-foreground text-base font-bold">Tracking link unavailable</h1>
+            <p className="text-muted-foreground text-xs">{error}</p>
+            <div className="pt-2">
+              <Link href="/">
+                <Button variant="primary" size="md">
+                  Go to Verndly
+                </Button>
+              </Link>
+            </div>
           </div>
         )}
 
@@ -118,72 +124,76 @@ export default function GuestOrderTrackClient({ orderId }: { orderId: string }) 
           <>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                <p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
                   {order.orderNumber}
                 </p>
-                <h1 className="text-xl font-bold text-neutral-950">{order.storeName}</h1>
+                <h1 className="text-foreground text-xl font-bold tracking-tight">
+                  {order.storeName}
+                </h1>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-neutral-900">
+              <span className="bg-foreground/[0.08] text-foreground inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold">
                 <Package className="h-3.5 w-3.5" />
                 {order.status}
               </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+            <div className="flex items-center justify-between rounded-2xl bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
               <span className="inline-flex items-center gap-1.5 font-semibold">
-                <ShieldCheck className="h-4 w-4 text-emerald-700" />
+                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                 Escrow: {order.escrowState.replace(/_/g, ' ')}
               </span>
               <span className="font-bold">GH₵ {order.total.toFixed(2)}</span>
             </div>
 
-            <ul className="divide-y divide-neutral-200 text-sm">
+            <ul className="divide-border/40 divide-y text-xs">
               {order.items.map((item, i) => (
-                <li key={i} className="flex justify-between py-2">
-                  <span>{item.title}</span>
-                  <span className="font-medium text-neutral-600">× {item.quantity}</span>
+                <li key={i} className="flex justify-between py-2.5">
+                  <span className="text-foreground font-medium">{item.title}</span>
+                  <span className="text-muted-foreground font-medium">× {item.quantity}</span>
                 </li>
               ))}
             </ul>
 
             {error && (
-              <div role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">
+              <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-xs text-red-500">
                 {error}
               </div>
             )}
 
             {actionMsg && (
-              <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+              <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 {actionMsg}
               </div>
             )}
 
             {(order.canConfirmDelivery || order.canOpenDispute) && !actionMode && (
-              <div className="space-y-2 pt-2">
-                <p className="text-xs text-neutral-500">
+              <div className="space-y-2.5 pt-2">
+                <p className="text-muted-foreground text-xs">
                   Escrow actions require a quick SMS verification code sent to{' '}
                   {order.maskedContactPhone}.
                 </p>
                 {order.canConfirmDelivery && (
-                  <button
+                  <Button
                     type="button"
-                    disabled={busy}
+                    variant="primary"
+                    isLoading={busy}
                     onClick={() => handleRequestOtp('confirm')}
-                    className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                    className="h-12 w-full rounded-xl text-xs font-semibold uppercase tracking-wider"
                   >
                     Confirm delivery &amp; release escrow
-                  </button>
+                  </Button>
                 )}
                 {order.canOpenDispute && (
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
                     disabled={busy}
                     onClick={() => handleRequestOtp('dispute')}
-                    className="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
+                    className="h-11 w-full rounded-xl text-xs font-semibold"
                   >
                     Report an issue / open dispute
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -191,20 +201,21 @@ export default function GuestOrderTrackClient({ orderId }: { orderId: string }) 
             {actionMode && otpSent && (
               <form
                 onSubmit={handleSubmitAction}
-                className="space-y-3 rounded-2xl bg-neutral-50 p-4"
+                className="bg-surface/60 space-y-3 rounded-2xl p-4"
               >
-                <h2 className="text-sm font-bold text-neutral-950">
+                <h2 className="text-foreground text-sm font-bold">
                   {actionMode === 'confirm'
                     ? 'Verify SMS code to confirm delivery'
                     : 'Verify SMS code to open a dispute'}
                 </h2>
                 {actionMode === 'dispute' && (
                   <>
-                    <select
+                    <Select
+                      label="Reason"
                       value={disputeReason}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setDisputeReason(
-                          e.target.value as
+                          val as
                             | 'DAMAGED'
                             | 'WRONG_ITEM'
                             | 'NOT_AS_DESCRIBED'
@@ -212,25 +223,26 @@ export default function GuestOrderTrackClient({ orderId }: { orderId: string }) 
                             | 'OTHER',
                         )
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm"
-                    >
-                      <option value="DAMAGED">Item arrived damaged</option>
-                      <option value="WRONG_ITEM">Wrong item received</option>
-                      <option value="NOT_AS_DESCRIBED">Not as described</option>
-                      <option value="DEFECTIVE">Defective item</option>
-                      <option value="OTHER">Other issue</option>
-                    </select>
-                    <textarea
+                      options={[
+                        { value: 'DAMAGED', label: 'Item arrived damaged' },
+                        { value: 'WRONG_ITEM', label: 'Wrong item received' },
+                        { value: 'NOT_AS_DESCRIBED', label: 'Not as described' },
+                        { value: 'DEFECTIVE', label: 'Defective item' },
+                        { value: 'OTHER', label: 'Other issue' },
+                      ]}
+                    />
+                    <Textarea
+                      label="Details"
                       rows={3}
                       required
                       placeholder="Describe what went wrong"
                       value={disputeDesc}
                       onChange={(e) => setDisputeDesc(e.target.value)}
-                      className="w-full rounded-xl border border-neutral-300 bg-white p-3 text-sm"
                     />
                   </>
                 )}
-                <input
+                <Input
+                  label="Verification Code"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -238,27 +250,31 @@ export default function GuestOrderTrackClient({ orderId }: { orderId: string }) 
                   placeholder="6-digit SMS code"
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="min-h-[48px] w-full rounded-xl border border-neutral-300 bg-white px-4 text-center text-lg font-semibold tracking-widest"
+                  className="text-center text-base font-semibold tracking-widest"
                 />
-                <div className="flex gap-2">
-                  <button
+                <div className="flex gap-2 pt-1">
+                  <Button
                     type="button"
+                    variant="secondary"
                     onClick={() => {
                       setActionMode(null);
                       setOtpSent(false);
                       setOtpCode('');
                     }}
-                    className="min-h-[44px] flex-1 rounded-xl border border-neutral-300 bg-white text-xs font-semibold text-neutral-700"
+                    className="flex-1 text-xs"
                   >
                     Cancel
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="submit"
+                    variant="primary"
+                    isLoading={busy}
+                    loadingText="Submitting..."
                     disabled={busy || otpCode.length !== 6}
-                    className="min-h-[44px] flex-1 rounded-xl bg-red-700 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                    className="flex-1 text-xs"
                   >
-                    {busy ? 'Submitting...' : 'Confirm'}
-                  </button>
+                    Confirm
+                  </Button>
                 </div>
               </form>
             )}

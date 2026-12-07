@@ -493,11 +493,13 @@ export default function CheckoutPage() {
 
   if (!token && isGuestCheckoutEnabled()) {
     return (
-      <div className="min-h-screen bg-white text-neutral-900">
+      <div className="bg-background text-foreground min-h-screen">
         <Header />
         <GuestCheckoutForm
           group={group}
           fulfillmentMode={fulfillmentMode}
+          serviceArea={serviceArea}
+          deliveryPricing={deliveryPricing}
           storeAcceptsOrders={storeAcceptsOrders}
           storeError={error}
           stockIssues={stockIssues}

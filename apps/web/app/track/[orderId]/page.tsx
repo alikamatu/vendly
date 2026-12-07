@@ -15,11 +15,11 @@ export default async function GuestOrderTrackPage({
   const { orderId } = await params;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-white text-neutral-900">
+    <div className="bg-background text-foreground min-h-screen overflow-x-hidden">
       <Header />
       <Suspense
         fallback={
-          <div className="mx-auto max-w-lg px-4 py-16 text-center text-sm text-neutral-500">
+          <div className="text-muted-foreground mx-auto max-w-xl px-4 py-16 text-center text-xs">
             Loading tracking details...
           </div>
         }

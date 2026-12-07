@@ -3,7 +3,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, Clock, Loader2, RefreshCw, Smartphone } from 'lucide-react';
+import { AlertCircle, Clock, RefreshCw, Smartphone } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import Input from '@/components/ui/Input';
+import Spinner from '@/components/ui/Spinner';
 import { guestCheckoutApi, type PaymentStatusResponse } from '@/lib/api/guest-checkout';
 import {
   paymentSessionStorageKey,
@@ -276,18 +279,18 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
   const allowResend = canResendPrompt(elapsedSeconds);
 
   return (
-    <main className="mx-auto w-full max-w-lg px-4 py-8 sm:py-12">
+    <main className="mx-auto w-full max-w-xl px-4 py-8 sm:py-12">
       {/* Screen reader live region for every state change */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
-      <div className="rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="bg-surface/40 rounded-2xl p-6 sm:p-8">
         {view === 'loading' && (
           <div className="flex flex-col items-center space-y-4 py-10 text-center">
-            <Loader2 className="h-10 w-10 animate-spin text-red-700" />
-            <h1 className="text-lg font-bold text-neutral-950">Checking payment status...</h1>
-            <p className="text-sm text-neutral-600">
+            <Spinner size="lg" className="text-foreground" />
+            <h1 className="text-foreground text-base font-bold">Checking payment status...</h1>
+            <p className="text-muted-foreground text-xs">
               Please keep this page open while we connect to Mobile Money.
             </p>
           </div>
@@ -295,79 +298,87 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
 
         {view === 'unauthorized' && (
           <div className="space-y-4 py-6 text-center">
-            <AlertCircle className="mx-auto h-10 w-10 text-red-700" />
-            <h1 className="text-lg font-bold text-neutral-950">Session not found</h1>
-            <p className="text-sm text-neutral-600">{fatalError}</p>
-            <Link
-              href="/cart"
-              className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-red-700 px-6 text-sm font-semibold text-white hover:bg-red-800"
-            >
-              Return to cart
-            </Link>
+            <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
+            <h1 className="text-foreground text-base font-bold">Session not found</h1>
+            <p className="text-muted-foreground text-xs">{fatalError}</p>
+            <div className="pt-2">
+              <Link href="/cart">
+                <Button variant="primary" size="md">
+                  Return to Cart
+                </Button>
+              </Link>
+            </div>
           </div>
         )}
 
         {view === 'approve_on_phone' && status && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
+              <span className="bg-foreground/[0.08] text-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold">
                 <Smartphone className="h-3.5 w-3.5" />
                 {networkMeta?.name || 'Mobile Money'}
               </span>
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-neutral-700">
-                <Clock className="h-4 w-4 text-red-700" />
+              <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums">
+                <Clock className="text-foreground h-3.5 w-3.5" />
                 {formatCountdown(countdown)}
               </span>
             </div>
 
             <div className="space-y-2 text-center">
-              <h1 className="text-2xl font-bold text-neutral-950">Approve on your phone</h1>
-              <p className="text-sm text-neutral-600">
+              <h1 className="text-foreground text-2xl font-bold tracking-tight">
+                Approve on your phone
+              </h1>
+              <p className="text-muted-foreground text-xs">
                 Enter your Mobile Money PIN on{' '}
-                <span className="font-semibold text-neutral-950">{status.maskedWalletPhone}</span>{' '}
-                to pay <span className="font-semibold text-neutral-950">Verndly</span>.
+                <span className="text-foreground font-semibold">{status.maskedWalletPhone}</span> to
+                pay <span className="text-foreground font-semibold">Verndly</span>.
               </p>
             </div>
 
-            <div className="rounded-2xl bg-neutral-50 p-4 text-center">
-              <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            <div className="bg-surface/60 rounded-2xl p-5 text-center">
+              <p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
                 Amount to approve
               </p>
-              <p className="mt-1 text-3xl font-bold tabular-nums text-neutral-950">
+              <p className="text-foreground mt-1 text-3xl font-bold tabular-nums">
                 GH₵ {status.amount.toFixed(2)}
               </p>
-              <p className="mt-1 text-xs text-neutral-500">Merchant: Verndly · Escrow Protected</p>
+              <p className="text-muted-foreground mt-1 text-[11px]">
+                Merchant: Verndly · Escrow Protected
+              </p>
             </div>
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
+            <div className="rounded-xl bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
               {networkMeta?.ussdHint || status.displayText}
             </div>
 
             {otpError && (
-              <div role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">
+              <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-xs text-red-500">
                 {otpError}
               </div>
             )}
 
             <div className="space-y-2.5 pt-2">
               {allowResend && session && (
-                <button
+                <Button
                   type="button"
-                  disabled={retrying}
+                  variant="primary"
+                  isLoading={retrying}
+                  loadingText="Sending new prompt..."
                   onClick={handleOneTapRetry}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-red-700 bg-white px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  className="h-12 w-full rounded-xl text-xs font-semibold uppercase tracking-wider"
                 >
-                  <RefreshCw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
-                  {retrying ? 'Sending new prompt...' : 'Resend prompt'}
-                </button>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Resend prompt
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={handleUseDifferentNumber}
-                className="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+                className="h-11 w-full rounded-xl text-xs font-semibold"
               >
                 Use a different number
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -375,76 +386,74 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
         {view === 'enter_code' && status && (
           <form onSubmit={handleOtpSubmit} className="space-y-5">
             <div className="flex items-center justify-between">
-              <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
+              <span className="bg-foreground/[0.08] text-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold">
+                <Smartphone className="h-3.5 w-3.5" />
                 {networkMeta?.name || 'Mobile Money'}
               </span>
-              <span className="text-sm font-semibold tabular-nums text-neutral-700">
+              <span className="text-muted-foreground text-xs font-semibold tabular-nums">
                 {formatCountdown(countdown)}
               </span>
             </div>
 
             <div className="space-y-1.5">
-              <h1 className="text-xl font-bold text-neutral-950">Enter verification code</h1>
-              <p className="text-sm text-neutral-600">{status.displayText}</p>
+              <h1 className="text-foreground text-xl font-bold tracking-tight">
+                Enter verification code
+              </h1>
+              <p className="text-muted-foreground text-xs leading-relaxed">{status.displayText}</p>
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="momo-otp" className="block text-sm font-medium text-neutral-800">
-                Code / Voucher
-              </label>
-              <input
-                id="momo-otp"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="Enter code"
-                value={otpInput}
-                onChange={(e) => setOtpInput(e.target.value.replace(/\s+/g, '').slice(0, 12))}
-                className="min-h-[52px] w-full rounded-xl border border-neutral-300 px-4 text-center text-xl font-semibold tracking-widest text-neutral-950 outline-none focus:border-red-700 focus:ring-2 focus:ring-red-700/15"
-              />
-            </div>
+            <Input
+              id="momo-otp"
+              label="Code / Voucher"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="Enter code"
+              value={otpInput}
+              onChange={(e) => setOtpInput(e.target.value.replace(/\s+/g, '').slice(0, 12))}
+              className="text-center text-base font-semibold tracking-widest"
+            />
 
             {otpError && (
-              <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+              <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-xs text-red-500">
                 {otpError}
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={submittingOtp || otpInput.trim().length < 4}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-5 text-base font-semibold text-white hover:bg-red-800 disabled:opacity-50"
-            >
-              {submittingOtp ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Submitting code...
-                </>
-              ) : (
-                'Confirm code'
-              )}
-            </button>
+            <div className="space-y-2.5 pt-1">
+              <Button
+                type="submit"
+                variant="primary"
+                isLoading={submittingOtp}
+                loadingText="Submitting code..."
+                disabled={submittingOtp || otpInput.trim().length < 4}
+                className="h-12 w-full rounded-xl text-xs font-semibold uppercase tracking-wider"
+              >
+                Confirm code
+              </Button>
 
-            <button
-              type="button"
-              onClick={handleUseDifferentNumber}
-              className="flex min-h-[44px] w-full items-center justify-center text-sm font-medium text-neutral-600 hover:text-neutral-900"
-            >
-              Use a different number
-            </button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={handleUseDifferentNumber}
+                className="w-full text-xs"
+              >
+                Use a different number
+              </Button>
+            </div>
           </form>
         )}
 
         {(view === 'timeout' || view === 'failed') && status && (
           <div className="space-y-5 text-center">
-            <AlertCircle className="mx-auto h-12 w-12 text-red-700" />
+            <AlertCircle className="mx-auto h-11 w-11 text-red-500" />
             <div className="space-y-1.5">
-              <h1 className="text-xl font-bold text-neutral-950">
+              <h1 className="text-foreground text-xl font-bold tracking-tight">
                 {view === 'timeout'
                   ? resolveGuestErrorCopy('APPROVAL_TIMEOUT').title
                   : resolveGuestErrorCopy(status.failureCode).title}
               </h1>
-              <p className="text-sm text-neutral-600">
+              <p className="text-muted-foreground text-xs leading-relaxed">
                 {view === 'timeout'
                   ? resolveGuestErrorCopy('APPROVAL_TIMEOUT').message
                   : resolveGuestErrorCopy(status.failureCode).message}
@@ -452,36 +461,32 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
             </div>
 
             {otpError && (
-              <div role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">
+              <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-xs text-red-500">
                 {otpError}
               </div>
             )}
 
             <div className="space-y-2.5 pt-2">
               {session && (
-                <button
+                <Button
                   type="button"
-                  disabled={retrying}
+                  variant="primary"
+                  isLoading={retrying}
+                  loadingText="Sending prompt..."
                   onClick={handleOneTapRetry}
-                  className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-5 text-base font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                  className="h-12 w-full rounded-xl text-xs font-semibold uppercase tracking-wider"
                 >
-                  {retrying ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Sending prompt...
-                    </>
-                  ) : (
-                    'Try again with one tap'
-                  )}
-                </button>
+                  Try again with one tap
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={handleUseDifferentNumber}
-                className="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-800 hover:bg-neutral-50"
+                className="h-11 w-full rounded-xl text-xs font-semibold"
               >
                 Use a different number
-              </button>
+              </Button>
             </div>
           </div>
         )}

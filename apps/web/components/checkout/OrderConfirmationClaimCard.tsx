@@ -2,15 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import {
-  Check,
-  CheckCircle2,
-  Copy,
-  ExternalLink,
-  Loader2,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { Check, CheckCircle2, Copy, ExternalLink, ShieldCheck, Sparkles } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import Input from '@/components/ui/Input';
 import { guestCheckoutApi, type PaymentStatusResponse } from '@/lib/api/guest-checkout';
 import type { StoredPaymentSession } from '@/components/checkout/GuestCheckoutForm';
 import { useAuth, type User } from '@/lib/contexts/auth-context';
@@ -126,16 +120,16 @@ export default function OrderConfirmationClaimCard({
     <div className="space-y-6">
       {/* Success Header */}
       <div className="space-y-2 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-          <CheckCircle2 className="h-8 w-8" />
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 className="h-7 w-7" />
         </div>
-        <h1 className="text-2xl font-bold text-neutral-950">Order Confirmed</h1>
-        <p className="text-sm text-neutral-600">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight">Order Confirmed</h1>
+        <p className="text-muted-foreground text-xs">
           We received{' '}
-          <span className="font-semibold text-neutral-950">GH₵ {status.amount.toFixed(2)}</span> and
+          <span className="text-foreground font-semibold">GH₵ {status.amount.toFixed(2)}</span> and
           placed it in Paystack escrow.
         </p>
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
           <ShieldCheck className="h-3.5 w-3.5" />
           SMS receipt sent to {status.maskedContactPhone}
         </div>
@@ -146,29 +140,26 @@ export default function OrderConfirmationClaimCard({
         {status.orders.map((order) => {
           const trackHref = buildTrackHref(order.orderId);
           return (
-            <div
-              key={order.orderId}
-              className="space-y-3 rounded-2xl border border-neutral-200 bg-neutral-50/70 p-4"
-            >
+            <div key={order.orderId} className="bg-surface/60 space-y-3 rounded-2xl p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                  <p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
                     {order.orderNumber}
                   </p>
-                  <p className="text-sm font-semibold text-neutral-950">{order.storeName}</p>
+                  <p className="text-foreground text-sm font-semibold">{order.storeName}</p>
                 </div>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                   GH₵ {order.total.toFixed(2)}
                 </span>
               </div>
 
-              <ul className="divide-y divide-neutral-200/70 text-xs text-neutral-700">
+              <ul className="divide-border/40 text-muted-foreground divide-y text-xs">
                 {order.items.map((item, idx) => (
                   <li key={`${order.orderId}-${idx}`} className="flex justify-between gap-2 py-1.5">
-                    <span className="truncate">
+                    <span className="text-foreground truncate">
                       {item.quantity} × {item.title}
                     </span>
-                    <span className="shrink-0 font-medium">
+                    <span className="text-foreground shrink-0 font-medium">
                       GH₵ {(item.price * item.quantity).toFixed(2)}
                     </span>
                   </li>
@@ -176,21 +167,22 @@ export default function OrderConfirmationClaimCard({
               </ul>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Link
-                  href={trackHref}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-neutral-900 px-4 text-xs font-semibold text-white hover:bg-neutral-800"
-                >
-                  Track order
-                  <ExternalLink className="h-3.5 w-3.5" />
+                <Link href={trackHref} className="flex-1">
+                  <Button variant="primary" size="md" className="w-full text-xs">
+                    Track order
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Button>
                 </Link>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="md"
                   onClick={() => handleCopyTrackLink(order.orderId)}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50"
+                  className="text-xs"
                 >
                   {copiedOrderId === order.orderId ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                       Copied
                     </>
                   ) : (
@@ -199,26 +191,23 @@ export default function OrderConfirmationClaimCard({
                       Copy link
                     </>
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Post-Payment Account Claim Card (T5.1 / T6.3) */}
+      {/* Post-Payment Account Claim Card */}
       {showClaimCard && (
-        <form
-          onSubmit={handleClaimAccount}
-          className="space-y-4 rounded-2xl border border-red-200 bg-red-50/40 p-5"
-        >
+        <form onSubmit={handleClaimAccount} className="bg-surface/60 space-y-4 rounded-2xl p-5">
           <div className="flex items-start gap-2.5">
-            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-red-700" />
+            <Sparkles className="text-foreground mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <h2 className="text-base font-bold text-neutral-950">
+              <h2 className="text-foreground text-sm font-bold">
                 Save my details for faster checkout
               </h2>
-              <p className="mt-0.5 text-xs text-neutral-600">
+              <p className="text-muted-foreground mt-0.5 text-xs">
                 {status.canOneTapClaim
                   ? 'Your phone is already verified by Mobile Money — save your account in one tap, no password needed.'
                   : 'Verify your contact phone with a quick SMS code to save your details and view all your orders.'}
@@ -227,44 +216,41 @@ export default function OrderConfirmationClaimCard({
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <input
+            <Input
               type="text"
               placeholder="Full name (optional)"
               value={optionalName}
               onChange={(e) => setOptionalName(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-red-700"
             />
-            <input
+            <Input
               type="email"
               placeholder="Email (optional)"
               value={optionalEmail}
               onChange={(e) => setOptionalEmail(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-red-700"
             />
           </div>
 
           {!status.canOneTapClaim && !otpRequested && (
-            <button
+            <Button
               type="button"
-              disabled={claiming}
+              variant="primary"
+              isLoading={claiming}
+              loadingText="Sending SMS code..."
               onClick={handleRequestClaimOtp}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              className="h-11 w-full rounded-xl text-xs font-semibold"
             >
-              {claiming ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending SMS code...
-                </>
-              ) : (
-                `Send SMS code to ${status.maskedContactPhone}`
-              )}
-            </button>
+              Send SMS code to {status.maskedContactPhone}
+            </Button>
           )}
 
           {!status.canOneTapClaim && otpRequested && (
             <div className="space-y-2.5">
-              {otpInfo && <p className="text-xs font-medium text-emerald-700">{otpInfo}</p>}
-              <input
+              {otpInfo && (
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                  {otpInfo}
+                </p>
+              )}
+              <Input
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -272,61 +258,56 @@ export default function OrderConfirmationClaimCard({
                 placeholder="Enter 6-digit SMS code"
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="min-h-[48px] w-full rounded-xl border border-neutral-300 bg-white px-4 text-center text-lg font-semibold tracking-widest outline-none focus:border-red-700"
+                className="text-center text-base font-semibold tracking-widest"
               />
             </div>
           )}
 
           {claimError && (
-            <div role="alert" className="rounded-xl bg-red-100 px-3 py-2 text-xs text-red-800">
+            <div role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-500">
               {claimError}
             </div>
           )}
 
           {(status.canOneTapClaim || otpRequested) && (
-            <button
+            <Button
               type="submit"
+              variant="primary"
+              isLoading={claiming}
+              loadingText="Saving account..."
               disabled={claiming || (!status.canOneTapClaim && otpCode.length !== 6)}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              className="h-12 w-full rounded-xl text-xs font-semibold uppercase tracking-wider"
             >
-              {claiming ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving account...
-                </>
-              ) : status.canOneTapClaim ? (
-                'Save my details (1 tap)'
-              ) : (
-                'Verify code & save account'
-              )}
-            </button>
+              {status.canOneTapClaim ? 'Save my details (1 tap)' : 'Verify code & save account'}
+            </Button>
           )}
         </form>
       )}
 
       {claimedCount !== null && (
-        <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
-          <p className="text-sm font-semibold text-emerald-900">
+        <div className="space-y-2 rounded-2xl bg-emerald-500/10 p-4 text-center">
+          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
             Account saved! You&apos;re signed in.
           </p>
-          <p className="text-xs text-emerald-700">
+          <p className="text-xs text-emerald-600 dark:text-emerald-400">
             {claimedCount > 0
               ? `${claimedCount} order${claimedCount === 1 ? '' : 's'} linked to your phone.`
               : 'Your order is linked to your account.'}
           </p>
-          <Link
-            href="/orders"
-            className="mt-1 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-emerald-700 px-5 text-xs font-semibold text-white hover:bg-emerald-800"
-          >
-            View my orders
-          </Link>
+          <div className="pt-1">
+            <Link href="/orders">
+              <Button variant="primary" size="sm">
+                View my orders
+              </Button>
+            </Link>
+          </div>
         </div>
       )}
 
       <div className="text-center">
         <Link
           href="/"
-          className="inline-flex min-h-[44px] items-center justify-center text-sm font-medium text-neutral-600 hover:text-neutral-950"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center justify-center py-2 text-xs font-medium transition-colors"
         >
           Continue shopping on Verndly
         </Link>
