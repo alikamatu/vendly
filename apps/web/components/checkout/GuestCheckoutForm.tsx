@@ -17,6 +17,7 @@ import { guestCheckoutApi, type GuestCheckoutOrderSummary } from '@/lib/api/gues
 import { cartItemKey, type CartItem } from '@/lib/contexts/cart-context';
 import { useAuth, type User } from '@/lib/contexts/auth-context';
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
+import { resolveGuestErrorCopy } from '@/lib/guest-checkout/error-map';
 
 export interface GuestCheckoutGroup {
   storeLink: string;
@@ -316,11 +317,7 @@ export default function GuestCheckoutForm({
 
       router.push(`/pay/${result.paymentId}`);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'We could not start your Mobile Money payment. Please try again.';
-      setErrorMessage(msg);
+      setErrorMessage(resolveGuestErrorCopy(err).message);
       // Issue a fresh idempotency key only after a terminal rejection so a new attempt can run
       setIdempotencyKey(makeIdempotencyKey());
     } finally {

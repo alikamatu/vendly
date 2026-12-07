@@ -307,3 +307,16 @@ _(None yet.)_
   - Added `/track/[orderId]` page with read-only status + OTP-gated Confirm Delivery and Open Dispute forms.
 - **Tests Added:** Web `type-check` and `eslint` (0 errors) passed.
 - **Deferred:** None.
+
+### T6.4 — Error copy
+
+**Goal & Acceptance Criteria:** Create a single canonical error-map file (`apps/web/lib/guest-checkout/error-map.ts`) translating every provider and internal error code (insufficient balance, wrong PIN, not approved in time, network unavailable, number not registered for Mobile Money, OTP/abuse/stock/price codes) into friendly, plain-language copy. Never show raw provider text. Wire it into the guest checkout and waiting UI, and cover every code and fallback with unit tests.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/web/lib/guest-checkout/error-map.ts`, `apps/web/lib/guest-checkout/error-map.test.mjs`, `apps/web/components/checkout/GuestCheckoutForm.tsx`, `apps/web/components/checkout/PaymentWaitingClient.tsx`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Created single canonical `GUEST_CHECKOUT_ERROR_MAP` + `resolveGuestErrorCopy()` covering insufficient balance, wrong PIN, approval timeout, network unavailable, unregistered wallet, OTP/abuse/stock/price codes, with strict fallback to `UNKNOWN_PAYMENT_ERROR` (raw provider text never shown).
+  - Wired `resolveGuestErrorCopy` into `GuestCheckoutForm` and `PaymentWaitingClient`.
+- **Tests Added:** `error-map.test.mjs` (2 tests); web `type-check` and `eslint` (0 errors) passed.
+- **Deferred:** None.

@@ -19,6 +19,7 @@ import {
   resolveWaitingView,
 } from '@/lib/guest-checkout/waiting-state';
 import OrderConfirmationClaimCard from '@/components/checkout/OrderConfirmationClaimCard';
+import { resolveGuestErrorCopy } from '@/lib/guest-checkout/error-map';
 
 function loadPaymentSession(paymentId: string): StoredPaymentSession | null {
   if (typeof window === 'undefined') return null;
@@ -169,11 +170,7 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
       setCountdown(res.secondsRemaining);
       pollCountRef.current = 0;
     } catch (err: unknown) {
-      setOtpError(
-        err instanceof Error
-          ? err.message
-          : 'That code did not work. Please check it and try again.',
-      );
+      setOtpError(resolveGuestErrorCopy(err).message);
     } finally {
       setSubmittingOtp(false);
     }
@@ -411,11 +408,14 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
             <AlertCircle className="mx-auto h-12 w-12 text-red-700" />
             <div className="space-y-1.5">
               <h1 className="text-xl font-bold text-neutral-950">
-                {view === 'timeout' ? 'Approval timed out' : 'Payment not completed'}
+                {view === 'timeout'
+                  ? resolveGuestErrorCopy('APPROVAL_TIMEOUT').title
+                  : resolveGuestErrorCopy(status.failureCode).title}
               </h1>
               <p className="text-sm text-neutral-600">
-                {status.failureMessage ||
-                  'Your Mobile Money payment could not be completed. No money was taken.'}
+                {view === 'timeout'
+                  ? resolveGuestErrorCopy('APPROVAL_TIMEOUT').message
+                  : resolveGuestErrorCopy(status.failureCode).message}
               </p>
             </div>
 
