@@ -14,7 +14,7 @@ export interface OrderRealtimeEvent {
   orderId: string;
   orderNumber: string;
   status: string;
-  buyerId: string;
+  buyerId: string | null;
   sellerUserIds: string[];
   total: string;
   customerName?: string;

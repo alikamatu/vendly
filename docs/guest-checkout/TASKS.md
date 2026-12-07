@@ -7,7 +7,7 @@
 
 ## PHASE 1: Data layer
 
-- [ ] **T1.1** Migrations (`users`, `orders`, `payments`, `otp_challenges`, indexes)
+- [x] **T1.1** Migrations (`users`, `orders`, `payments`, `stock_holds`, `otp_challenges`, indexes)
 - [ ] **T1.2** Phone utility (`normalizeGhPhone()`, `detectNetworkDefault()` shared between web and API)
 - [ ] **T1.3** Payment state machine (single service with strict allowed/forbidden transitions)
 

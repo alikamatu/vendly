@@ -9,7 +9,7 @@ datasource db {
 model User {
   id                         String          @id @default(uuid()) @db.Uuid
   full_name                  String
-  email                      String          @unique
+  email                      String?         @unique
   /// Null for OAuth-only accounts that never set a password.
   password_hash              String?
   school                     String
@@ -36,8 +36,8 @@ model User {
   /// Which factor the user authenticates with after their password. TOTP =
   /// authenticator app, SMS = a code texted to phone_e164.
   totp_method                TwoFactorMethod @default(TOTP)
-  /// Verified phone number in E.164 format used for SMS 2FA.
-  phone_e164                 String?
+  /// Verified phone number in E.164 format used for SMS 2FA and phone login.
+  phone_e164                 String?         @unique
   phone_verified_at          DateTime?
   /// Bcrypt-hashed current SMS code + its expiry. Cleared on use.
   sms_code_hash              String?
@@ -233,25 +233,119 @@ model ProductPromotionPayment {
 }
 
 model Order {
-  id                String         @id @default(uuid()) @db.Uuid
-  buyer_id          String         @db.Uuid
-  total_amount      Decimal        @db.Decimal(10, 2)
-  status            String         @default("PENDING")
-  created_at        DateTime       @default(now())
-  updated_at        DateTime       @updatedAt
-  customer_name     String?
-  customer_phone    String?
-  delivery_location String?
-  delivery_method   String?
-  delivery_notes    String?
-  delivery_fee      Decimal        @default(0) @db.Decimal(10, 2)
-  items             OrderItem[]
-  transaction       Transaction?
-  buyer             User           @relation("BuyerOrders", fields: [buyer_id], references: [id])
-  return_request    ReturnRequest?
-  refunds           Refund[]
+  id                 String         @id @default(uuid()) @db.Uuid
+  buyer_id           String?        @db.Uuid
+  total_amount       Decimal        @db.Decimal(10, 2)
+  status             String         @default("PENDING")
+  created_at         DateTime       @default(now())
+  updated_at         DateTime       @updatedAt
+  customer_name      String?
+  customer_phone     String?
+  contact_phone_e164 String?
+  wallet_phone_e164  String?
+  guest_token_hash   String?
+  idempotency_key    String?        @unique
+  payment_id         String?        @db.Uuid
+  expires_at         DateTime?
+  delivery_location  String?
+  delivery_method    String?
+  delivery_notes     String?
+  delivery_fee       Decimal        @default(0) @db.Decimal(10, 2)
+  items              OrderItem[]
+  transaction        Transaction?
+  payment            Payment?       @relation("PaymentOrders", fields: [payment_id], references: [id])
+  buyer              User?          @relation("BuyerOrders", fields: [buyer_id], references: [id])
+  return_request     ReturnRequest?
+  refunds            Refund[]
+  stock_holds        StockHold[]
 
+  @@index([contact_phone_e164])
+  @@index([guest_token_hash])
+  @@index([payment_id])
   @@map("orders")
+}
+
+model Payment {
+  id                 String    @id @default(uuid()) @db.Uuid
+  reference          String    @unique
+  provider           String    @default("PAYSTACK")
+  provider_ref       String?   @unique
+  network            String    @db.VarChar(10)
+  amount             Decimal   @db.Decimal(10, 2)
+  currency           String    @default("GHS") @db.VarChar(3)
+  wallet_phone_e164  String
+  contact_phone_e164 String
+  customer_email     String?
+  state              String    @default("created") @db.VarChar(32)
+  failure_code       String?
+  display_text       String?
+  payment_token_hash String
+  idempotency_key    String    @unique
+  otp_attempts       Int       @default(0)
+  expires_at         DateTime
+  paid_at            DateTime?
+  refund_ref         String?
+  metadata           Json?     @default("{}")
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+  orders             Order[]   @relation("PaymentOrders")
+
+  @@index([provider_ref])
+  @@index([state, expires_at])
+  @@index([wallet_phone_e164, state, created_at])
+  @@index([payment_token_hash])
+  @@map("payments")
+}
+
+model StockHold {
+  id         String   @id @default(uuid()) @db.Uuid
+  order_id   String   @db.Uuid
+  product_id String   @db.Uuid
+  variant_id String?  @db.Uuid
+  quantity   Int
+  status     String   @default("HELD") @db.VarChar(16)
+  expires_at DateTime
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  order      Order    @relation(fields: [order_id], references: [id], onDelete: Cascade)
+
+  @@index([order_id])
+  @@index([status, expires_at])
+  @@index([product_id, variant_id, status])
+  @@map("stock_holds")
+}
+
+model OtpChallenge {
+  id          String    @id @default(uuid()) @db.Uuid
+  phone_e164  String
+  code_hash   String
+  purpose     String    @db.VarChar(32)
+  attempts    Int       @default(0)
+  expires_at  DateTime
+  consumed_at DateTime?
+  ip          String?   @db.VarChar(64)
+  device_id   String?   @db.VarChar(128)
+  created_at  DateTime  @default(now())
+
+  @@index([phone_e164, purpose, created_at(sort: Desc)])
+  @@index([expires_at])
+  @@map("otp_challenges")
+}
+
+model SmsDeliveryLog {
+  id                  String   @id @default(uuid()) @db.Uuid
+  provider            String   @db.VarChar(32)
+  recipient_masked    String   @db.VarChar(32)
+  correlation_id      String?  @db.VarChar(128)
+  status              String   @db.VarChar(16)
+  provider_message_id String?
+  error_code          String?
+  attempts            Int      @default(1)
+  created_at          DateTime @default(now())
+
+  @@index([correlation_id])
+  @@index([created_at(sort: Desc)])
+  @@map("sms_delivery_logs")
 }
 
 model Transaction {
@@ -683,7 +777,7 @@ enum DeliveryTime {
 model ReturnRequest {
   id              String              @id @default(uuid()) @db.Uuid
   order_id        String              @unique @db.Uuid
-  buyer_id        String              @db.Uuid
+  buyer_id        String?             @db.Uuid
   reason          ReturnRequestReason
   description     String
   photo_urls      String[]            @default([])
@@ -696,7 +790,7 @@ model ReturnRequest {
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
   order           Order               @relation(fields: [order_id], references: [id])
-  buyer           User                @relation(fields: [buyer_id], references: [id])
+  buyer           User?               @relation(fields: [buyer_id], references: [id])
 
   @@index([buyer_id, created_at])
   @@map("return_requests")

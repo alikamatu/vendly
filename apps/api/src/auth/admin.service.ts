@@ -751,7 +751,7 @@ export class AdminService {
     }
     if (dto.email !== undefined) {
       const normalizedEmail = dto.email.trim().toLowerCase();
-      if (normalizedEmail !== user.email.toLowerCase()) {
+      if (normalizedEmail !== (user.email ?? '').toLowerCase()) {
         const conflict = await this.prisma.user.findUnique({
           where: { email: normalizedEmail },
           select: { id: true },
@@ -1006,7 +1006,8 @@ export class AdminService {
     const expected = dto.confirmText?.trim().toUpperCase();
     if (
       expected !== 'DELETE' &&
-      dto.confirmText?.trim().toLowerCase() !== user.email.toLowerCase()
+      (!user.email ||
+        dto.confirmText?.trim().toLowerCase() !== user.email.toLowerCase())
     ) {
       throw new BadRequestException(
         'Confirmation mismatch. Type DELETE or the exact user email to execute permanent deletion.',
@@ -1050,6 +1051,12 @@ export class AdminService {
         password_reset_expires: expires,
       },
     });
+
+    if (!user.email) {
+      throw new BadRequestException(
+        'Cannot send password reset email: user has no email address on file.',
+      );
+    }
 
     await this.emailService.sendPasswordResetEmail(user.email, token);
 

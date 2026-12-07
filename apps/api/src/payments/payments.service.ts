@@ -232,17 +232,19 @@ export class PaymentsService {
         `Pro subscription activated via webhook for user=${user.id} ref=${reference}`,
       );
       // Fire-and-forget activation email
-      this.emailService
-        .sendProActivatedEmail(user.email, {
-          name: user.full_name || 'there',
-          proExpiresAt: updated.pro_expires_at ?? new Date(),
-          amountPaid: Number(data?.amount ?? 0) / 100 || 57,
-          reference,
-          isExtension: wasPro,
-        })
-        .catch((err) =>
-          this.logger.error(`Failed to send Pro activation email: ${err}`),
-        );
+      if (user.email) {
+        this.emailService
+          .sendProActivatedEmail(user.email, {
+            name: user.full_name || 'there',
+            proExpiresAt: updated.pro_expires_at ?? new Date(),
+            amountPaid: Number(data?.amount ?? 0) / 100 || 57,
+            reference,
+            isExtension: wasPro,
+          })
+          .catch((err) =>
+            this.logger.error(`Failed to send Pro activation email: ${err}`),
+          );
+      }
       return;
     }
 

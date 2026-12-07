@@ -643,6 +643,12 @@ export class StoreService {
       PAYOUT_OTP_COOLDOWN_MS,
     );
 
+    if (!user.email) {
+      throw new BadRequestException(
+        'Add an email address to your account before changing payout details.',
+      );
+    }
+
     await this.emailService.sendPayoutChangeOtpEmail({
       to: user.email,
       fullName: user.full_name,
@@ -823,14 +829,16 @@ export class StoreService {
       link: '/dashboard/settings/store',
     });
 
-    void this.emailService.sendPayoutDetailsChangedAlertEmail({
-      to: user.email,
-      fullName: user.full_name,
-      storeName: store.store_name,
-      bankName: targetBankName,
-      maskedAccount: maskAccountNumber(targetAccount),
-      subaccountSynced: subRes.ok,
-    });
+    if (user.email) {
+      void this.emailService.sendPayoutDetailsChangedAlertEmail({
+        to: user.email,
+        fullName: user.full_name,
+        storeName: store.store_name,
+        bankName: targetBankName,
+        maskedAccount: maskAccountNumber(targetAccount),
+        subaccountSynced: subRes.ok,
+      });
+    }
 
     return {
       message: subRes.ok

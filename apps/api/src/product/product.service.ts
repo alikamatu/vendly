@@ -1955,7 +1955,7 @@ export class ProductService {
     });
 
     const initRes = await this.paymentsService.initializeTransaction({
-      email: product.seller.user.email,
+      email: product.seller.user.email || 'seller@verndly.com',
       amount: fee,
       reference,
       callbackUrl,

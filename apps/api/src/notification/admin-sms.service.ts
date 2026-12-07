@@ -17,7 +17,7 @@ export type SmsRecipientSegment =
 export interface AdminSmsRecipientItem {
   id: string;
   full_name: string;
-  email: string;
+  email: string | null;
   role: string;
   is_verified: boolean;
   is_suspended: boolean;

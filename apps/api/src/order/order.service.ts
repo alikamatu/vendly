@@ -598,7 +598,7 @@ export class OrderService {
     return orders.map((o) => ({
       ...o,
       id: o.id.toString(),
-      buyer_id: o.buyer_id.toString(),
+      buyer_id: o.buyer_id ? o.buyer_id.toString() : null,
       total_amount: o.total_amount.toString(),
       items: o.items.map((i) => ({
         ...i,
@@ -672,7 +672,7 @@ export class OrderService {
     return orders.map((o) => ({
       ...o,
       id: o.id.toString(),
-      buyer_id: o.buyer_id.toString(),
+      buyer_id: o.buyer_id ? o.buyer_id.toString() : null,
       total_amount: o.total_amount.toString(),
       items: o.items.map((i) => ({
         ...i,
@@ -741,7 +741,7 @@ export class OrderService {
     return {
       ...order,
       id: order.id.toString(),
-      buyer_id: order.buyer_id.toString(),
+      buyer_id: order.buyer_id ? order.buyer_id.toString() : null,
       total_amount: order.total_amount.toString(),
       items: order.items.map((i) => ({
         ...i,
@@ -832,18 +832,21 @@ export class OrderService {
 
     const orderNumber = `ORD-${orderId.slice(-6).toUpperCase()}`;
 
-    // In-app notification for buyer
-    await this.notifications.create({
-      userId: order.buyer_id,
-      type: status === 'DELIVERED' ? 'ORDER_DELIVERED' : 'ORDER_STATUS_CHANGED',
-      title: `Order ${orderNumber} is now ${status.replace(/_/g, ' ')}`,
-      body:
-        status === 'DELIVERED'
-          ? `Your order has been marked delivered. Your ${releaseDays}-day Buyer Protection inspection window is now active — confirm receipt anytime or open a return if anything is wrong.`
-          : `Your order status has been updated to ${status.replace(/_/g, ' ')}.`,
-      link: `/orders/${orderId}`,
-      data: { orderId, status },
-    });
+    // In-app notification for buyer (skip for unclaimed guest orders)
+    if (order.buyer_id) {
+      await this.notifications.create({
+        userId: order.buyer_id,
+        type:
+          status === 'DELIVERED' ? 'ORDER_DELIVERED' : 'ORDER_STATUS_CHANGED',
+        title: `Order ${orderNumber} is now ${status.replace(/_/g, ' ')}`,
+        body:
+          status === 'DELIVERED'
+            ? `Your order has been marked delivered. Your ${releaseDays}-day Buyer Protection inspection window is now active — confirm receipt anytime or open a return if anything is wrong.`
+            : `Your order status has been updated to ${status.replace(/_/g, ' ')}.`,
+        link: `/orders/${orderId}`,
+        data: { orderId, status },
+      });
+    }
 
     // Real-time synchronization event across system
     this.orderEvents.emit({
@@ -1227,14 +1230,16 @@ export class OrderService {
         });
 
       // In-app notification for buyer
-      await this.notifications.create({
-        userId: order.buyer_id,
-        type: 'ORDER_STATUS_CHANGED',
-        title: `Payment recorded for ${orderNumber}`,
-        body: `Payment for order ${orderNumber} was marked as received (${dto.payment_method === 'PAYSTACK' ? 'Online' : 'Cash'}).`,
-        link: `/orders/${orderId}`,
-        data: { orderId, reference: finalReference },
-      });
+      if (order.buyer_id) {
+        await this.notifications.create({
+          userId: order.buyer_id,
+          type: 'ORDER_STATUS_CHANGED',
+          title: `Payment recorded for ${orderNumber}`,
+          body: `Payment for order ${orderNumber} was marked as received (${dto.payment_method === 'PAYSTACK' ? 'Online' : 'Cash'}).`,
+          link: `/orders/${orderId}`,
+          data: { orderId, reference: finalReference },
+        });
+      }
 
       // Real-time event
       const sellerUserIds = Array.from(
@@ -1537,7 +1542,7 @@ export class OrderService {
     orderId: string;
     orderNumber: string;
     buyerName: string | null | undefined;
-    buyerId: string;
+    buyerId: string | null;
     totalAmount?: string | number | null;
     fallbackPhone?: string | null;
   }) {
@@ -1795,7 +1800,7 @@ export class OrderService {
     return {
       ...order,
       id: order.id.toString(),
-      buyer_id: order.buyer_id.toString(),
+      buyer_id: order.buyer_id ? order.buyer_id.toString() : null,
       total_amount: order.total_amount.toString(),
       items: order.items.map((i) => ({
         ...i,
@@ -1946,7 +1951,7 @@ export class OrderService {
         reason: sellerResponse || 'Seller approved return and refund',
         actor: { id: userId, role: 'SELLER' },
       });
-    } else {
+    } else if (order.buyer_id) {
       const orderNumber = `ORD-${orderId.slice(-6).toUpperCase()}`;
       await this.notifications
         .create({

@@ -40,7 +40,7 @@ export class OAuthService {
     private readonly jwt: JwtService,
     private readonly email: EmailService,
     private readonly loopsService: LoopsService,
-  ) { }
+  ) {}
 
   private get clientId() {
     return this.config.get<string>('GOOGLE_CLIENT_ID') || '';
@@ -76,7 +76,11 @@ export class OAuthService {
       );
     }
     const stateToken = this.jwt.sign(
-      { kind: 'oauth_state', nonce: randomBytes(16).toString('hex'), next: args.next || '' },
+      {
+        kind: 'oauth_state',
+        nonce: randomBytes(16).toString('hex'),
+        next: args.next || '',
+      },
       { expiresIn: '10m' },
     );
     const params = new URLSearchParams({
@@ -127,7 +131,7 @@ export class OAuthService {
     if (!tokenRes.ok || !tokenJson?.id_token) {
       throw new UnauthorizedException(
         tokenJson?.error_description ||
-        'Couldn’t finish Google sign-in. Please try again.',
+          'Couldn’t finish Google sign-in. Please try again.',
       );
     }
 
@@ -170,7 +174,10 @@ export class OAuthService {
       user = await this.prisma.user.create({
         data: {
           email,
-          full_name: profile.name || `${profile.given_name || ''} ${profile.family_name || ''}`.trim() || 'New user',
+          full_name:
+            profile.name ||
+            `${profile.given_name || ''} ${profile.family_name || ''}`.trim() ||
+            'New user',
           school: '', // gets filled later in onboarding
           oauth_provider: 'google',
           oauth_provider_id: profile.sub,
@@ -180,33 +187,44 @@ export class OAuthService {
         } as any,
       });
       // Fire welcome (non-blocking)
-      this.email
-        .sendWelcomeEmail(user.email, user.full_name)
-        .catch((err) =>
-          console.error('Failed to send welcome email (google)', err),
-        );
+      if (user.email) {
+        this.email
+          .sendWelcomeEmail(user.email, user.full_name)
+          .catch((err) =>
+            console.error('Failed to send welcome email (google)', err),
+          );
+      }
 
       const newUser = user;
       // Sync new Google account to Loops
-      this.loopsService
-        .createOrUpdateContact({
-          email: newUser.email,
-          firstName: profile.given_name || profile.name?.split(' ')[0],
-          lastName: profile.family_name || profile.name?.split(' ').slice(1).join(' '),
-          userId: newUser.id,
-          userGroup: 'Buyer',
-          source: 'Google OAuth',
-          subscribed: false, // Default to false until user explicitly opts into marketing
-        })
-        .then(() => {
-          return this.loopsService.sendEvent(newUser.email, 'signup_completed', {
-            accountType: 'BUYER',
-            authMethod: 'google',
+      if (newUser.email) {
+        const googleEmail = newUser.email;
+        this.loopsService
+          .createOrUpdateContact({
+            email: googleEmail,
+            firstName: profile.given_name || profile.name?.split(' ')[0],
+            lastName:
+              profile.family_name ||
+              profile.name?.split(' ').slice(1).join(' '),
+            userId: newUser.id,
+            userGroup: 'Buyer',
+            source: 'Google OAuth',
+            subscribed: false, // Default to false until user explicitly opts into marketing
+          })
+          .then(() => {
+            return this.loopsService.sendEvent(
+              googleEmail,
+              'signup_completed',
+              {
+                accountType: 'BUYER',
+                authMethod: 'google',
+              },
+            );
+          })
+          .catch((err) => {
+            console.error('[Loops] Failed to sync Google OAuth contact:', err);
           });
-        })
-        .catch((err) => {
-          console.error('[Loops] Failed to sync Google OAuth contact:', err);
-        });
+      }
     }
 
     if (user.is_suspended) {

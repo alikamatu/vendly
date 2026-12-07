@@ -40,3 +40,17 @@ _(None yet.)_
   - Added web flag helper `isGuestCheckoutEnabled()` reading `NEXT_PUBLIC_GUEST_CHECKOUT_ENABLED` with server fallback `GUEST_CHECKOUT_ENABLED`, strictly default off.
 - **Tests Added:** `feature-flags.spec.ts` (5 tests) and `apps/web/lib/feature-flags.test.mjs` (1 test). API & Web `type-check` passed.
 - **Deferred:** None.
+
+### T1.1 — Migrations
+
+**Goal & Acceptance Criteria:** Extend `users`, `orders`, and `return_requests`, and add `payments`, `stock_holds`, and `otp_challenges` tables plus required unique constraints and indexes (`contact_phone_e164`, `provider_ref`, `guest_token_hash`, `idempotency_key`, etc.) matching Verndly's Prisma + raw SQL migration conventions (`apps/api/prisma/migrations/*.sql` + paired down-migration in `apps/api/prisma/sql/`). Existing rows must remain completely unaffected and `prisma generate` + `tsc --noEmit` must pass cleanly.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/prisma/migrations/20261207_guest_checkout.sql`, `apps/api/prisma/sql/20261207_guest_checkout.down.sql`, `apps/api/prisma/schema.prisma`, `apps/api/src/prisma/guest-checkout-migration.spec.ts`, plus null-safety updates in 11 existing API services (`order-events.service.ts`, `analytics.service.ts`, `account-lifecycle.service.ts`, `admin.service.ts`, `auth.service.ts`, `oauth.service.ts`, `admin-sms.service.ts`, `order.service.ts`, `payments.service.ts`, `product.service.ts`, `store.service.ts`).
+- **Decisions Made:**
+  - Followed Verndly's `PrismaService.applyPendingSql()` convention (`prisma/migrations/*.sql` auto-applied on boot) and placed the reversible down-migration in `prisma/sql/20261207_guest_checkout.down.sql` so it is never auto-executed at startup.
+  - Added `payments`, `stock_holds`, `otp_challenges`, and `sms_delivery_logs` tables, made `users.email`, `orders.buyer_id`, and `return_requests.buyer_id` nullable, added `users_phone_e164_key` unique index, and added all required guest checkout columns and indexes.
+  - Note: Local PostgreSQL (`psql`) is not installed in this environment; verified via `prisma validate`, `prisma generate`, SQL idempotency/completeness spec, and full `tsc --noEmit`. Run against staging DB copy before enabling flag in production.
+- **Tests Added:** `guest-checkout-migration.spec.ts` (2 tests), plus verified `order.service.spec.ts` & `payments-admin.spec.ts` (21 total passing).
+- **Deferred:** Live up/down execution on a staging PostgreSQL snapshot (no local `psql` binary in this workspace).

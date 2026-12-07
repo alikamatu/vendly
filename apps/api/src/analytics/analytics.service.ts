@@ -377,9 +377,10 @@ export class AnalyticsService {
     // Repeat buyers = those with > 1 order in the range.
     const ordersPerBuyer = new Map<string, Set<string>>();
     for (const it of items) {
-      const set = ordersPerBuyer.get(it.order.buyer_id) || new Set();
+      const buyerKey = it.order.buyer_id ?? `guest:${it.order_id}`;
+      const set = ordersPerBuyer.get(buyerKey) || new Set();
       set.add(it.order_id);
-      ordersPerBuyer.set(it.order.buyer_id, set);
+      ordersPerBuyer.set(buyerKey, set);
     }
     let repeat = 0;
     for (const orders of ordersPerBuyer.values()) {

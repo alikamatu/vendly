@@ -163,10 +163,12 @@ export class AuthService {
       },
     });
 
+    const userEmail = user.email ?? email;
+
     // Await verification email delivery so errors are logged immediately and
     // serverless/container teardown cannot drop the outbound Resend request.
     const emailResult = await this.emailService
-      .sendVerificationEmail(user.email, verificationToken)
+      .sendVerificationEmail(userEmail, verificationToken)
       .catch((err) => {
         console.error('Failed to send verification email', err);
         return null;
@@ -181,8 +183,8 @@ export class AuthService {
       // 1. Record subscription in local DB
       this.prisma.newsletterSubscriber
         .upsert({
-          where: { email: user.email },
-          create: { email: user.email, is_active: true },
+          where: { email: userEmail },
+          create: { email: userEmail, is_active: true },
           update: { is_active: true },
         })
         .catch((err) => {
@@ -192,7 +194,7 @@ export class AuthService {
       // 2. Sync opted-in contact to Loops with subscribed: true
       this.loopsService
         .createOrUpdateContact({
-          email: user.email,
+          email: userEmail,
           firstName,
           lastName,
           userId: user.id,
@@ -203,7 +205,7 @@ export class AuthService {
         })
         .then(() => {
           // 3. Fire custom event for automated Loops welcome/nurture sequence
-          return this.loopsService.sendEvent(user.email, 'signup_completed', {
+          return this.loopsService.sendEvent(userEmail, 'signup_completed', {
             accountType: dto.account_type,
             storeName: dto.school || undefined,
             marketingOptIn: true,
@@ -217,7 +219,7 @@ export class AuthService {
       // exist in Loops without receiving marketing newsletters
       this.loopsService
         .createOrUpdateContact({
-          email: user.email,
+          email: userEmail,
           firstName,
           lastName,
           userId: user.id,
@@ -227,7 +229,7 @@ export class AuthService {
           subscribed: false,
         })
         .then(() => {
-          return this.loopsService.sendEvent(user.email, 'signup_completed', {
+          return this.loopsService.sendEvent(userEmail, 'signup_completed', {
             accountType: dto.account_type,
             storeName: dto.school || undefined,
             marketingOptIn: false,
@@ -291,7 +293,10 @@ export class AuthService {
       phone,
       knownEmail: contactEmail,
       note,
-      matches,
+      matches: matches.map((m) => ({
+        ...m,
+        email: m.email ?? '(phone-only account)',
+      })),
     });
 
     return {
@@ -324,11 +329,13 @@ export class AuthService {
         email_verification_expires: verificationExpires,
       },
     });
-    await this.emailService
-      .sendVerificationEmail(user.email, verificationToken)
-      .catch((err) =>
-        console.error('Failed to resend verification email', err),
-      );
+    if (user.email) {
+      await this.emailService
+        .sendVerificationEmail(user.email, verificationToken)
+        .catch((err) =>
+          console.error('Failed to resend verification email', err),
+        );
+    }
     return ok;
   }
 
@@ -691,7 +698,7 @@ export class AuthService {
     this.emailService
       .sendSellerVerificationAdminAlert({
         userName: user.full_name,
-        userEmail: user.email,
+        userEmail: user.email ?? '',
         userPhone: (user as any).phone || null,
         type: dto.type,
         verificationData,
@@ -760,11 +767,13 @@ export class AuthService {
     });
 
     // Trigger Welcome Email after successful verification
-    this.emailService
-      .sendWelcomeEmail(user.email, user.full_name)
-      .catch((err) => {
-        console.error('Failed to send welcome email after verification', err);
-      });
+    if (user.email) {
+      this.emailService
+        .sendWelcomeEmail(user.email, user.full_name)
+        .catch((err) => {
+          console.error('Failed to send welcome email after verification', err);
+        });
+    }
 
     const payload = {
       sub: user.id.toString(),
@@ -832,9 +841,11 @@ export class AuthService {
       },
     });
 
-    this.emailService
-      .sendPasswordResetEmail(user.email, resetToken)
-      .catch(console.error);
+    if (user.email) {
+      this.emailService
+        .sendPasswordResetEmail(user.email, resetToken)
+        .catch(console.error);
+    }
 
     return {
       message:
@@ -868,11 +879,13 @@ export class AuthService {
     });
 
     // Security notice — fire & forget so the response isn't blocked.
-    this.emailService
-      .sendPasswordChangedEmail(user.email, user.full_name)
-      .catch((err) =>
-        console.error('Failed to send password-changed email:', err),
-      );
+    if (user.email) {
+      this.emailService
+        .sendPasswordChangedEmail(user.email, user.full_name)
+        .catch((err) =>
+          console.error('Failed to send password-changed email:', err),
+        );
+    }
 
     return {
       message:

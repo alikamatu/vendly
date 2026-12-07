@@ -338,11 +338,13 @@ export class AccountLifecycleService {
       })
       .catch(() => {});
 
-    this.emailService
-      .sendAccountDisabledEmail(user.email, user.full_name, status.is_seller)
-      .catch((err) =>
-        this.logger.warn(`Failed to send account disabled email: ${err}`),
-      );
+    if (user.email) {
+      this.emailService
+        .sendAccountDisabledEmail(user.email, user.full_name, status.is_seller)
+        .catch((err) =>
+          this.logger.warn(`Failed to send account disabled email: ${err}`),
+        );
+    }
 
     return {
       message: status.is_seller
@@ -456,16 +458,18 @@ export class AccountLifecycleService {
       })
       .catch(() => {});
 
-    this.emailService
-      .sendAccountDeletionScheduledEmail(
-        user.email,
-        user.full_name,
-        scheduledFor,
-        status.product_count,
-      )
-      .catch((err) =>
-        this.logger.warn(`Failed to send deletion scheduled email: ${err}`),
-      );
+    if (user.email) {
+      this.emailService
+        .sendAccountDeletionScheduledEmail(
+          user.email,
+          user.full_name,
+          scheduledFor,
+          status.product_count,
+        )
+        .catch((err) =>
+          this.logger.warn(`Failed to send deletion scheduled email: ${err}`),
+        );
+    }
 
     return {
       deleted: false,
@@ -782,12 +786,14 @@ export class AccountLifecycleService {
         ),
       );
       try {
-        await this.emailService.sendAccountDeletionReminderEmail(
-          candidate.email,
-          candidate.full_name,
-          candidate.deletion_scheduled_for,
-          daysRemaining,
-        );
+        if (candidate.email) {
+          await this.emailService.sendAccountDeletionReminderEmail(
+            candidate.email,
+            candidate.full_name,
+            candidate.deletion_scheduled_for,
+            daysRemaining,
+          );
+        }
         await this.prisma.user.update({
           where: { id: candidate.id },
           data: { deletion_reminder_sent_at: now },
