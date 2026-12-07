@@ -96,3 +96,16 @@ _(None yet.)_
   - Added `paystack-error-mapper.ts` so raw provider errors are never returned to clients; timeouts return retryable `PROVIDER_TIMEOUT` with `nextState: null` (no second charge).
 - **Tests Added:** `paystack-charge.service.spec.ts` (6 tests).
 - **Deferred:** None.
+
+### T2.2 — OTP submit
+
+**Goal & Acceptance Criteria:** Implement `POST /payments/:id/otp` (guarded by `GUEST_CHECKOUT_ENABLED` and unguessable payment/guest token) calling Paystack `/charge/submit_otp` with the code and payment reference, with per-payment attempt rate limiting (max 5 attempts). Wrong code returns a clear, retryable error (`INVALID_OTP`); success transitions payment state from `awaiting_otp` → `awaiting_approval` via `PaymentStateMachineService`.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/common/opaque-token.util.ts`, `apps/api/src/payments/dto/submit-payment-otp.dto.ts`, `apps/api/src/payments/guest-payments.service.ts`, `apps/api/src/payments/guest-payments.controller.ts`, `apps/api/src/payments/guest-payments.service.spec.ts`, `apps/api/src/payments/payments.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Registered `GuestPaymentsController` after `PaymentsController` and validated `:id` with `ParseUUIDPipe` so existing static `/payments/*` routes are never shadowed.
+  - Enforced constant-time SHA-256 token verification (`x-payment-token` / `x-guest-token`) and per-payment max 5 OTP attempts (`429 OTP_RATE_LIMITED`).
+- **Tests Added:** `guest-payments.service.spec.ts` (4 tests).
+- **Deferred:** None.
