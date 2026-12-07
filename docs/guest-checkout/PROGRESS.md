@@ -345,3 +345,16 @@ _(None yet.)_
   - Verified all required E2E flows: MTN/Telecel/AirtelTigo happy paths, wrong OTP + retry, timeout + stock release + retry, lost webhook recovered by reconciliation, duplicate submit single charge, late approval automatic refund with zero escrow, and claim with & without OTP.
 - **Tests Added:** `guest-checkout-e2e.spec.ts` (6 E2E flows) + verified all 12 web guest-checkout tests pass.
 - **Deferred:** None.
+
+### T7.3 — Security review pass
+
+**Goal & Acceptance Criteria:** Audit webhook signature handling, idempotency, rate limits, token storage, PII in logs, authorization on every new endpoint, CORS, and feature-flag disabling of all new API and web routes. Fix any discovered gaps and record the complete checklist in `docs/guest-checkout/SECURITY.md`.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `docs/guest-checkout/SECURITY.md`, `apps/api/src/payments/guest-checkout.service.ts`, `apps/web/app/pay/[paymentId]/page.tsx`, `apps/web/app/track/[orderId]/page.tsx`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Completed full security checklist covering webhook HMAC-SHA512 raw body, amount/currency verification, idempotency, rate limits, SHA-256/bcrypt token & OTP hashing, log PII masking, authorization, CORS, and feature-flag kill-switch.
+  - Remediated 2 findings during audit: (1) bound cached idempotency replay token exposure to matching `contactPhoneE164`, and (2) gated `/pay/[paymentId]` and `/track/[orderId]` server routes with `isGuestCheckoutEnabled()` → `notFound()`.
+- **Tests Added:** Re-verified `guest-checkout.service.spec.ts` + `guest-checkout-e2e.spec.ts` (12 tests) + API & Web `type-check`.
+- **Deferred:** Production Redis (`REDIS_URL`) and Turnstile `CAPTCHA_VERIFY_SECRET` configuration tracked in rollout doc.

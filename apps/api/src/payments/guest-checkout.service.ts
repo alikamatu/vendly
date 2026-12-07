@@ -97,13 +97,7 @@ export class GuestCheckoutService {
       });
     }
 
-    // 1. Fast idempotency check (cache + DB) before touching inventory or Paystack
-    const existing = await this.findExistingByIdempotencyKey(idempotencyKey);
-    if (existing) {
-      return existing;
-    }
-
-    // 2. Validate & normalize phones
+    // 1. Validate & normalize phones early so idempotency replay binds token exposure to contactPhone
     const contactPhoneRes = normalizeGhPhone(dto.contactPhone);
     if (!contactPhoneRes.ok) {
       throw new BadRequestException({
@@ -117,6 +111,15 @@ export class GuestCheckoutService {
         code: walletPhoneRes.error.code,
         message: walletPhoneRes.error.message,
       });
+    }
+
+    // 2. Fast idempotency check (cache + DB) before touching inventory or Paystack
+    const existing = await this.findExistingByIdempotencyKey(
+      idempotencyKey,
+      contactPhoneRes.e164,
+    );
+    if (existing) {
+      return existing;
     }
 
     // 3. Load products, variants, and sellers strictly server-side
@@ -504,8 +507,10 @@ export class GuestCheckoutService {
       const code = (err as { code?: string })?.code;
       if (code === 'P2002') {
         // Concurrent duplicate Idempotency-Key won the insert race — return winner without charging again.
-        const raceWinner =
-          await this.findExistingByIdempotencyKey(idempotencyKey);
+        const raceWinner = await this.findExistingByIdempotencyKey(
+          idempotencyKey,
+          contactPhoneRes.e164,
+        );
         if (raceWinner) return raceWinner;
       }
       throw err;
@@ -587,7 +592,7 @@ export class GuestCheckoutService {
       await this.cache
         .set(
           this.idemCacheKey(idempotencyKey),
-          timeoutResponse,
+          { contactPhoneE164: contactPhoneRes.e164, response: timeoutResponse },
           IDEM_CACHE_TTL_MS,
         )
         .catch(() => {});
@@ -632,7 +637,11 @@ export class GuestCheckoutService {
     };
 
     await this.cache
-      .set(this.idemCacheKey(idempotencyKey), response, IDEM_CACHE_TTL_MS)
+      .set(
+        this.idemCacheKey(idempotencyKey),
+        { contactPhoneE164: contactPhoneRes.e164, response },
+        IDEM_CACHE_TTL_MS,
+      )
       .catch(() => {});
 
     return response;
@@ -640,12 +649,25 @@ export class GuestCheckoutService {
 
   private async findExistingByIdempotencyKey(
     idempotencyKey: string,
+    callerContactPhoneE164: string,
   ): Promise<GuestCheckoutResponse | null> {
     const cached = await this.cache
-      .get<GuestCheckoutResponse>(this.idemCacheKey(idempotencyKey))
+      .get<{
+        contactPhoneE164: string;
+        response: GuestCheckoutResponse;
+      }>(this.idemCacheKey(idempotencyKey))
       .catch(() => undefined);
     if (cached) {
-      return { ...cached, idempotentReplay: true };
+      const sameOwner = cached.contactPhoneE164 === callerContactPhoneE164;
+      return {
+        ...cached.response,
+        paymentToken: sameOwner ? cached.response.paymentToken : null,
+        orders: cached.response.orders.map((o) => ({
+          ...o,
+          guestToken: sameOwner ? o.guestToken : null,
+        })),
+        idempotentReplay: true,
+      };
     }
 
     const existingPayment = await this.prisma.payment.findUnique({
