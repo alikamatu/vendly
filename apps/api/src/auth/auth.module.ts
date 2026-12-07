@@ -10,6 +10,8 @@ import {
 import { AccountLifecycleService } from './account-lifecycle.service';
 import { AdminService } from './admin.service';
 import { AdminController } from './admin.controller';
+import { PhoneAuthService } from './phone-auth.service';
+import { PhoneAuthController } from './phone-auth.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { EmailModule } from '../email/email.module';
 import { CloudinaryModule } from '../common/cloudinary.module';
@@ -41,17 +43,24 @@ import { NotificationModule } from '../notification/notification.module';
   ],
   controllers: [
     AuthController,
+    PhoneAuthController,
     AccountLifecycleCronController,
     AdminController,
   ],
   providers: [
     AuthService,
+    PhoneAuthService,
     AccountLifecycleService,
     AdminService,
     JwtStrategy,
     SmsClient,
     OAuthService,
   ],
-  exports: [AuthService, AccountLifecycleService, JwtStrategy],
+  exports: [
+    AuthService,
+    PhoneAuthService,
+    AccountLifecycleService,
+    JwtStrategy,
+  ],
 })
 export class AuthModule {}

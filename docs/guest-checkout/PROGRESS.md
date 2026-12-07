@@ -227,3 +227,17 @@ _(None yet.)_
   - All rejection messages are calm and non-accusatory with stable error codes (`CAPTCHA_REQUIRED`, `CAPTCHA_INVALID`, `WALLET_COOLDOWN`, `GUEST_FIRST_ORDER_CAP_EXCEEDED`).
 - **Tests Added:** `guest-abuse-control.service.spec.ts` (3 tests); verified `guest-checkout.service.spec.ts` (6 tests).
 - **Deferred:** None.
+
+### T5.1 — Post-payment claim
+
+**Goal & Acceptance Criteria:** Implement post-payment guest account claim (`POST /auth/claim-guest` + `POST /auth/claim-guest/otp`, guarded by `GUEST_CHECKOUT_ENABLED`). After payment reaches `paid`, allow one-tap passwordless account creation/session issue when `wallet_phone_e164 === contact_phone_e164` (payment proves phone ownership). Whenever `wallet_phone_e164 !== contact_phone_e164`, strictly require a verified SMS OTP (`purpose: 'claim'`) before creating/linking the account or attaching any orders matching `contact_phone_e164`. Tests prove a typed-in stranger's number cannot claim orders without OTP.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/auth/dto/phone-auth.dto.ts`, `apps/api/src/auth/phone-auth.service.ts`, `apps/api/src/auth/phone-auth.controller.ts`, `apps/api/src/auth/phone-auth.service.spec.ts`, `apps/api/src/auth/auth.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Added `POST /auth/claim-guest` and `POST /auth/claim-guest/otp` guarded by `GuestCheckoutEnabledGuard` and payment/guest token verification.
+  - One-tap passwordless account creation/link when `wallet_phone_e164 === contact_phone_e164` and `state === 'paid'`; strictly requires SMS OTP (`OTP_REQUIRED_FOR_CLAIM`) whenever wallet != contact so a typed-in stranger's phone can never claim orders.
+  - Attaches unclaimed orders (`buyer_id: null`, `contact_phone_e164 === verifiedPhone`) only after verification and issues standard Verndly JWT.
+- **Tests Added:** `phone-auth.service.spec.ts` (4 tests).
+- **Deferred:** None.
