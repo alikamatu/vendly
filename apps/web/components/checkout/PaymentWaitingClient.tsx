@@ -3,15 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  Smartphone,
-} from 'lucide-react';
+import { AlertCircle, Clock, Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import { guestCheckoutApi, type PaymentStatusResponse } from '@/lib/api/guest-checkout';
 import {
   paymentSessionStorageKey,
@@ -26,6 +18,7 @@ import {
   getScreenReaderAnnouncement,
   resolveWaitingView,
 } from '@/lib/guest-checkout/waiting-state';
+import OrderConfirmationClaimCard from '@/components/checkout/OrderConfirmationClaimCard';
 
 function loadPaymentSession(paymentId: string): StoredPaymentSession | null {
   if (typeof window === 'undefined') return null;
@@ -461,22 +454,8 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
           </div>
         )}
 
-        {view === 'paid' && status && (
-          <div className="space-y-5 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-8 w-8" />
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-2xl font-bold text-neutral-950">Payment confirmed</h1>
-              <p className="text-sm text-neutral-600">
-                GH₵ {status.amount.toFixed(2)} received and held safely in Paystack escrow.
-              </p>
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Receipt sent by SMS to {status.maskedContactPhone}
-            </div>
-          </div>
+        {view === 'paid' && status && token && (
+          <OrderConfirmationClaimCard status={status} paymentToken={token} session={session} />
         )}
       </div>
     </main>

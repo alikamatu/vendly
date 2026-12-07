@@ -294,3 +294,16 @@ _(None yet.)_
   - Polls `GET /payments/:id` starting at 2.5s with backoff up to 6s, pauses when hidden and immediately refreshes on `visibilitychange`, restores from `sessionStorage` or `?token=` on reload, unlocks resend after 30s, keeps cart intact on "Use a different number", and announces state transitions via `aria-live="polite"`.
 - **Tests Added:** `waiting-state.test.mjs` (3 tests); web `type-check` and `eslint` (0 errors) passed.
 - **Deferred:** None.
+
+### T6.3 — Confirmation and claim card
+
+**Goal & Acceptance Criteria:** Build `OrderConfirmationClaimCard` rendered on confirmed payments at `/pay/[paymentId]`, showing the full order summary (`GH₵`), copyable/clickable tracking link (`/track/[orderId]?token=...`), SMS receipt note, and the T5.1 account-claim card ("Save my details for faster checkout") supporting both one-tap payment-verified claim and SMS OTP-verified claim. Also add the `/track/[orderId]` page for guest read-only tracking and OTP-gated escrow actions.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/web/components/checkout/OrderConfirmationClaimCard.tsx`, `apps/web/components/checkout/PaymentWaitingClient.tsx`, `apps/web/components/checkout/GuestOrderTrackClient.tsx`, `apps/web/app/track/[orderId]/page.tsx`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Rendered `OrderConfirmationClaimCard` on `/pay/[paymentId]` once `paid`, displaying order summary (`GH₵`), copyable & clickable tracking links (`/track/[orderId]?token=...`), SMS receipt notice, and the passwordless T5.1 claim card (one-tap when `canOneTapClaim`, SMS OTP flow otherwise).
+  - Added `/track/[orderId]` page with read-only status + OTP-gated Confirm Delivery and Open Dispute forms.
+- **Tests Added:** Web `type-check` and `eslint` (0 errors) passed.
+- **Deferred:** None.

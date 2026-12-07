@@ -41,7 +41,7 @@
 
 - [x] **T6.1** Single-page guest checkout (flag-gated, phone normalization, network selector, persistent summary, sticky mobile CTA)
 - [x] **T6.2** Payment waiting screen at `/pay/[paymentId]` (all states, polling with backoff, reload resume, ARIA live announcements)
-- [ ] **T6.3** Confirmation and claim card (order summary, tracking link, receipt note, T5.1 claim card)
+- [x] **T6.3** Confirmation and claim card (order summary, tracking link, receipt note, T5.1 claim card)
 - [ ] **T6.4** Error copy (single error-map file mapping provider/internal codes to friendly messages, covered by tests)
 
 ## PHASE 7: Hardening and rollout
