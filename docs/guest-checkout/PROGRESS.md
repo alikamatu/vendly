@@ -151,3 +151,16 @@ _(None yet.)_
   - `charge.failed` transitions guest payments to `failed` with safe mapped `failure_code`, cancels unpaid orders, and releases stock holds.
 - **Tests Added:** `paystack-webhook.spec.ts` (6 tests); verified `payments-admin.spec.ts` (6 tests) still passing.
 - **Deferred:** None.
+
+### T3.2 — Reconciliation job
+
+**Goal & Acceptance Criteria:** Implement a per-minute cron job (`PaymentReconciliationService`) checking payments stuck in `awaiting_approval` or `awaiting_otp` past `expires_at` + grace via Paystack `GET /transaction/verify/:reference`, transitioning them to `paid` (recovering lost webhooks through `handleGuestChargeSuccess`), `failed`, or `expired`. Verified with unit tests proving a simulated lost webhook is recovered cleanly.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/payment-reconciliation.service.ts`, `apps/api/src/payments/payment-reconciliation.service.spec.ts`, `apps/api/src/payments/payments.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Runs `@Cron(CronExpression.EVERY_MINUTE)` with re-entrancy lock, checking `awaiting_approval` and `awaiting_otp` payments past `expires_at + 15s` grace against Paystack `GET /transaction/verify/:reference`.
+  - Paystack verify has the final word: `success` recovers lost webhooks via `PaymentsService.handleGuestChargeSuccess`, `failed`/`reversed` transitions to `failed`, and `abandoned`/pending/404 past expiry transitions to `expired` and releases stock holds.
+- **Tests Added:** `payment-reconciliation.service.spec.ts` (3 tests).
+- **Deferred:** None.

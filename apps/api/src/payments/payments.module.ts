@@ -13,6 +13,7 @@ import { PaystackChargeService } from './paystack-charge.service';
 import { GuestPaymentsService } from './guest-payments.service';
 import { StockHoldsService } from './stock-holds.service';
 import { GuestCheckoutService } from './guest-checkout.service';
+import { PaymentReconciliationService } from './payment-reconciliation.service';
 import paystackConfig from './config/paystack.config';
 
 import { EmailModule } from '../email/email.module';
@@ -51,6 +52,7 @@ import { SmsClient } from '../auth/arkesel.client';
     GuestPaymentsService,
     StockHoldsService,
     GuestCheckoutService,
+    PaymentReconciliationService,
     SmsClient,
   ],
   exports: [
@@ -60,6 +62,7 @@ import { SmsClient } from '../auth/arkesel.client';
     GuestPaymentsService,
     StockHoldsService,
     GuestCheckoutService,
+    PaymentReconciliationService,
   ],
 })
 export class PaymentsModule {}
