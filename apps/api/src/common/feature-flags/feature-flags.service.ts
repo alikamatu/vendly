@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export function parseBooleanFlag(
@@ -12,8 +12,16 @@ export function parseBooleanFlag(
 }
 
 @Injectable()
-export class FeatureFlagsService {
+export class FeatureFlagsService implements OnModuleInit {
+  private readonly logger = new Logger(FeatureFlagsService.name);
+
   constructor(private readonly config: ConfigService) {}
+
+  onModuleInit() {
+    this.logger.log(
+      `Feature flag GUEST_CHECKOUT_ENABLED=${this.isGuestCheckoutEnabled()}`,
+    );
+  }
 
   isGuestCheckoutEnabled(): boolean {
     const raw =

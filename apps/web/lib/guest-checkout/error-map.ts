@@ -129,6 +129,23 @@ export const GUEST_CHECKOUT_ERROR_MAP: Readonly<Record<string, Omit<FriendlyErro
     message: 'This shop is temporarily closed and not taking new orders right now.',
     retryable: false,
   },
+  STORE_NOT_VERIFIED: {
+    title: 'Store cannot accept orders yet',
+    message: 'This store has not completed seller verification yet and cannot take orders.',
+    retryable: false,
+  },
+  GUEST_CHECKOUT_DISABLED: {
+    title: 'Guest checkout is temporarily unavailable',
+    message:
+      'Guest Mobile Money checkout is currently turned off. Please sign in to complete your order.',
+    retryable: false,
+  },
+  DELIVERY_METHOD_UNSUPPORTED: {
+    title: 'Delivery method not available',
+    message:
+      'This store does not support the selected delivery method. Switch between Pickup and Delivery and try again.',
+    retryable: true,
+  },
   UNKNOWN_PAYMENT_ERROR: {
     title: 'Could not complete payment',
     message:
