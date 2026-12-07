@@ -26,3 +26,17 @@ _(None yet.)_
   - Confirmed escrow (`settlePaidOrder` + `releaseEscrowForOrder`) does not branch on `buyer_id`; per-seller sub-orders linked to a single parent payment will reuse the exact same escrow/payout pipeline.
 - **Tests Added:** N/A (recon-only task; verified existing 20 API suites / 148 tests pass).
 - **Deferred:** None.
+
+### T0.2 — Add the feature flag
+
+**Goal & Acceptance Criteria:** Add `GUEST_CHECKOUT_ENABLED` readable by both API and web, defaulting to `false` (off). When off, application behavior is identical to today and every guest route rejects requests via a reusable guard. Also preserve structured error `code` in `AllExceptionsFilter` so all new endpoints emit stable error codes alongside human messages.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/common/feature-flags/feature-flags.service.ts`, `apps/api/src/common/feature-flags/guest-checkout-enabled.guard.ts`, `apps/api/src/common/feature-flags/feature-flags.module.ts`, `apps/api/src/common/feature-flags/feature-flags.spec.ts`, `apps/api/src/common/filters/http-exception.filter.ts`, `apps/api/src/app.module.ts`, `apps/api/.env.example`, `apps/web/lib/feature-flags.ts`, `apps/web/lib/feature-flags.test.mjs`, `apps/web/.env.example`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Added global `FeatureFlagsModule` with `FeatureFlagsService` and `GuestCheckoutEnabledGuard` (returns `404` with `{ code: 'GUEST_CHECKOUT_DISABLED', message: ... }` when disabled).
+  - Updated `AllExceptionsFilter` to preserve structured `code` from `HttpException` responses.
+  - Added web flag helper `isGuestCheckoutEnabled()` reading `NEXT_PUBLIC_GUEST_CHECKOUT_ENABLED` with server fallback `GUEST_CHECKOUT_ENABLED`, strictly default off.
+- **Tests Added:** `feature-flags.spec.ts` (5 tests) and `apps/web/lib/feature-flags.test.mjs` (1 test). API & Web `type-check` passed.
+- **Deferred:** None.

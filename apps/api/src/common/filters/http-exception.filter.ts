@@ -17,11 +17,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: any = 'Internal server error';
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
-      message = exceptionResponse['message'] || exceptionResponse;
+      if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
+        const resObj = exceptionResponse as Record<string, unknown>;
+        message = resObj['message'] ?? exceptionResponse;
+        if (typeof resObj['code'] === 'string') {
+          code = resObj['code'];
+        }
+      } else {
+        message = exceptionResponse;
+      }
     } else if (exception instanceof Error) {
       message = exception.message;
     }
@@ -44,6 +53,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     response.status(status).json({
       statusCode: status,
+      ...(code ? { code } : {}),
       timestamp: new Date().toISOString(),
       path: request.url,
       message: Array.isArray(message) ? message : [message], // ensure array for consistency

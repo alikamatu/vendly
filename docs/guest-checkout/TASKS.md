@@ -3,7 +3,7 @@
 ## PHASE 0: Recon
 
 - [x] **T0.1** Map the current checkout (`docs/guest-checkout/RECON.md`)
-- [ ] **T0.2** Add the feature flag (`GUEST_CHECKOUT_ENABLED` readable by API and web, default off)
+- [x] **T0.2** Add the feature flag (`GUEST_CHECKOUT_ENABLED` readable by API and web, default off)
 
 ## PHASE 1: Data layer
 
