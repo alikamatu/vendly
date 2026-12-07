@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -13,9 +13,11 @@ import {
   Plus,
   ArrowRight,
   Lock,
+  Smartphone,
+  ShieldCheck,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/contexts/auth-context';
+import { useAuth, type User } from '@/lib/contexts/auth-context';
 import { orderApi } from '@/lib/api/order';
 import { addressApi, type Address } from '@/lib/api/address';
 import { launchPaystackInline } from '@/lib/paystack';
@@ -23,6 +25,15 @@ import Spinner from '@/components/ui/Spinner';
 import Select from '@/components/ui/Select';
 import PaymentProcessingModal from '@/components/orders/PaymentProcessingModal';
 import { guardPhoneKeyDown, sanitizePhoneNumber, validatePhoneNumber } from '@/lib/utils/phone';
+import { detectNetworkDefault, normalizeGhPhone, type GhMobileNetwork } from '@/lib/utils/gh-phone';
+import { isGuestCheckoutEnabled } from '@/lib/feature-flags';
+import { guestCheckoutApi } from '@/lib/api/guest-checkout';
+import { resolveGuestErrorCopy } from '@/lib/guest-checkout/error-map';
+import { guestCheckoutAnalytics } from '@/lib/guest-checkout/analytics';
+import {
+  paymentSessionStorageKey,
+  type StoredPaymentSession,
+} from '@/components/checkout/GuestCheckoutForm';
 import { toast } from 'sonner';
 import Alert from '@/components/ui/Alert';
 import { isOwnStore } from '@/lib/utils/ownership';
@@ -35,6 +46,19 @@ import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-loc
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 
 const MotionDiv = motion.div as any;
+
+const GUEST_NETWORK_OPTIONS: Array<{ id: GhMobileNetwork; label: string }> = [
+  { id: 'mtn', label: 'MTN MoMo' },
+  { id: 'vod', label: 'Telecel Cash' },
+  { id: 'atl', label: 'AirtelTigo' },
+];
+
+function makeQuickIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `qc_${crypto.randomUUID()}`;
+  }
+  return `qc_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
 
 interface QuickCheckoutModalProps {
   isOpen: boolean;
@@ -83,7 +107,9 @@ export default function QuickCheckoutModal({
   selectedVariantAttrs,
 }: QuickCheckoutModalProps) {
   const router = useRouter();
-  const { user, token, isAuthenticated } = useAuth();
+  const { user, token, isAuthenticated, setAuthData } = useAuth();
+  const guestCheckoutEnabled = isGuestCheckoutEnabled();
+  const isGuestMode = (!isAuthenticated || !token) && guestCheckoutEnabled;
 
   const [quantity, setQuantity] = useState(1);
   const [deliveryMethod, setDeliveryMethod] = useState<'PICKUP' | 'DELIVERY'>('DELIVERY');
@@ -94,6 +120,100 @@ export default function QuickCheckoutModal({
   const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
+
+  // Guest Mobile Money state
+  const [guestContactPhone, setGuestContactPhone] = useState('');
+  const [useDifferentWallet, setUseDifferentWallet] = useState(false);
+  const [guestWalletPhone, setGuestWalletPhone] = useState('');
+  const [momoNetwork, setMomoNetwork] = useState<GhMobileNetwork>('mtn');
+  const [networkManuallyChosen, setNetworkManuallyChosen] = useState(false);
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guestIdempotencyKey, setGuestIdempotencyKey] = useState<string>(() =>
+    makeQuickIdempotencyKey(),
+  );
+  const [returningPrompt, setReturningPrompt] = useState<string | null>(null);
+  const [showOtpLogin, setShowOtpLogin] = useState(false);
+  const [otpSentMessage, setOtpSentMessage] = useState<string | null>(null);
+  const [loginOtpCode, setLoginOtpCode] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const lastCheckedPhoneRef = useRef<string>('');
+
+  const contactCheck = useMemo(() => normalizeGhPhone(guestContactPhone), [guestContactPhone]);
+  const activeWalletRaw = useDifferentWallet ? guestWalletPhone : guestContactPhone;
+  const walletCheck = useMemo(() => normalizeGhPhone(activeWalletRaw), [activeWalletRaw]);
+
+  useEffect(() => {
+    if (!isGuestMode || networkManuallyChosen) return;
+    const detected = detectNetworkDefault(activeWalletRaw);
+    if (detected && detected !== momoNetwork) {
+      setMomoNetwork(detected);
+    }
+  }, [isGuestMode, activeWalletRaw, networkManuallyChosen, momoNetwork]);
+
+  useEffect(() => {
+    if (!isOpen || !isGuestMode) return;
+    setGuestIdempotencyKey(makeQuickIdempotencyKey());
+  }, [isOpen, isGuestMode, product.id, selectedVariant?.id, quantity]);
+
+  useEffect(() => {
+    if (!isOpen || !isGuestMode || !contactCheck.ok) {
+      setReturningPrompt(null);
+      return;
+    }
+    if (lastCheckedPhoneRef.current === contactCheck.e164) return;
+    const timer = setTimeout(() => {
+      lastCheckedPhoneRef.current = contactCheck.e164;
+      guestCheckoutApi
+        .checkReturningPhone(contactCheck.e164)
+        .then((res) => {
+          setReturningPrompt(res.returning ? res.prompt : null);
+        })
+        .catch(() => {
+          setReturningPrompt(null);
+        });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [isOpen, isGuestMode, contactCheck]);
+
+  const handleRequestLoginOtp = async () => {
+    if (!contactCheck.ok) return;
+    setOtpBusy(true);
+    setError(null);
+    try {
+      const res = await guestCheckoutApi.requestPhoneLoginOtp(contactCheck.e164);
+      setShowOtpLogin(true);
+      setOtpSentMessage(`Code sent to ${res.maskedPhone}`);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Could not send a verification code right now.',
+      );
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifyLoginOtp = async () => {
+    if (!contactCheck.ok || loginOtpCode.trim().length !== 6) return;
+    setOtpBusy(true);
+    setError(null);
+    try {
+      const res = await guestCheckoutApi.verifyPhoneLoginOtp(
+        contactCheck.e164,
+        loginOtpCode.trim(),
+      );
+      setAuthData(res.access_token, {
+        ...res.user,
+        email: res.user.email ?? '',
+      } as User);
+      setShowOtpLogin(false);
+      setReturningPrompt(null);
+      toast.success('Signed in!');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Incorrect verification code.');
+    } finally {
+      setOtpBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (fulfillmentMode === 'PICKUP_ONLY') setDeliveryMethod('PICKUP');
@@ -249,13 +369,13 @@ export default function QuickCheckoutModal({
     e.preventDefault();
     setError(null);
 
-    if (!isAuthenticated || !token) {
+    if ((!isAuthenticated || !token) && !guestCheckoutEnabled) {
       toast.error('Please sign in to complete fast purchase.');
       router.push(`/login?redirect=${encodeURIComponent(`/product/${product.id}?buyNow=1`)}`);
       return;
     }
 
-    if (isOwnStore(user, product.seller)) {
+    if (user && isOwnStore(user, product.seller)) {
       setError('You cannot purchase your own product.');
       return;
     }
@@ -283,15 +403,33 @@ export default function QuickCheckoutModal({
       }
     }
 
-    if (!customerName.trim()) {
+    if (customerName.trim().length < 2) {
       setError('Please provide your full name.');
       return;
     }
-    const phoneErr = validatePhoneNumber(customerPhone);
-    if (phoneErr) {
-      setError(phoneErr);
-      return;
+
+    if (isGuestMode) {
+      if (!contactCheck.ok) {
+        setError(contactCheck.error.message);
+        return;
+      }
+      if (!walletCheck.ok) {
+        setError(walletCheck.error.message);
+        return;
+      }
+      const emailTrimmed = guestEmail.trim();
+      if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+        setError('Enter a valid email address or leave it blank.');
+        return;
+      }
+    } else {
+      const phoneErr = validatePhoneNumber(customerPhone);
+      if (phoneErr) {
+        setError(phoneErr);
+        return;
+      }
     }
+
     if (deliveryMethod === 'DELIVERY' && !deliveryLocation.trim()) {
       setError('Please enter your delivery location or address.');
       return;
@@ -316,6 +454,89 @@ export default function QuickCheckoutModal({
     }
 
     setIsSubmitting(true);
+
+    if (isGuestMode && contactCheck.ok && walletCheck.ok) {
+      const emailTrimmed = guestEmail.trim();
+      const resolvedLocation =
+        deliveryMethod === 'PICKUP' ? 'Store Pickup' : deliveryLocation.trim();
+      const itemsSnapshot = [
+        {
+          productId: String(product.id),
+          variantId: selectedVariant?.id ?? null,
+          quantity,
+          expectedUnitPrice: unitPrice,
+        },
+      ];
+
+      try {
+        const result = await guestCheckoutApi.createCheckout(
+          {
+            cartRef: product.seller.store_link,
+            items: itemsSnapshot,
+            contactPhone: contactCheck.e164,
+            walletPhone: walletCheck.e164,
+            network: momoNetwork,
+            name: customerName.trim(),
+            deliveryMethod,
+            deliveryLocation: resolvedLocation,
+            deliveryNotes: deliveryNotes.trim() || undefined,
+            email: emailTrimmed || undefined,
+            buyerLatitude: buyerPoint?.latitude,
+            buyerLongitude: buyerPoint?.longitude,
+          },
+          guestIdempotencyKey,
+        );
+
+        if (typeof window !== 'undefined' && result.paymentToken) {
+          const session: StoredPaymentSession = {
+            paymentId: result.paymentId,
+            paymentToken: result.paymentToken,
+            reference: result.reference,
+            storeLink: product.seller.store_link,
+            storeName: product.seller.store_name,
+            orders: result.orders,
+            cartItemKeys: [],
+            itemsSnapshot,
+            returnUrl: `/product/${product.id}?buyNow=1`,
+            draftSnapshot: {
+              contactPhone: contactCheck.e164,
+              walletPhone: walletCheck.e164,
+              network: momoNetwork,
+              name: customerName.trim(),
+              deliveryMethod,
+              deliveryLocation: resolvedLocation,
+              deliveryNotes: deliveryNotes.trim(),
+              email: emailTrimmed,
+              buyerLatitude: buyerPoint?.latitude,
+              buyerLongitude: buyerPoint?.longitude,
+            },
+          };
+          sessionStorage.setItem(
+            paymentSessionStorageKey(result.paymentId),
+            JSON.stringify(session),
+          );
+        }
+
+        guestCheckoutAnalytics.trackOnce(result.paymentId, 'payment_initiated', {
+          network: result.network,
+        });
+
+        onClose();
+        router.push(`/pay/${result.paymentId}`);
+        return;
+      } catch (err: unknown) {
+        setError(resolveGuestErrorCopy(err).message);
+        setGuestIdempotencyKey(makeQuickIdempotencyKey());
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    if (!token) {
+      setIsSubmitting(false);
+      return;
+    }
 
     try {
       const orderPayload = {
@@ -435,7 +656,11 @@ export default function QuickCheckoutModal({
                   <h2 className="text-foreground text-sm font-semibold tracking-tight">
                     Quick Checkout
                   </h2>
-                  <p className="text-muted text-[11px]">Fast 1-step direct purchase</p>
+                  <p className="text-muted text-[11px]">
+                    {isGuestMode
+                      ? 'Fast Mobile Money · No account needed'
+                      : 'Fast 1-step direct purchase'}
+                  </p>
                 </div>
               </div>
               <button
@@ -522,7 +747,27 @@ export default function QuickCheckoutModal({
 
               {error && <Alert variant="error" message={error} onDismiss={() => setError(null)} />}
 
-              {!isAuthenticated && (
+              {!isAuthenticated && isGuestMode && (
+                <div className="bg-surface flex items-center justify-between gap-3 rounded-2xl border-0 px-4 py-3 shadow-none">
+                  <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span className="font-medium">No account needed · Paystack Escrow</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      router.push(
+                        `/login?redirect=${encodeURIComponent(`/product/${product.id}?buyNow=1`)}`,
+                      );
+                    }}
+                    className="text-muted hover:text-foreground shrink-0 text-[11px] font-semibold underline underline-offset-2"
+                  >
+                    Sign in
+                  </button>
+                </div>
+              )}
+
+              {!isAuthenticated && !isGuestMode && (
                 <div className="bg-surface space-y-3 rounded-2xl border-0 p-4 shadow-none">
                   <div className="text-foreground flex items-center gap-2 text-xs font-medium">
                     <Lock className="text-primary h-3.5 w-3.5" />
@@ -564,35 +809,165 @@ export default function QuickCheckoutModal({
                       className="bg-background text-foreground placeholder:text-muted/60 focus:ring-primary/30 h-10 w-full rounded-xl border-0 px-3 text-xs shadow-none focus:outline-none focus:ring-1"
                     />
                   </div>
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <label className="text-muted block text-[10px] font-medium uppercase tracking-wider">
-                        Phone Number (Mobile Money / SMS)
+                  {isGuestMode ? (
+                    <>
+                      <div>
+                        <label className="text-muted mb-1 block text-[10px] font-medium uppercase tracking-wider">
+                          Ghana Mobile Number
+                        </label>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel-national"
+                          value={guestContactPhone}
+                          onChange={(e) => setGuestContactPhone(e.target.value)}
+                          placeholder="024 123 4567"
+                          disabled={isSubmitting}
+                          className="bg-background text-foreground placeholder:text-muted/60 focus:ring-primary/30 h-10 w-full rounded-xl border-0 px-3 text-xs shadow-none focus:outline-none focus:ring-1"
+                        />
+                        {guestContactPhone.trim().length > 0 && !contactCheck.ok && (
+                          <p className="mt-1 text-[10px] font-medium text-red-500">
+                            {contactCheck.error.message}
+                          </p>
+                        )}
+                        {contactCheck.ok && (
+                          <p className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-400">
+                            {contactCheck.e164} · SMS receipt &amp; tracking sent here
+                          </p>
+                        )}
+                      </div>
+
+                      {returningPrompt && (
+                        <div className="bg-background space-y-2 rounded-xl p-3 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-foreground text-[11px] font-medium">
+                              {returningPrompt}
+                            </span>
+                            {!showOtpLogin && (
+                              <button
+                                type="button"
+                                disabled={otpBusy}
+                                onClick={handleRequestLoginOtp}
+                                className="text-primary shrink-0 text-[11px] font-semibold underline underline-offset-2 disabled:opacity-50"
+                              >
+                                {otpBusy ? 'Sending...' : 'Get code'}
+                              </button>
+                            )}
+                          </div>
+                          {showOtpLogin && (
+                            <div className="space-y-2">
+                              {otpSentMessage && (
+                                <p className="text-muted text-[10px]">{otpSentMessage}</p>
+                              )}
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  autoComplete="one-time-code"
+                                  maxLength={6}
+                                  placeholder="6-digit code"
+                                  value={loginOtpCode}
+                                  onChange={(e) =>
+                                    setLoginOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                  }
+                                  className="bg-surface text-foreground h-9 flex-1 rounded-lg px-3 text-xs tracking-widest focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={otpBusy || loginOtpCode.length !== 6}
+                                  onClick={handleVerifyLoginOtp}
+                                  className="bg-foreground text-background rounded-lg px-3 text-[11px] font-semibold disabled:opacity-50"
+                                >
+                                  Sign in
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <label className="text-muted flex cursor-pointer items-center gap-2 text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={useDifferentWallet}
+                          onChange={(e) => {
+                            setUseDifferentWallet(e.target.checked);
+                            setNetworkManuallyChosen(false);
+                          }}
+                          disabled={isSubmitting}
+                          className="accent-primary h-3.5 w-3.5 rounded"
+                        />
+                        Pay with a different Mobile Money number
                       </label>
-                      <span
-                        className={`font-mono text-[10px] font-medium tracking-wide ${
-                          customerPhone.length === 10
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-muted'
-                        }`}
-                      >
-                        {customerPhone.length}/10 digits
-                      </span>
+
+                      {useDifferentWallet && (
+                        <div>
+                          <label className="text-muted mb-1 block text-[10px] font-medium uppercase tracking-wider">
+                            Mobile Money Wallet Number
+                          </label>
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            value={guestWalletPhone}
+                            onChange={(e) => setGuestWalletPhone(e.target.value)}
+                            placeholder="050 123 4567"
+                            disabled={isSubmitting}
+                            className="bg-background text-foreground placeholder:text-muted/60 focus:ring-primary/30 h-10 w-full rounded-xl border-0 px-3 text-xs shadow-none focus:outline-none focus:ring-1"
+                          />
+                          {guestWalletPhone.trim().length > 0 && !walletCheck.ok && (
+                            <p className="mt-1 text-[10px] font-medium text-red-500">
+                              {walletCheck.error.message}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="text-muted mb-1 block text-[10px] font-medium uppercase tracking-wider">
+                          Email for Receipt (Optional)
+                        </label>
+                        <input
+                          type="email"
+                          autoComplete="email"
+                          value={guestEmail}
+                          onChange={(e) => setGuestEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          disabled={isSubmitting}
+                          className="bg-background text-foreground placeholder:text-muted/60 focus:ring-primary/30 h-10 w-full rounded-xl border-0 px-3 text-xs shadow-none focus:outline-none focus:ring-1"
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-muted block text-[10px] font-medium uppercase tracking-wider">
+                          Phone Number (Mobile Money / SMS)
+                        </label>
+                        <span
+                          className={`font-mono text-[10px] font-medium tracking-wide ${
+                            customerPhone.length === 10
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-muted'
+                          }`}
+                        >
+                          {customerPhone.length}/10 digits
+                        </span>
+                      </div>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        onKeyDown={(e) => guardPhoneKeyDown(e)}
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(sanitizePhoneNumber(e.target.value))}
+                        placeholder="e.g. 0244123456"
+                        disabled={isSubmitting}
+                        className="bg-background text-foreground placeholder:text-muted/60 focus:ring-primary/30 h-10 w-full rounded-xl border-0 px-3 text-xs shadow-none focus:outline-none focus:ring-1"
+                      />
+                      <p className="text-muted/70 mt-1 text-[10px]">
+                        Must be strictly 10 digits for rider contact &amp; MoMo SMS
+                      </p>
                     </div>
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      onKeyDown={(e) => guardPhoneKeyDown(e)}
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(sanitizePhoneNumber(e.target.value))}
-                      placeholder="e.g. 0244123456"
-                      disabled={isSubmitting}
-                      className="bg-background text-foreground placeholder:text-muted/60 focus:ring-primary/30 h-10 w-full rounded-xl border-0 px-3 text-xs shadow-none focus:outline-none focus:ring-1"
-                    />
-                    <p className="text-muted/70 mt-1 text-[10px]">
-                      Must be strictly 10 digits for rider contact &amp; MoMo SMS
-                    </p>
-                  </div>
+                  )}
                 </div>
               </div>
 
@@ -711,44 +1086,83 @@ export default function QuickCheckoutModal({
               </div>
 
               <div className="bg-surface space-y-3 rounded-2xl border-0 p-4 shadow-none">
-                <h4 className="text-muted text-[11px] font-semibold uppercase tracking-wider">
-                  Payment Method
-                </h4>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('PAYSTACK')}
-                    disabled={isSubmitting}
-                    className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
-                      paymentMethod === 'PAYSTACK'
-                        ? 'bg-foreground text-background font-medium'
-                        : 'bg-background text-muted hover:text-foreground'
-                    }`}
-                  >
-                    <div className="mb-1 flex items-center gap-2">
-                      <CreditCard className="h-3.5 w-3.5" />
-                      <span className="text-xs">Paystack</span>
+                {isGuestMode ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-muted text-[11px] font-semibold uppercase tracking-wider">
+                        Mobile Money Network
+                      </h4>
+                      <span className="text-muted text-[10px]">Tap to change if ported</span>
                     </div>
-                    <p className="text-[10px] opacity-75">MoMo &amp; Card</p>
-                  </button>
+                    <div className="grid grid-cols-3 gap-2">
+                      {GUEST_NETWORK_OPTIONS.map((net) => {
+                        const selected = momoNetwork === net.id;
+                        return (
+                          <button
+                            key={net.id}
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                              setMomoNetwork(net.id);
+                              setNetworkManuallyChosen(true);
+                            }}
+                            className={`flex flex-col items-center justify-center rounded-xl border-0 px-2 py-2.5 text-center shadow-none transition-colors ${
+                              selected
+                                ? 'bg-foreground text-background font-medium'
+                                : 'bg-background text-muted hover:text-foreground'
+                            }`}
+                          >
+                            <Smartphone className="mb-1 h-3.5 w-3.5" />
+                            <span className="text-[11px] font-semibold leading-tight">
+                              {net.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h4 className="text-muted text-[11px] font-semibold uppercase tracking-wider">
+                      Payment Method
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('PAYSTACK')}
+                        disabled={isSubmitting}
+                        className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
+                          paymentMethod === 'PAYSTACK'
+                            ? 'bg-foreground text-background font-medium'
+                            : 'bg-background text-muted hover:text-foreground'
+                        }`}
+                      >
+                        <div className="mb-1 flex items-center gap-2">
+                          <CreditCard className="h-3.5 w-3.5" />
+                          <span className="text-xs">Paystack</span>
+                        </div>
+                        <p className="text-[10px] opacity-75">MoMo &amp; Card</p>
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('CASH')}
-                    disabled={isSubmitting}
-                    className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
-                      paymentMethod === 'CASH'
-                        ? 'bg-foreground text-background font-medium'
-                        : 'bg-background text-muted hover:text-foreground'
-                    }`}
-                  >
-                    <div className="mb-1 flex items-center gap-2">
-                      <Banknote className="h-3.5 w-3.5" />
-                      <span className="text-xs">Cash on Delivery</span>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('CASH')}
+                        disabled={isSubmitting}
+                        className={`rounded-xl border-0 p-3 text-left shadow-none transition-colors ${
+                          paymentMethod === 'CASH'
+                            ? 'bg-foreground text-background font-medium'
+                            : 'bg-background text-muted hover:text-foreground'
+                        }`}
+                      >
+                        <div className="mb-1 flex items-center gap-2">
+                          <Banknote className="h-3.5 w-3.5" />
+                          <span className="text-xs">Cash on Delivery</span>
+                        </div>
+                        <p className="text-[10px] opacity-75">Pay on receipt</p>
+                      </button>
                     </div>
-                    <p className="text-[10px] opacity-75">Pay on receipt</p>
-                  </button>
-                </div>
+                  </>
+                )}
               </div>
 
               <div className="bg-surface space-y-2.5 rounded-2xl border-0 p-4 text-xs shadow-none">
@@ -791,7 +1205,15 @@ export default function QuickCheckoutModal({
                 {isSubmitting ? (
                   <>
                     <Spinner size="sm" className="text-background" />
-                    <span>Processing Order...</span>
+                    <span>{isGuestMode ? 'Sending MoMo prompt...' : 'Processing Order...'}</span>
+                  </>
+                ) : isGuestMode ? (
+                  <>
+                    <span>
+                      Pay GH₵ {totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}{' '}
+                      with Mobile Money
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
                   </>
                 ) : paymentMethod === 'PAYSTACK' ? (
                   <>

@@ -48,6 +48,13 @@ export interface StoredPaymentSession {
   storeName: string;
   orders: GuestCheckoutOrderSummary[];
   cartItemKeys: string[];
+  itemsSnapshot?: Array<{
+    productId: string;
+    variantId?: string | null;
+    quantity: number;
+    expectedUnitPrice?: number;
+  }>;
+  returnUrl?: string;
   draftSnapshot: {
     contactPhone: string;
     walletPhone: string;
@@ -57,6 +64,8 @@ export interface StoredPaymentSession {
     deliveryLocation: string;
     deliveryNotes: string;
     email: string;
+    buyerLatitude?: number;
+    buyerLongitude?: number;
   };
 }
 
@@ -139,16 +148,42 @@ export default function GuestCheckoutForm({
       const raw = sessionStorage.getItem(draftStorageKey(group.storeLink));
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<GuestDraft>;
+        const nextMethod: 'PICKUP' | 'DELIVERY' =
+          fulfillmentMode === 'PICKUP_ONLY'
+            ? 'PICKUP'
+            : fulfillmentMode === 'DELIVERY_ONLY'
+              ? 'DELIVERY'
+              : parsed.deliveryMethod || defaultDeliveryMethod;
         setDraft((prev) => ({
           ...prev,
           ...parsed,
-          deliveryMethod:
+          deliveryMethod: nextMethod,
+          deliveryLocation:
+            nextMethod === 'PICKUP'
+              ? 'Store Pickup'
+              : (parsed.deliveryLocation ?? prev.deliveryLocation) === 'Store Pickup'
+                ? ''
+                : (parsed.deliveryLocation ?? prev.deliveryLocation),
+        }));
+      } else {
+        setDraft((prev) => {
+          const nextMethod: 'PICKUP' | 'DELIVERY' =
             fulfillmentMode === 'PICKUP_ONLY'
               ? 'PICKUP'
               : fulfillmentMode === 'DELIVERY_ONLY'
                 ? 'DELIVERY'
-                : parsed.deliveryMethod || prev.deliveryMethod,
-        }));
+                : prev.deliveryMethod;
+          return {
+            ...prev,
+            deliveryMethod: nextMethod,
+            deliveryLocation:
+              nextMethod === 'PICKUP'
+                ? 'Store Pickup'
+                : prev.deliveryLocation === 'Store Pickup'
+                  ? ''
+                  : prev.deliveryLocation,
+          };
+        });
       }
     } catch {
       // Ignore corrupt sessionStorage

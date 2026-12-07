@@ -203,8 +203,17 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
   const handleOneTapRetry = async () => {
     if (!session || retrying) return;
     const group = groupedByVendor.find((g) => g.storeLink === session.storeLink);
-    if (!group || group.items.length === 0) {
-      router.push('/cart');
+    const retryItems =
+      group && group.items.length > 0
+        ? group.items.map((item) => ({
+            productId: item.productId,
+            variantId: item.variantId ?? null,
+            quantity: item.quantity,
+            expectedUnitPrice: Number(item.price),
+          }))
+        : (session.itemsSnapshot ?? []);
+    if (retryItems.length === 0) {
+      router.push(session.returnUrl || '/cart');
       return;
     }
     setRetrying(true);
@@ -212,13 +221,8 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
     try {
       const next = await guestCheckoutApi.createCheckout(
         {
-          cartRef: group.storeLink,
-          items: group.items.map((item) => ({
-            productId: item.productId,
-            variantId: item.variantId ?? null,
-            quantity: item.quantity,
-            expectedUnitPrice: Number(item.price),
-          })),
+          cartRef: session.storeLink,
+          items: retryItems,
           contactPhone: session.draftSnapshot.contactPhone,
           walletPhone: session.draftSnapshot.walletPhone,
           network: session.draftSnapshot.network,
@@ -227,6 +231,8 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
           deliveryLocation: session.draftSnapshot.deliveryLocation,
           deliveryNotes: session.draftSnapshot.deliveryNotes || undefined,
           email: session.draftSnapshot.email || undefined,
+          buyerLatitude: session.draftSnapshot.buyerLatitude,
+          buyerLongitude: session.draftSnapshot.buyerLongitude,
         },
         makeFreshIdempotencyKey(),
       );
@@ -255,7 +261,9 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
 
   const handleUseDifferentNumber = () => {
     // Cart was kept intact, so returning to checkout lets buyer swap numbers effortlessly
-    if (session?.storeLink) {
+    if (session?.returnUrl) {
+      router.push(session.returnUrl);
+    } else if (session?.storeLink) {
       router.push(`/cart/checkout?store=${encodeURIComponent(session.storeLink)}`);
     } else {
       router.push('/cart');
