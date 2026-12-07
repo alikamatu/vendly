@@ -60,7 +60,7 @@ export default function FeeCalculator({
     >
       <div className="space-y-2">
         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--color-accent)]">
-          Interactive Calculator · GHS
+          Interactive Calculator · GH₵
         </p>
         <h2 className="text-foreground text-2xl font-medium tracking-tight md:text-3xl">
           See exactly what you keep per order.

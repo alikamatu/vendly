@@ -16,7 +16,7 @@ Verndly (https://verndly.com) is Ghana's AI-native, multi-vendor commerce market
 - **Required Size & Colour Variant Pickers**: Fashion and Shoes & Footwear listings automatically unlock structured multi-size (XS–3XL, EU/UK shoe sizes, waist sizes) and colour swatch selectors. Shoppers choose their exact size and colour on product cards, product detail pages, or the mobile Variant Sheet before adding to cart.
 
 ## Seller Economics, Verification & Pro Benefits
-- **Flat 4% All-In Platform Fee**: Verndly deducts a flat 4% fee upon completed sales across every category, which includes Paystack's 1.95% collection fee. Sellers keep 96% of product sales. Paystack payout transfer fees (GHS 1 to MoMo, GHS 8 to bank) apply on settlement.
+- **Flat 4% All-In Platform Fee**: Verndly deducts a flat 4% fee upon completed sales across every category, which includes Paystack's 1.95% collection fee. Sellers keep 96% of product sales. Paystack payout transfer fees (GH₵ 1 to MoMo, GH₵ 8 to bank) apply on settlement.
 - **Zero Monthly Rent & Zero Buyer Surcharges**: Standard verified storefronts cost GH₵ 0/month to run, and buyers pay 0% escrow surcharge at checkout.
 - **Zero Seller Shipping Contributions**: Verndly never deducts forced shipping contributions from seller payouts.
 - **30 Days Complimentary Verndly Pro**: Every newly approved verified seller automatically receives 30 days of Verndly Pro at zero cost.
@@ -38,9 +38,11 @@ Verndly (https://verndly.com) is Ghana's AI-native, multi-vendor commerce market
 
 ## Core Pages & Guides Reference
 - **Home**: `https://verndly.com/` and `https://verndly.com/homepage` — AI-native search, featured products, verified stores, and checked seller reviews.
+- **How It Works**: `https://verndly.com/how-it-works` — Step-by-step shopper & seller walkthrough.
 - **Sell on Verndly**: `https://verndly.com/sell` — Seller overview, interactive GH₵ fee calculator, escrow diagram, 30-day complimentary Pro details, and seller FAQ.
 - **Seller Verification**: `https://verndly.com/seller-verification` — Three verification tracks completed in 24–48 hours.
 - **Buyer Protection**: `https://verndly.com/buyer-protection` — 3-day Paystack escrow guarantee and refund rules.
+- **Payment Security**: `https://verndly.com/payment-security` — Paystack PCI-DSS checkout, HMAC-verified webhooks, 2FA, OTP-locked payouts, and direct gateway refunds.
 - **Journal & Guides Hub**: `https://verndly.com/blog`:
   - `https://verndly.com/blog/ghana-marketplace-seller-fees-vs-verndly`
   - `https://verndly.com/blog/how-to-shop-online-safely-in-ghana`

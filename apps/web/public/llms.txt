@@ -28,9 +28,11 @@ All online purchases on Verndly are protected by Paystack custodial escrow (MTN 
 - [Gifts & Hampers](https://verndly.com/categories/gifts-hampers): Curated gift boxes, hampers, flowers, and custom keepsakes.
 
 ## Selling & Trust
+- [How Verndly Works](https://verndly.com/how-it-works): Step-by-step guide to AI shopping, verified storefronts, and 3-day Paystack escrow.
 - [Sell on Verndly](https://verndly.com/sell): Open a verified storefront with zero monthly rent, a flat 4% fee (Paystack included), 30 days complimentary Pro on approval, and AI photo/website/WhatsApp catalog import.
 - [Seller Verification](https://verndly.com/seller-verification): Get verified in 24–48 hours via Instagram/TikTok store link, Ghana Card & sales proof, or direct Accra team review.
 - [3-Day Buyer Protection & Escrow](https://verndly.com/buyer-protection): How Paystack escrow protects Mobile Money and card orders during the 3-day inspection window.
+- [Payment Security](https://verndly.com/payment-security): Paystack PCI-DSS Level 1 checkout, HMAC-verified webhooks, 2FA, OTP-locked payouts, and direct gateway refunds.
 - [Returns & Refunds Policy](https://verndly.com/returns): Return eligibility, 48-hour seller SLA, admin escalation, and Paystack refunds.
 - [Shipping & Delivery](https://verndly.com/shipping): Seller-pinned store coordinates with distance-based delivery pricing, nearby geolocation checkout, and free Store Pickup.
 - [Help Center](https://verndly.com/help): Guides and support for buyers and verified sellers.

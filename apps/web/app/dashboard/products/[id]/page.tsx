@@ -36,6 +36,7 @@ import VariantEditor from '@/components/dashboard/VariantEditor';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { useProStatus } from '@/hooks/useProStatus';
 import { productApi } from '@/lib/api/product';
+import { formatCurrencySymbol } from '@/lib/currency';
 import ShareProductCardModal from '@/components/dashboard/ShareProductCardModal';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || 'https://verndly.com';
@@ -422,12 +423,12 @@ export default function ManageProductPage() {
 
             <div className="flex flex-wrap items-baseline gap-3">
               <span className="text-2xl font-bold tabular-nums text-[var(--color-foreground)] sm:text-3xl">
-                {product.currency || 'GH₵'}
+                {formatCurrencySymbol(product.currency)}
                 {parseFloat(product.price).toLocaleString()}
               </span>
               {product.original_price && Number(product.original_price) > Number(product.price) && (
                 <span className="text-sm tabular-nums text-[var(--color-muted)] line-through">
-                  {product.currency || 'GH₵'}
+                  {formatCurrencySymbol(product.currency)}
                   {parseFloat(product.original_price).toLocaleString()}
                 </span>
               )}

@@ -1,8 +1,9 @@
-"use client";
+'use client';
 
-import React from "react";
-import { BadgePercent } from "lucide-react";
-import StockBadge from "./StockBadge";
+import React from 'react';
+import { BadgePercent } from 'lucide-react';
+import { formatCurrencySymbol } from '@/lib/currency';
+import StockBadge from './StockBadge';
 
 interface PriceBlockProps {
   price: string | number;
@@ -14,9 +15,10 @@ interface PriceBlockProps {
 export default function PriceBlock({
   price,
   originalPrice,
-  currency = "GH₵",
+  currency = 'GH₵',
   quantityAvailable,
 }: PriceBlockProps) {
+  const displayCurrency = formatCurrencySymbol(currency);
   const cur = Number(price);
   const orig = originalPrice != null ? Number(originalPrice) : null;
   const hasDiscount =
@@ -26,19 +28,19 @@ export default function PriceBlock({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-baseline flex-wrap gap-3">
-        <span className="text-3xl md:text-4xl font-medium text-red-500 tabular-nums">
-          {currency}
+      <div className="flex flex-wrap items-baseline gap-3">
+        <span className="text-3xl font-medium tabular-nums text-red-500 md:text-4xl">
+          {displayCurrency}
           {cur.toLocaleString()}
         </span>
         {hasDiscount && (
           <>
-            <span className="text-lg text-muted-foreground line-through tabular-nums">
-              {currency}
+            <span className="text-muted-foreground text-lg tabular-nums line-through">
+              {displayCurrency}
               {orig!.toLocaleString()}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-medium uppercase tracking-wider bg-emerald-500/15 text-emerald-600">
-              <BadgePercent className="w-3 h-3" />−{pct}%
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-emerald-600">
+              <BadgePercent className="h-3 w-3" />−{pct}%
             </span>
           </>
         )}
@@ -46,7 +48,7 @@ export default function PriceBlock({
       </div>
       {hasDiscount && (
         <p className="text-[11px] font-normal text-emerald-600">
-          You save {currency}
+          You save {displayCurrency}
           {savings.toLocaleString()}
         </p>
       )}

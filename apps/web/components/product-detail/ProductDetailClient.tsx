@@ -55,6 +55,7 @@ import ShareProductModal from '@/components/product-detail/ShareProductModal';
 import ReportModal from '@/components/report/ReportModal';
 import { isProductTrending } from '@/lib/product-badges';
 import { getProductPath } from '@/lib/product-slug';
+import { formatCurrencySymbol } from '@/lib/currency';
 import { toast } from 'sonner';
 
 type MediaItem = { type: 'image'; url: string } | { type: 'video'; url: string };
@@ -753,7 +754,7 @@ export default function ProductDetailClient({
             <PriceBlock
               price={effectivePrice}
               originalPrice={product.original_price}
-              currency={product.currency ? `${product.currency} ` : 'GH₵'}
+              currency={formatCurrencySymbol(product.currency)}
               quantityAvailable={typeof effectiveStock === 'number' ? effectiveStock : undefined}
             />
           </motion.div>
@@ -1044,7 +1045,7 @@ export default function ProductDetailClient({
           onClose={() => setChoiceOpen(false)}
           title={product.title ?? 'Product'}
           price={product.price ?? 0}
-          currency={product.currency ? `${product.currency} ` : 'GH₵'}
+          currency={formatCurrencySymbol(product.currency)}
           imageUrl={product.image_urls?.[0]}
           variants={variants}
           attributes={productAttributes}
@@ -1095,7 +1096,7 @@ export default function ProductDetailClient({
                 Price
               </span>
               <span className="truncate text-base font-bold tabular-nums text-red-500">
-                {product.currency ? `${product.currency} ` : 'GH₵ '}
+                {formatCurrencySymbol(product.currency)}
                 {Number(effectivePrice).toLocaleString()}
               </span>
             </div>

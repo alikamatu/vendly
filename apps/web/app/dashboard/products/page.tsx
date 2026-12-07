@@ -32,6 +32,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { productApi } from '@/lib/api/product';
+import { formatCurrencySymbol } from '@/lib/currency';
 import SellerProductCard from '@/components/products/SellerProductCard';
 import ShareProductCardModal from '@/components/dashboard/ShareProductCardModal';
 import Button from '@/components/ui/Button';
@@ -637,7 +638,7 @@ export default function SellerProductsPage() {
                       </td>
 
                       <td className="px-4 py-3 font-bold tabular-nums text-[var(--color-foreground)]">
-                        {product.currency || 'GH₵'}
+                        {formatCurrencySymbol(product.currency)}
                         {parseFloat(product.price).toLocaleString()}
                       </td>
 

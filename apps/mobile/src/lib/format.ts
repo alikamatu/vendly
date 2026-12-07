@@ -3,7 +3,11 @@ import { DEFAULT_CURRENCY } from './config';
 
 export function formatPrice(value: string | number | null | undefined, currency?: string) {
   const n = Number(value ?? 0);
-  const symbol = !currency || currency === 'GHS' ? DEFAULT_CURRENCY : `${currency} `;
+  const code = currency?.trim().toUpperCase();
+  const symbol =
+    !code || code === 'GHS' || code === 'GHC' || code === 'GH₵' || code === '₵'
+      ? DEFAULT_CURRENCY
+      : `${currency} `;
   return `${symbol}${(isNaN(n) ? 0 : n).toLocaleString('en-GH', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,

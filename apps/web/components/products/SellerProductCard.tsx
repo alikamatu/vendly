@@ -20,6 +20,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import DropdownMenu, { DropdownMenuItem } from '@/components/ui/DropdownMenu';
+import { formatCurrencySymbol } from '@/lib/currency';
 
 interface SellerProductCardProps {
   product: {
@@ -225,12 +226,12 @@ export default function SellerProductCard({
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex items-baseline gap-1.5">
                 <span className="text-base font-bold tabular-nums text-[var(--color-foreground)] sm:text-lg">
-                  {product.currency || 'GH₵'}
+                  {formatCurrencySymbol(product.currency)}
                   {numPrice.toLocaleString()}
                 </span>
                 {hasDiscount && (
                   <span className="text-xs tabular-nums text-[var(--color-muted)] line-through">
-                    {product.currency || 'GH₵'}
+                    {formatCurrencySymbol(product.currency)}
                     {numOriginal.toLocaleString()}
                   </span>
                 )}

@@ -20,7 +20,7 @@ export function formatCurrency(
   if (currency === 'NGN') {
     return `₦${nairaFormatter.format(valid)}`;
   }
-  return `₵${cediFormatter.format(valid)}`;
+  return `GH₵${cediFormatter.format(valid)}`;
 }
 
 export function compact(n: number): string {

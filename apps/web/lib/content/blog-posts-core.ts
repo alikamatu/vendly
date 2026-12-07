@@ -125,7 +125,7 @@ export const CORE_BLOG_POSTS: BlogPost[] = [
           'Every row below is computed directly from the same 2026 benchmark rate table powering the calculator above, showing both Dropship and Fulfillment Center shipping contributions side-by-side against Verndly’s flat 4%.',
         ],
         table: {
-          caption: `Net Seller Take-Home Comparison in GHS (Dropship / Fulfillment Center · Reviewed ${RATES_LAST_CHECKED})`,
+          caption: `Net Seller Take-Home Comparison in GH₵ (Dropship / Fulfillment Center · Reviewed ${RATES_LAST_CHECKED})`,
           headers: [
             'Product Example',
             'Sale Price',
@@ -155,7 +155,7 @@ export const CORE_BLOG_POSTS: BlogPost[] = [
       {
         question: "Does Verndly's 4% fee include Paystack Mobile Money charges?",
         answer:
-          "Yes. The 4% includes Paystack's 1.95% collection fee. Paystack payout transfer fees (currently GHS 1 to MoMo, GHS 8 to bank) are charged on settlement.",
+          "Yes. The 4% includes Paystack's 1.95% collection fee. Paystack payout transfer fees (currently GH₵ 1 to MoMo, GH₵ 8 to bank) are charged on settlement.",
       },
       {
         question: 'Are there setup or monthly fees to open a store on Verndly?',

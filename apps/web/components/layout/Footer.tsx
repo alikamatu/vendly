@@ -50,6 +50,7 @@ const SELL_LINKS: FooterLink[] = [
 ];
 
 const SUPPORT_LINKS: FooterLink[] = [
+  { label: 'How It Works', href: '/how-it-works' },
   { label: 'Buyer Protection', href: '/buyer-protection' },
   { label: 'Blog & Guides', href: '/blog' },
   { label: 'Help Center', href: '/help' },
@@ -63,7 +64,7 @@ const LEGAL_LINKS: FooterLink[] = [
   { label: 'Privacy Policy', href: '/privacy' },
   { label: 'Returns & Refunds', href: '/returns' },
   { label: 'Shipping Policy', href: '/shipping' },
-  { label: 'Payment Security', href: '/buyer-protection' },
+  { label: 'Payment Security', href: '/payment-security' },
 ];
 
 const SOCIALS = [
@@ -316,7 +317,7 @@ export default function Footer() {
           <div className="flex flex-wrap items-center gap-4">
             <span className="text-foreground/80 inline-flex items-center gap-1.5 font-medium">
               <Globe className="text-primary h-3.5 w-3.5" />
-              Ghana · GH₵ (GHS) · English
+              Ghana · GH₵ · English
             </span>
             <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px]">
               Secured by Paystack &amp; Escrow

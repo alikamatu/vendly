@@ -92,7 +92,7 @@ export default function RecentlyViewed({
                   <div className="text-muted mt-1 truncate text-[10px]">{p.storeName}</div>
                 )}
                 {p.price !== undefined && (
-                  <div className="mt-1 text-xs font-semibold">{`GHS ${p.price}`}</div>
+                  <div className="mt-1 text-xs font-semibold">{`GH₵${Number(p.price).toLocaleString()}`}</div>
                 )}
               </div>
             </Link>

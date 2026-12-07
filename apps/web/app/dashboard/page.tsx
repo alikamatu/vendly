@@ -185,7 +185,7 @@ export default function DashboardPage() {
               { label: 'Successful Payments', value: hotSalesStats.successfulSubscriptions },
               { label: 'Active Hot Sales', value: hotSalesStats.activeHotSalesProducts },
               {
-                label: 'Revenue (GHS)',
+                label: 'Revenue (GH₵)',
                 value: `GH₵ ${hotSalesStats.totalRevenueGhs.toFixed(2)}`,
               },
             ].map((stat, idx) => (
