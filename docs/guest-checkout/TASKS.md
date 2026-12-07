@@ -35,7 +35,7 @@
 
 - [x] **T5.1** Post-payment claim (one-tap if wallet==contact & paid, else OTP; attach orders only after verified)
 - [x] **T5.2** Phone + OTP login (existing session mechanism, returning-phone detection at checkout, recycled-number safety)
-- [ ] **T5.3** Guest tracking and escrow actions (high-entropy token hash for read-only status; token + OTP for confirm delivery/dispute)
+- [x] **T5.3** Guest tracking and escrow actions (high-entropy token hash for read-only status; token + OTP for confirm delivery/dispute)
 
 ## PHASE 6: Frontend
 

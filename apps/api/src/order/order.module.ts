@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { OrderService } from './order.service';
 import { OrderController, OrderCronController } from './order.controller';
+import { GuestOrdersService } from './guest-orders.service';
+import { GuestOrdersController } from './guest-orders.controller';
 import { AdminOrderController } from './admin-order.controller';
 import { AdminOrderService } from './admin-order.service';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -20,8 +22,13 @@ import { SmsClient } from '../auth/arkesel.client';
     EmailModule,
     NotificationModule,
   ],
-  controllers: [OrderController, OrderCronController, AdminOrderController],
-  providers: [OrderService, AdminOrderService, SmsClient],
-  exports: [OrderService],
+  controllers: [
+    OrderController,
+    GuestOrdersController,
+    OrderCronController,
+    AdminOrderController,
+  ],
+  providers: [OrderService, GuestOrdersService, AdminOrderService, SmsClient],
+  exports: [OrderService, GuestOrdersService],
 })
 export class OrderModule {}

@@ -254,3 +254,16 @@ _(None yet.)_
   - Returning-phone check returns strictly `{ returning, maskedPhone, prompt }` with zero PII so recycled numbers never reveal addresses or order history prior to fresh OTP verification.
 - **Tests Added:** 2 new tests in `phone-auth.service.spec.ts` (6 total passing).
 - **Deferred:** None.
+
+### T5.3 — Guest tracking and escrow actions
+
+**Goal & Acceptance Criteria:** Implement flag-guarded guest order tracking (`GET /guest/orders/:id`) authorized by high-entropy token (SHA-256 hash stored in `orders.guest_token_hash`) returning read-only status without PII, plus OTP-gated escrow actions (`POST /guest/orders/:id/otp`, `POST /guest/orders/:id/confirm-delivery`, `POST /guest/orders/:id/dispute`) requiring both the tracking token AND a verified `escrow_action` SMS OTP. Reuses the exact same `PaymentsService.releaseEscrowForOrder()` and `ReturnRequest` escrow rules as signed-in orders. Tests prove a forwarded tracking link alone cannot confirm delivery or open a dispute.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/order/dto/guest-order.dto.ts`, `apps/api/src/order/guest-orders.service.ts`, `apps/api/src/order/guest-orders.controller.ts`, `apps/api/src/order/guest-orders.service.spec.ts`, `apps/api/src/order/order.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Added `GET /guest/orders/:id` (read-only status, zero buyer PII) and OTP-gated `POST /guest/orders/:id/otp`, `POST /guest/orders/:id/confirm-delivery`, and `POST /guest/orders/:id/dispute` (all flag-guarded).
+  - Both confirm-delivery and dispute require the high-entropy tracking token AND a verified `escrow_action` SMS OTP; confirm-delivery calls `PaymentsService.releaseEscrowForOrder()` identically to signed-in orders.
+- **Tests Added:** `guest-orders.service.spec.ts` (5 tests).
+- **Deferred:** None.
