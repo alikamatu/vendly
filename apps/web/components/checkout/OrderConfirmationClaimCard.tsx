@@ -14,6 +14,7 @@ import {
 import { guestCheckoutApi, type PaymentStatusResponse } from '@/lib/api/guest-checkout';
 import type { StoredPaymentSession } from '@/components/checkout/GuestCheckoutForm';
 import { useAuth, type User } from '@/lib/contexts/auth-context';
+import { guestCheckoutAnalytics } from '@/lib/guest-checkout/analytics';
 
 export default function OrderConfirmationClaimCard({
   status,
@@ -65,6 +66,10 @@ export default function OrderConfirmationClaimCard({
     setClaimError(null);
     try {
       const res = await guestCheckoutApi.requestClaimOtp(status.paymentId, paymentToken);
+      guestCheckoutAnalytics.trackOnce(`claim:${status.paymentId}`, 'otp_sent', {
+        network: status.network,
+        purpose: 'claim',
+      });
       setOtpRequested(true);
       setOtpInfo(`6-digit code sent to ${res.maskedPhone}`);
     } catch (err: unknown) {
@@ -93,6 +98,16 @@ export default function OrderConfirmationClaimCard({
         ...res.user,
         email: res.user.email ?? '',
       } as User);
+      if (!status.canOneTapClaim) {
+        guestCheckoutAnalytics.trackOnce(`claim:${status.paymentId}`, 'otp_verified', {
+          network: status.network,
+          purpose: 'claim',
+        });
+      }
+      guestCheckoutAnalytics.trackOnce(status.paymentId, 'account_claimed', {
+        network: status.network,
+        verifiedBy: res.verifiedBy,
+      });
       setClaimedCount(res.attachedOrdersCount ?? status.orders.length);
     } catch (err: unknown) {
       setClaimError(

@@ -20,6 +20,7 @@ import {
 } from '@/lib/guest-checkout/waiting-state';
 import OrderConfirmationClaimCard from '@/components/checkout/OrderConfirmationClaimCard';
 import { resolveGuestErrorCopy } from '@/lib/guest-checkout/error-map';
+import { guestCheckoutAnalytics } from '@/lib/guest-checkout/analytics';
 
 function loadPaymentSession(paymentId: string): StoredPaymentSession | null {
   if (typeof window === 'undefined') return null;
@@ -149,6 +150,25 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
     }
   }, [status?.state, session, removeItem]);
 
+  // Emit terminal payment analytics strictly once per paymentId
+  useEffect(() => {
+    if (!status) return;
+    if (status.state === 'paid') {
+      guestCheckoutAnalytics.trackOnce(status.paymentId, 'payment_approved', {
+        network: status.network,
+      });
+    } else if (status.state === 'expired') {
+      guestCheckoutAnalytics.trackOnce(status.paymentId, 'payment_timeout', {
+        network: status.network,
+      });
+    } else if (status.state === 'failed' || status.state === 'cancelled') {
+      guestCheckoutAnalytics.trackOnce(status.paymentId, 'payment_failed', {
+        network: status.network,
+        code: status.failureCode || 'UNKNOWN_PAYMENT_ERROR',
+      });
+    }
+  }, [status]);
+
   const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || otpInput.trim().length < 4 || submittingOtp) return;
@@ -156,6 +176,10 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
     setOtpError(null);
     try {
       const res = await guestCheckoutApi.submitPaymentOtp(paymentId, otpInput.trim(), token);
+      guestCheckoutAnalytics.trackOnce(`payotp:${paymentId}`, 'otp_verified', {
+        network: status?.network ?? null,
+        purpose: 'payment',
+      });
       setOtpInput('');
       setStatus((prev) =>
         prev

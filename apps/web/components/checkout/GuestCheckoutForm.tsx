@@ -18,6 +18,7 @@ import { cartItemKey, type CartItem } from '@/lib/contexts/cart-context';
 import { useAuth, type User } from '@/lib/contexts/auth-context';
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 import { resolveGuestErrorCopy } from '@/lib/guest-checkout/error-map';
+import { guestCheckoutAnalytics } from '@/lib/guest-checkout/analytics';
 
 export interface GuestCheckoutGroup {
   storeLink: string;
@@ -165,6 +166,12 @@ export default function GuestCheckoutForm({
     }
   }, [draft, hydrated, group.storeLink]);
 
+  useEffect(() => {
+    guestCheckoutAnalytics.trackOnce(group.storeLink, 'checkout_started', {
+      network: draft.network,
+    });
+  }, [group.storeLink, draft.network]);
+
   // Regenerate idempotency key if cart items change
   const cartFingerprint = useMemo(
     () => group.items.map((i) => `${cartItemKey(i)}:${i.quantity}`).join('|'),
@@ -193,6 +200,9 @@ export default function GuestCheckoutForm({
       setReturningPrompt(null);
       return;
     }
+    guestCheckoutAnalytics.trackOnce(group.storeLink, 'guest_phone_entered', {
+      network: draft.network,
+    });
     if (lastCheckedPhoneRef.current === contactCheck.e164) return;
     const timer = setTimeout(() => {
       lastCheckedPhoneRef.current = contactCheck.e164;
@@ -230,6 +240,10 @@ export default function GuestCheckoutForm({
     setErrorMessage(null);
     try {
       const res = await guestCheckoutApi.requestPhoneLoginOtp(contactCheck.e164);
+      guestCheckoutAnalytics.trackOnce(`login:${group.storeLink}`, 'otp_sent', {
+        network: draft.network,
+        purpose: 'login',
+      });
       setShowOtpLogin(true);
       setOtpSentMessage(`Code sent to ${res.maskedPhone}`);
     } catch (err: unknown) {
@@ -250,6 +264,10 @@ export default function GuestCheckoutForm({
         contactCheck.e164,
         loginOtpCode.trim(),
       );
+      guestCheckoutAnalytics.trackOnce(`login:${group.storeLink}`, 'otp_verified', {
+        network: draft.network,
+        purpose: 'login',
+      });
       setAuthData(res.access_token, {
         ...res.user,
         email: res.user.email ?? '',
@@ -314,6 +332,10 @@ export default function GuestCheckoutForm({
         };
         sessionStorage.setItem(paymentSessionStorageKey(result.paymentId), JSON.stringify(session));
       }
+
+      guestCheckoutAnalytics.trackOnce(result.paymentId, 'payment_initiated', {
+        network: result.network,
+      });
 
       router.push(`/pay/${result.paymentId}`);
     } catch (err: unknown) {

@@ -320,3 +320,15 @@ _(None yet.)_
   - Wired `resolveGuestErrorCopy` into `GuestCheckoutForm` and `PaymentWaitingClient`.
 - **Tests Added:** `error-map.test.mjs` (2 tests); web `type-check` and `eslint` (0 errors) passed.
 - **Deferred:** None.
+
+### T7.1 — Analytics events
+
+**Goal & Acceptance Criteria:** Emit the 9 funnel events (`checkout_started`, `guest_phone_entered`, `payment_initiated`, `payment_approved`, `payment_failed` with `code` + `network`, `payment_timeout`, `otp_sent`, `otp_verified`, `account_claimed`) including `network` and `deviceClass` while strictly excluding all personal data. Guarantee once-per-action emission via deduplication keys and verify in unit tests.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/web/lib/guest-checkout/analytics.ts`, `apps/web/lib/guest-checkout/analytics.test.mjs`, `apps/web/components/checkout/GuestCheckoutForm.tsx`, `apps/web/components/checkout/PaymentWaitingClient.tsx`, `apps/web/components/checkout/OrderConfirmationClaimCard.tsx`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Implemented `createGuestCheckoutTracker` + `guestCheckoutAnalytics.trackOnce()` emitting all 9 events with `network`, `deviceClass`, and error `code`, stripping any PII keys as defense-in-depth, and deduplicating by `event:actionKey` so re-renders/polls never double-fire.
+- **Tests Added:** `analytics.test.mjs` (2 tests); web `type-check` and `eslint` (0 errors) passed.
+- **Deferred:** None.
