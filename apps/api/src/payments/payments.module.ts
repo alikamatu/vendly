@@ -7,6 +7,7 @@ import { PaystackWebhookController } from './paystack-webhook.controller';
 import { PaymentsService } from './payments.service';
 import { PaymentsRepository } from './payments.repository';
 import { PaymentStateMachineService } from './payment-state-machine.service';
+import { PaystackChargeService } from './paystack-charge.service';
 import paystackConfig from './config/paystack.config';
 
 import { EmailModule } from '../email/email.module';
@@ -36,8 +37,9 @@ import { SmsClient } from '../auth/arkesel.client';
     PaymentsService,
     PaymentsRepository,
     PaymentStateMachineService,
+    PaystackChargeService,
     SmsClient,
   ],
-  exports: [PaymentsService, PaymentStateMachineService],
+  exports: [PaymentsService, PaymentStateMachineService, PaystackChargeService],
 })
 export class PaymentsModule {}

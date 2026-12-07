@@ -13,7 +13,7 @@
 
 ## PHASE 2: Paystack charging
 
-- [ ] **T2.1** Charge service (`PaystackChargeService.chargeMobileMoney()`)
+- [x] **T2.1** Charge service (`PaystackChargeService.chargeMobileMoney()`)
 - [ ] **T2.2** OTP submit (`POST /payments/:id/otp` -> Paystack `/charge/submit_otp`)
 - [ ] **T2.3** Guest checkout endpoint (`POST /checkout/guest`, flag-guarded, idempotent, stock reservation)
 - [ ] **T2.3b** Payment status endpoint (`GET /payments/:id`, token-authorized)

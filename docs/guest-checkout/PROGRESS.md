@@ -82,3 +82,17 @@ _(None yet.)_
   - Allowed `created -> failed` (immediate provider decline) and `awaiting_otp -> paid|failed|expired|cancelled` (reconciliation / timeout) while forbidding `created -> paid` and all backwards transitions.
 - **Tests Added:** `payment-state-machine.service.spec.ts` (51 tests covering all 49 matrix pairs + terminal/validity checks).
 - **Deferred:** None.
+
+### T2.1 — Charge service
+
+**Goal & Acceptance Criteria:** Implement `PaystackChargeService.chargeMobileMoney()` calling Paystack `POST /charge` with `amount` in pesewas, `currency: "GHS"`, `reference`, `email` (or `<digits>@guest.verndly.com` non-routable placeholder), and `mobile_money: { phone, provider }`. Map `pay_offline` → `awaiting_approval` and `send_otp` → `awaiting_otp` (never marking `paid` from initial charge response). Map provider errors to safe internal error codes; provider timeouts return a retryable result without creating a second charge. Cover all statuses and timeout behavior with unit tests.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/paystack-charge.service.ts`, `apps/api/src/payments/paystack-error-mapper.ts`, `apps/api/src/payments/paystack-charge.service.spec.ts`, `apps/api/src/payments/payments.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Implemented `PaystackChargeService.chargeMobileMoney()` and `submitOtp()` calling Paystack `/charge` and `/charge/submit_otp` with amount in pesewas, `GHS`, local 10-digit Ghana phone, network (`mtn|vod|atl`), and non-routable `<digits>@guest.verndly.com` placeholder email when omitted.
+  - Strictly never marks `paid` from initial `/charge` response; immediate `success` maps to `awaiting_approval` with `shouldVerifyImmediately: true`.
+  - Added `paystack-error-mapper.ts` so raw provider errors are never returned to clients; timeouts return retryable `PROVIDER_TIMEOUT` with `nextState: null` (no second charge).
+- **Tests Added:** `paystack-charge.service.spec.ts` (6 tests).
+- **Deferred:** None.
