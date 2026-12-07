@@ -9,14 +9,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { GhMobileNetwork } from '../common/gh-phone';
+import { GhMobileNetwork, maskGhPhone } from '../common/gh-phone';
 import { verifyOpaqueToken } from '../common/opaque-token.util';
 import {
   PaymentState,
   PaymentStateMachineService,
 } from './payment-state-machine.service';
 import { PaystackChargeService } from './paystack-charge.service';
-import { getSafePaymentError } from './paystack-error-mapper';
+import { PaymentErrorCode, getSafePaymentError } from './paystack-error-mapper';
 
 export const MAX_PAYMENT_OTP_ATTEMPTS = 5;
 
@@ -168,6 +168,105 @@ export class GuestPaymentsService {
       state: updated.state as PaymentState,
       displayText: updated.display_text,
       secondsRemaining,
+    };
+  }
+
+  async getPaymentStatus(paymentId: string, accessToken: string | undefined) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        orders: {
+          select: {
+            id: true,
+            status: true,
+            total_amount: true,
+            delivery_fee: true,
+            delivery_method: true,
+            delivery_location: true,
+            buyer_id: true,
+            guest_token_hash: true,
+            items: {
+              select: {
+                product_title: true,
+                quantity: true,
+                price: true,
+                seller: {
+                  select: { store_name: true, store_link: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundException({
+        code: 'PAYMENT_NOT_FOUND',
+        message: 'Payment not found.',
+      });
+    }
+
+    this.assertPaymentAuthorized(payment, accessToken);
+
+    const state = payment.state as PaymentState;
+    const isTerminal = this.stateMachine.isTerminal(state);
+    const secondsRemaining = isTerminal
+      ? 0
+      : Math.max(
+          0,
+          Math.floor((payment.expires_at.getTime() - Date.now()) / 1000),
+        );
+
+    const safeFailure = payment.failure_code
+      ? getSafePaymentError(payment.failure_code as PaymentErrorCode)
+      : state === 'expired'
+        ? getSafePaymentError('APPROVAL_TIMEOUT')
+        : state === 'cancelled'
+          ? getSafePaymentError('PAYMENT_CANCELLED')
+          : null;
+
+    const alreadyClaimed = payment.orders.every((o) => Boolean(o.buyer_id));
+    const canOneTapClaim =
+      state === 'paid' &&
+      !alreadyClaimed &&
+      payment.wallet_phone_e164 === payment.contact_phone_e164;
+
+    return {
+      paymentId: payment.id,
+      reference: payment.reference,
+      state,
+      displayText:
+        payment.display_text ||
+        (safeFailure
+          ? safeFailure.message
+          : 'Waiting for Mobile Money approval...'),
+      secondsRemaining,
+      failureCode: safeFailure?.code ?? null,
+      failureMessage: safeFailure?.message ?? null,
+      amount: Number(payment.amount),
+      currency: payment.currency,
+      network: payment.network as GhMobileNetwork,
+      maskedWalletPhone: maskGhPhone(payment.wallet_phone_e164),
+      maskedContactPhone: maskGhPhone(payment.contact_phone_e164),
+      paidAt: payment.paid_at ? payment.paid_at.toISOString() : null,
+      alreadyClaimed,
+      canOneTapClaim,
+      orders: payment.orders.map((o) => ({
+        orderId: o.id,
+        orderNumber: `ORD-${o.id.slice(-6).toUpperCase()}`,
+        status: o.status,
+        total: Number(o.total_amount),
+        deliveryFee: Number(o.delivery_fee),
+        deliveryMethod: o.delivery_method,
+        deliveryLocation: o.delivery_location,
+        storeName: o.items[0]?.seller?.store_name || 'Verndly seller',
+        items: o.items.map((it) => ({
+          title: it.product_title || 'Item',
+          quantity: it.quantity,
+          price: Number(it.price),
+        })),
+      })),
     };
   }
 }

@@ -130,4 +130,85 @@ describe('GuestPaymentsService.submitPaymentOtp (T2.2)', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(chargeMock.submitOtp).not.toHaveBeenCalled();
   });
+
+  describe('getPaymentStatus (T2.3b)', () => {
+    const guestToken = 'guest_tracking_secret_xyz';
+    const richPayment = {
+      ...basePayment,
+      amount: 120,
+      currency: 'GHS',
+      wallet_phone_e164: '+233241234567',
+      contact_phone_e164: '+233241234567',
+      display_text: 'Check your phone to approve',
+      failure_code: null,
+      paid_at: null,
+      orders: [
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          status: 'AWAITING_PAYMENT',
+          total_amount: 120,
+          delivery_fee: 0,
+          delivery_method: 'PICKUP',
+          delivery_location: 'Store Pickup',
+          buyer_id: null,
+          guest_token_hash: hashOpaqueToken(guestToken),
+          items: [
+            {
+              product_title: 'Sneakers',
+              quantity: 1,
+              price: 120,
+              seller: { store_name: 'Accra Kicks', store_link: 'accra-kicks' },
+            },
+          ],
+        },
+      ],
+    };
+
+    it('rejects unauthenticated or wrong-token reads by id alone', async () => {
+      prismaMock.payment.findUnique.mockResolvedValue(richPayment);
+
+      await expect(
+        service.getPaymentStatus(basePayment.id, undefined),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      await expect(
+        service.getPaymentStatus(basePayment.id, 'guessed-token'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('returns state, displayText, secondsRemaining, and masked phones with valid paymentToken or guestToken', async () => {
+      prismaMock.payment.findUnique.mockResolvedValue({
+        ...richPayment,
+        state: 'paid',
+        paid_at: new Date(),
+      });
+
+      const resByPaymentToken = await service.getPaymentStatus(
+        basePayment.id,
+        rawToken,
+      );
+      expect(resByPaymentToken.state).toBe('paid');
+      expect(resByPaymentToken.secondsRemaining).toBe(0);
+      expect(resByPaymentToken.maskedWalletPhone).toBe('024****567');
+      expect(resByPaymentToken.canOneTapClaim).toBe(true);
+
+      const resByGuestToken = await service.getPaymentStatus(
+        basePayment.id,
+        guestToken,
+      );
+      expect(resByGuestToken.paymentId).toBe(basePayment.id);
+    });
+
+    it('returns safe failure message for failed payments', async () => {
+      prismaMock.payment.findUnique.mockResolvedValue({
+        ...richPayment,
+        state: 'failed',
+        failure_code: 'INSUFFICIENT_BALANCE',
+      });
+
+      const res = await service.getPaymentStatus(basePayment.id, rawToken);
+      expect(res.failureCode).toBe('INSUFFICIENT_BALANCE');
+      expect(res.failureMessage).toContain('Mobile Money balance');
+    });
+  });
 });

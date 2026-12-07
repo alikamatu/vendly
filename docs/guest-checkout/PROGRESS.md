@@ -123,3 +123,16 @@ _(None yet.)_
   - Rejected client price tampering via `expectedUnitPrice` / `expectedTotal` checks (`PRICE_MISMATCH`) while always charging authoritative DB totals.
 - **Tests Added:** `guest-checkout.service.spec.ts` (6 tests).
 - **Deferred:** None.
+
+### T2.3b — Payment status endpoint
+
+**Goal & Acceptance Criteria:** Implement `GET /payments/:id` (flag-guarded, authorized strictly by `x-payment-token`, `x-guest-token`, or `?token=` matching the SHA-256 hash in DB, never by id alone). Returns `state`, `displayText`, `secondsRemaining`, safe mapped `failureCode`/`failureMessage`, masked phones, and order summary (including `canOneTapClaim` when paid and wallet phone equals contact phone). Tests prove another buyer's payment cannot be read by guessing ids.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/guest-payments.service.ts`, `apps/api/src/payments/guest-payments.controller.ts`, `apps/api/src/payments/guest-payments.service.spec.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Added `GET /payments/:id` gated by `GuestCheckoutEnabledGuard`, `ParseUUIDPipe`, and constant-time token verification (`x-payment-token`, `x-guest-token`, or `?token=`).
+  - Returns `state`, `displayText`, `secondsRemaining`, mapped `failureCode`/`failureMessage`, masked phones (`024****567`), `canOneTapClaim`, and order item summaries.
+- **Tests Added:** 3 new tests in `guest-payments.service.spec.ts` (7 total passing).
+- **Deferred:** None.
