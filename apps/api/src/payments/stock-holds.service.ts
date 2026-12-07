@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { syncProductQuantity } from '../category/catalog-apply';
@@ -16,8 +17,79 @@ export interface ReserveItemInput {
 @Injectable()
 export class StockHoldsService {
   private readonly logger = new Logger(StockHoldsService.name);
+  private sweeping = false;
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Sweeps orphaned HELD stock reservations whose expires_at has passed.
+   * Restores inventory atomically and cancels unpaid AWAITING_PAYMENT orders.
+   */
+  @Cron(CronExpression.EVERY_MINUTE)
+  async sweepOrphanedHolds(): Promise<{
+    released: number;
+    ordersAffected: number;
+  }> {
+    if (this.sweeping) {
+      return { released: 0, ordersAffected: 0 };
+    }
+    this.sweeping = true;
+    try {
+      const now = new Date();
+      const expiredHolds = await this.prisma.stockHold.findMany({
+        where: {
+          status: 'HELD',
+          expires_at: { lte: now },
+        },
+        include: {
+          order: { select: { id: true, status: true } },
+        },
+        take: 200,
+      });
+
+      if (expiredHolds.length === 0) {
+        return { released: 0, ordersAffected: 0 };
+      }
+
+      const releasableOrderIds = Array.from(
+        new Set(
+          expiredHolds
+            .filter(
+              (h) =>
+                h.order &&
+                !['PAID', 'COMPLETED', 'DELIVERED'].includes(
+                  h.order.status.toUpperCase(),
+                ),
+            )
+            .map((h) => h.order_id),
+        ),
+      );
+
+      if (releasableOrderIds.length === 0) {
+        return { released: 0, ordersAffected: 0 };
+      }
+
+      const released = await this.releaseForOrders(
+        releasableOrderIds,
+        'orphan_hold_sweep',
+      );
+
+      await this.prisma.order.updateMany({
+        where: {
+          id: { in: releasableOrderIds },
+          status: 'AWAITING_PAYMENT',
+        },
+        data: { status: 'CANCELLED' },
+      });
+
+      this.logger.log(
+        `Swept ${released} orphaned stock hold(s) across ${releasableOrderIds.length} order(s)`,
+      );
+      return { released, ordersAffected: releasableOrderIds.length };
+    } finally {
+      this.sweeping = false;
+    }
+  }
 
   /**
    * Atomically decrements inventory and creates HELD StockHold rows inside an

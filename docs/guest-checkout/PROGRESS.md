@@ -164,3 +164,16 @@ _(None yet.)_
   - Paystack verify has the final word: `success` recovers lost webhooks via `PaymentsService.handleGuestChargeSuccess`, `failed`/`reversed` transitions to `failed`, and `abandoned`/pending/404 past expiry transitions to `expired` and releases stock holds.
 - **Tests Added:** `payment-reconciliation.service.spec.ts` (3 tests).
 - **Deferred:** None.
+
+### T3.3 — Stock holds
+
+**Goal & Acceptance Criteria:** Complete stock-hold lifecycle by adding a per-minute orphan release cron (`StockHoldsService.sweepOrphanedHolds()`) that sweeps expired `HELD` rows, restores inventory idempotently, and marks abandoned `AWAITING_PAYMENT` orders `CANCELLED`. Add unit tests proving concurrent checkouts for the last item produce strictly one winner, double-release is idempotent, converted holds are never swept, and orphaned holds are recovered.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/stock-holds.service.ts`, `apps/api/src/payments/stock-holds.service.spec.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Added `@Cron(CronExpression.EVERY_MINUTE)` `sweepOrphanedHolds()` with re-entrancy guard to recover abandoned `HELD` reservations and cancel unpaid expired orders while skipping `PAID`/`DELIVERED`/`COMPLETED` orders.
+  - Verified concurrent checkout race for the last 1 unit yields strictly 1 winner and 1 `OUT_OF_STOCK` rejection, and double-release is strictly idempotent.
+- **Tests Added:** `stock-holds.service.spec.ts` (3 tests).
+- **Deferred:** None.
