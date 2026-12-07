@@ -20,6 +20,37 @@ export class PaymentsRepository {
     });
   }
 
+  async findGuestPaymentByReference(reference: string) {
+    if (!this.prisma.payment) return null;
+    return this.prisma.payment.findUnique({
+      where: { reference },
+      include: {
+        orders: {
+          include: {
+            transaction: true,
+          },
+        },
+      },
+    });
+  }
+
+  async updateGuestPayment(
+    id: string,
+    data: {
+      state?: string;
+      provider_ref?: string | null;
+      failure_code?: string | null;
+      display_text?: string | null;
+      paid_at?: Date | null;
+      refund_ref?: string | null;
+    },
+  ) {
+    return this.prisma.payment.update({
+      where: { id },
+      data,
+    });
+  }
+
   async updateTransactionStatus(
     id: string,
     status: string,
@@ -93,35 +124,54 @@ export class PaymentsRepository {
         return;
       }
 
-      // 2. Deduct inventory safely (never allow stock to drop below 0)
-      for (const item of order.items) {
-        if (item.variant_id) {
-          const updatedVar = await tx.productVariant.updateMany({
+      // 2. If stock was already reserved via StockHold rows (guest checkout),
+      //    convert HELD holds -> CONVERTED instead of double-deducting inventory.
+      const existingHolds = tx.stockHold
+        ? await tx.stockHold.findMany({
             where: {
-              id: item.variant_id,
-              quantity_available: { gte: item.quantity },
+              order_id: orderId,
+              status: { in: ['HELD', 'CONVERTED'] },
             },
-            data: { quantity_available: { decrement: item.quantity } },
-          });
-          if (updatedVar.count === 0) {
-            await tx.productVariant.update({
-              where: { id: item.variant_id },
-              data: { quantity_available: 0 },
+            select: { id: true, status: true },
+          })
+        : [];
+
+      if (existingHolds.length > 0) {
+        await tx.stockHold.updateMany({
+          where: { order_id: orderId, status: 'HELD' },
+          data: { status: 'CONVERTED' },
+        });
+      } else {
+        // Legacy flow without pre-checkout holds: deduct inventory safely now.
+        for (const item of order.items) {
+          if (item.variant_id) {
+            const updatedVar = await tx.productVariant.updateMany({
+              where: {
+                id: item.variant_id,
+                quantity_available: { gte: item.quantity },
+              },
+              data: { quantity_available: { decrement: item.quantity } },
             });
-          }
-        } else if (item.product_id) {
-          const updatedProd = await tx.product.updateMany({
-            where: {
-              id: item.product_id,
-              quantity_available: { gte: item.quantity },
-            },
-            data: { quantity_available: { decrement: item.quantity } },
-          });
-          if (updatedProd.count === 0) {
-            await tx.product.update({
-              where: { id: item.product_id },
-              data: { quantity_available: 0 },
+            if (updatedVar.count === 0) {
+              await tx.productVariant.update({
+                where: { id: item.variant_id },
+                data: { quantity_available: 0 },
+              });
+            }
+          } else if (item.product_id) {
+            const updatedProd = await tx.product.updateMany({
+              where: {
+                id: item.product_id,
+                quantity_available: { gte: item.quantity },
+              },
+              data: { quantity_available: { decrement: item.quantity } },
             });
+            if (updatedProd.count === 0) {
+              await tx.product.update({
+                where: { id: item.product_id },
+                data: { quantity_available: 0 },
+              });
+            }
           }
         }
       }

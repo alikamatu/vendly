@@ -20,6 +20,14 @@ import { Actor, AuditLogService } from '../audit/audit-log.service';
 import { OrderEventsService } from '../events/order-events.service';
 import { NotificationService } from '../notification/notification.service';
 import { SmsClient } from '../auth/arkesel.client';
+import { maskGhPhone } from '../common/gh-phone';
+import {
+  PaymentState,
+  PaymentStateMachineService,
+} from './payment-state-machine.service';
+import { StockHoldsService } from './stock-holds.service';
+import { isGuestPlaceholderEmail } from './paystack-charge.service';
+import { mapPaystackErrorMessage } from './paystack-error-mapper';
 
 interface PaymentProvider {
   initializeTransaction(dto: InitializePaymentDto): Promise<any>;
@@ -43,6 +51,8 @@ export class PaymentsService {
     @Inject(paystackConfig.KEY)
     private readonly paystackCfg: ConfigType<typeof paystackConfig>,
     @Optional() private readonly sms?: SmsClient,
+    @Optional() private readonly stateMachine?: PaymentStateMachineService,
+    @Optional() private readonly stockHolds?: StockHoldsService,
   ) {}
 
   private getProvider(provider = 'PAYSTACK'): PaymentProvider {
@@ -248,6 +258,16 @@ export class PaymentsService {
       return;
     }
 
+    // Check if this charge belongs to a direct guest Mobile Money Payment first
+    const guestPayment =
+      typeof this.paymentsRepository.findGuestPaymentByReference === 'function'
+        ? await this.paymentsRepository.findGuestPaymentByReference(reference)
+        : null;
+    if (guestPayment) {
+      await this.handleGuestChargeSuccess(guestPayment, data);
+      return;
+    }
+
     const transaction =
       await this.paymentsRepository.findTransactionByReference(reference);
 
@@ -295,6 +315,24 @@ export class PaymentsService {
       return;
     }
 
+    // Verify amount and currency match before marking paid
+    if (data?.amount != null) {
+      const expectedPesewas = Math.round(Number(transaction.amount) * 100);
+      const paidPesewas = Math.round(Number(data.amount));
+      if (Math.abs(paidPesewas - expectedPesewas) > 1) {
+        this.logger.error(
+          `[cid=${transaction.order_id}] Amount mismatch for ${reference}: expected=${expectedPesewas}p got=${paidPesewas}p`,
+        );
+        return;
+      }
+    }
+    if (data?.currency && String(data.currency).toUpperCase() !== 'GHS') {
+      this.logger.error(
+        `[cid=${transaction.order_id}] Currency mismatch for ${reference}: expected=GHS got=${data.currency}`,
+      );
+      return;
+    }
+
     await this.settlePaidOrder(
       transaction.order_id,
       transaction.id,
@@ -304,6 +342,324 @@ export class PaymentsService {
 
     this.logger.log(
       `Transaction and Order updated successfully for reference: ${reference}`,
+    );
+  }
+
+  /**
+   * Handles verified Paystack charge.success (from webhook or verify endpoint)
+   * for a guest Mobile Money Payment record. Verifies amount + currency,
+   * transitions payment state, converts stock holds, settles escrow identically
+   * to signed-in orders, and sends receipt SMS + seller notifications.
+   */
+  async handleGuestChargeSuccess(
+    payment: {
+      id: string;
+      reference: string;
+      amount: Prisma.Decimal | number | string;
+      currency: string;
+      state: string;
+      contact_phone_e164: string;
+      wallet_phone_e164: string;
+      provider_ref?: string | null;
+      orders: Array<{
+        id: string;
+        status: string;
+        total_amount: Prisma.Decimal | number | string;
+        transaction: { id: string; reference: string; status: string } | null;
+      }>;
+    },
+    data: {
+      id?: string | number;
+      reference?: string;
+      amount?: number;
+      currency?: string;
+    },
+  ): Promise<{
+    outcome:
+      | 'settled'
+      | 'already_paid'
+      | 'amount_mismatch'
+      | 'currency_mismatch'
+      | 'late_refunded'
+      | 'duplicate_refunded';
+    refundRef?: string;
+  }> {
+    const providerRef =
+      data?.id != null ? String(data.id) : payment.provider_ref || undefined;
+    const expectedPesewas = Math.round(Number(payment.amount) * 100);
+    const paidPesewas = Math.round(Number(data?.amount ?? 0));
+
+    if (Math.abs(paidPesewas - expectedPesewas) > 1) {
+      this.logger.error(
+        `[cid=${payment.id}] Guest payment amount mismatch ref=${payment.reference}: expected=${expectedPesewas}p got=${paidPesewas}p`,
+      );
+      return { outcome: 'amount_mismatch' };
+    }
+
+    const paidCurrency = String(data?.currency || 'GHS').toUpperCase();
+    if (paidCurrency !== payment.currency.toUpperCase()) {
+      this.logger.error(
+        `[cid=${payment.id}] Guest payment currency mismatch ref=${payment.reference}: expected=${payment.currency} got=${paidCurrency}`,
+      );
+      return { outcome: 'currency_mismatch' };
+    }
+
+    if (payment.state === 'paid') {
+      // If a DIFFERENT provider_ref hit an already-paid payment, refund the extra charge (T3.4).
+      if (
+        providerRef &&
+        payment.provider_ref &&
+        providerRef !== payment.provider_ref
+      ) {
+        const refundRef = await this.issueAutomaticPaystackRefund({
+          correlationId: payment.id,
+          paystackTransactionRef: providerRef,
+          amountGhs: Number(payment.amount),
+          reason: 'Duplicate payment received for already paid order',
+          contactPhoneE164: payment.contact_phone_e164,
+          orderId: payment.orders[0]?.id,
+          transactionId: payment.orders[0]?.transaction?.id,
+        });
+        return { outcome: 'duplicate_refunded', refundRef };
+      }
+      this.logger.log(
+        `[cid=${payment.id}] Guest payment already paid ref=${payment.reference}; ignoring replay`,
+      );
+      return { outcome: 'already_paid' };
+    }
+
+    // Late approval after expiry/cancellation (T3.4): check if stock can still be acquired
+    if (
+      payment.state === 'expired' ||
+      payment.state === 'failed' ||
+      payment.state === 'cancelled'
+    ) {
+      let allStockReacquired = true;
+      if (this.stockHolds) {
+        for (const ord of payment.orders) {
+          const ok = await this.stockHolds.tryReacquireForLatePayment(ord.id);
+          if (!ok) {
+            allStockReacquired = false;
+            break;
+          }
+        }
+      } else {
+        allStockReacquired = false;
+      }
+
+      if (!allStockReacquired) {
+        const refundRef = await this.issueAutomaticPaystackRefund({
+          correlationId: payment.id,
+          paystackTransactionRef: providerRef || payment.reference,
+          amountGhs: Number(payment.amount),
+          reason:
+            'Late Mobile Money approval after order expired and stock sold out',
+          contactPhoneE164: payment.contact_phone_e164,
+          orderId: payment.orders[0]?.id,
+          transactionId: payment.orders[0]?.transaction?.id,
+        });
+        await this.paymentsRepository.updateGuestPayment(payment.id, {
+          refund_ref: refundRef,
+        });
+        return { outcome: 'late_refunded', refundRef };
+      }
+      // Stock was successfully re-acquired: fall through and settle cleanly!
+    } else if (this.stateMachine) {
+      this.stateMachine.transition(
+        payment.state as PaymentState,
+        'paid',
+        payment.id,
+      );
+    }
+
+    await this.paymentsRepository.updateGuestPayment(payment.id, {
+      state: 'paid',
+      paid_at: new Date(),
+      ...(providerRef ? { provider_ref: providerRef } : {}),
+      display_text: 'Payment confirmed.',
+    });
+
+    // Settle every linked order through the exact same escrow/ledger/seller pipeline
+    for (const ord of payment.orders) {
+      if (this.stockHolds) {
+        await this.stockHolds.convertForOrder(ord.id);
+      }
+      if (ord.transaction && ord.transaction.status !== 'SUCCESS') {
+        await this.settlePaidOrder(
+          ord.id,
+          ord.transaction.id,
+          providerRef,
+          ord.transaction.reference,
+        );
+      }
+    }
+
+    // Send buyer receipt SMS (masked phone in logs)
+    if (this.sms && payment.contact_phone_e164) {
+      const orderNums = payment.orders
+        .map((o) => `ORD-${o.id.slice(-6).toUpperCase()}`)
+        .join(', ');
+      const amountFormatted = Number(payment.amount).toFixed(2);
+      const webBase = (
+        process.env.FRONTEND_URL || 'https://verndly.com'
+      ).replace(/\/+$/, '');
+      const trackUrl = `${webBase}/pay/${payment.id}`;
+      const smsBody =
+        `Verndly: Payment of GH₵${amountFormatted} received for ${orderNums}. ` +
+        `Funds are protected in escrow. Track your order: ${trackUrl}`;
+      this.sms
+        .sendSms(payment.contact_phone_e164, smsBody)
+        .catch((err) =>
+          this.logger.error(
+            `[cid=${payment.id}] Failed to send receipt SMS to ${maskGhPhone(payment.contact_phone_e164)}: ${err}`,
+          ),
+        );
+    }
+
+    this.logger.log(
+      `[cid=${payment.id}] Guest payment settled orders=${payment.orders.length} phone=${maskGhPhone(payment.contact_phone_e164)}`,
+    );
+
+    return { outcome: 'settled' };
+  }
+
+  async issueAutomaticPaystackRefund(params: {
+    correlationId: string;
+    paystackTransactionRef: string;
+    amountGhs: number;
+    reason: string;
+    contactPhoneE164?: string | null;
+    orderId?: string;
+    transactionId?: string;
+  }): Promise<string> {
+    const refundRef = `AUTOREF_${Date.now()}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    let providerRef: string | undefined;
+
+    try {
+      const response = await firstValueFrom(
+        this.httpService.post('/refund', {
+          transaction: params.paystackTransactionRef,
+          amount: Math.round(params.amountGhs * 100),
+          customer_note: params.reason,
+          merchant_note: params.reason,
+        }),
+      );
+      providerRef =
+        response?.data?.data?.id?.toString() ||
+        response?.data?.data?.reference ||
+        refundRef;
+      this.logger.log(
+        `[cid=${params.correlationId}] Automatic Paystack refund issued ref=${refundRef} providerRef=${providerRef}`,
+      );
+    } catch (err: unknown) {
+      this.logger.error(
+        `[cid=${params.correlationId}] Automatic Paystack refund API error ref=${refundRef}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      providerRef = `PENDING_MANUAL_${refundRef}`;
+    }
+
+    if (params.orderId && params.transactionId) {
+      await this.paymentsRepository
+        .createRefund({
+          order_id: params.orderId,
+          transaction_id: params.transactionId,
+          reference: refundRef,
+          amount: params.amountGhs,
+          status: providerRef?.startsWith('PENDING_MANUAL_')
+            ? 'PENDING'
+            : 'SUCCESS',
+          reason: params.reason,
+          provider: 'PAYSTACK',
+          provider_ref: providerRef,
+          customer_note: params.reason,
+          merchant_note: params.reason,
+        })
+        .catch((err) =>
+          this.logger.error(
+            `[cid=${params.correlationId}] Failed to record automatic refund ${refundRef}: ${err}`,
+          ),
+        );
+    }
+
+    if (this.sms && params.contactPhoneE164) {
+      const amountStr = params.amountGhs.toFixed(2);
+      this.sms
+        .sendSms(
+          params.contactPhoneE164,
+          `Verndly: Your payment of GH₵${amountStr} could not be applied (${params.reason}). An automatic refund (ref ${refundRef}) has been initiated to your Mobile Money wallet.`,
+        )
+        .catch((err) =>
+          this.logger.error(
+            `[cid=${params.correlationId}] Failed to send refund SMS to ${maskGhPhone(params.contactPhoneE164)}: ${err}`,
+          ),
+        );
+    }
+
+    return providerRef || refundRef;
+  }
+
+  async handleGuestChargeFailure(
+    payment: {
+      id: string;
+      reference: string;
+      state: string;
+      orders: Array<{
+        id: string;
+        transaction: { id: string } | null;
+      }>;
+    },
+    rawReason?: string | null,
+    targetState: 'failed' | 'expired' | 'cancelled' = 'failed',
+  ): Promise<void> {
+    if (
+      this.stateMachine &&
+      this.stateMachine.isTerminal(payment.state as PaymentState)
+    ) {
+      return;
+    }
+
+    const mapped = mapPaystackErrorMessage(rawReason);
+    const failureCode =
+      targetState === 'expired'
+        ? 'APPROVAL_TIMEOUT'
+        : targetState === 'cancelled'
+          ? 'PAYMENT_CANCELLED'
+          : mapped.code;
+
+    const nextState = this.stateMachine
+      ? this.stateMachine.transition(
+          payment.state as PaymentState,
+          targetState,
+          payment.id,
+        )
+      : targetState;
+
+    await this.paymentsRepository.updateGuestPayment(payment.id, {
+      state: nextState,
+      failure_code: failureCode,
+      display_text: mapped.message,
+    });
+
+    const orderIds = payment.orders.map((o) => o.id);
+    for (const ord of payment.orders) {
+      if (ord.transaction) {
+        await this.paymentsRepository.updateTransactionStatus(
+          ord.transaction.id,
+          'FAILED',
+        );
+      }
+      await this.paymentsRepository.updateOrderStatus(ord.id, 'CANCELLED');
+    }
+
+    if (this.stockHolds) {
+      await this.stockHolds.releaseForOrders(
+        orderIds,
+        `payment_${nextState}:${failureCode}`,
+      );
+    }
+
+    this.logger.log(
+      `[cid=${payment.id}] Guest payment transitioned to ${nextState} code=${failureCode}`,
     );
   }
 
@@ -465,8 +821,8 @@ export class PaymentsService {
       currency: null,
     });
 
-    // 1. Buyer order confirmation & payment receipt
-    if (order.buyer?.email) {
+    // 1. Buyer order confirmation & payment receipt (never mail placeholder guest emails)
+    if (order.buyer?.email && !isGuestPlaceholderEmail(order.buyer.email)) {
       this.emailService
         .sendOrderConfirmation(order.buyer.email, buyerOrder)
         .catch((err) =>
@@ -506,6 +862,19 @@ export class PaymentsService {
 
   private async processChargeFailed(data: any) {
     const reference = data.reference;
+    const guestPayment =
+      typeof this.paymentsRepository.findGuestPaymentByReference === 'function'
+        ? await this.paymentsRepository.findGuestPaymentByReference(reference)
+        : null;
+    if (guestPayment) {
+      await this.handleGuestChargeFailure(
+        guestPayment,
+        data?.gateway_response || data?.message,
+        'failed',
+      );
+      return;
+    }
+
     const transaction =
       await this.paymentsRepository.findTransactionByReference(reference);
     if (transaction && transaction.status !== 'FAILED') {

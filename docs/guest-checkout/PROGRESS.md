@@ -136,3 +136,18 @@ _(None yet.)_
   - Returns `state`, `displayText`, `secondsRemaining`, mapped `failureCode`/`failureMessage`, masked phones (`024****567`), `canOneTapClaim`, and order item summaries.
 - **Tests Added:** 3 new tests in `guest-payments.service.spec.ts` (7 total passing).
 - **Deferred:** None.
+
+### T3.1 — Webhook handler
+
+**Goal & Acceptance Criteria:** Extend `POST /webhooks/paystack` to verify `x-paystack-signature` (HMAC-SHA512 over raw body), deduplicate events atomically, verify paid `amount` (pesewas) and `currency` (`GHS`) against the `Payment`/`Transaction`, transition guest payments through `PaymentStateMachineService`, convert stock holds to sold without double-deducting inventory, invoke the exact same escrow settlement (`settlePaidOrder`) for every linked order, send a buyer receipt SMS, notify sellers, and release stock holds on `charge.failed`. Tests cover invalid signature, replayed event, amount mismatch, event before client polls, unknown reference, and failure handling.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/payments.repository.ts`, `apps/api/src/payments/payments.service.ts`, `apps/api/src/payments/paystack-webhook.spec.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Extended `POST /webhooks/paystack` (`PaymentsService.handleWebhook`) to verify paid amount (pesewas) and currency (`GHS`) before settling both guest `Payment` and signed-in `Transaction` flows.
+  - Updated `PaymentsRepository.finalizeOrderInventory` to detect `StockHold` rows and convert `HELD -> CONVERTED` without double-deducting stock.
+  - Guest orders flow through the exact same `settlePaidOrder` escrow/ledger/seller-notification pipeline, plus buyer receipt SMS with masked logging and placeholder-email suppression.
+  - `charge.failed` transitions guest payments to `failed` with safe mapped `failure_code`, cancels unpaid orders, and releases stock holds.
+- **Tests Added:** `paystack-webhook.spec.ts` (6 tests); verified `payments-admin.spec.ts` (6 tests) still passing.
+- **Deferred:** None.
