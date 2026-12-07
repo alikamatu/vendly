@@ -38,6 +38,8 @@ import {
   buildGuestPlaceholderEmail,
 } from './paystack-charge.service';
 import { STOCK_HOLD_TTL_MS, StockHoldsService } from './stock-holds.service';
+import { Optional } from '@nestjs/common';
+import { GuestAbuseControlService } from './guest-abuse-control.service';
 import { GuestCheckoutDto } from './dto/guest-checkout.dto';
 
 export const MOMO_PROMPT_TTL_MS = 180 * 1000;
@@ -75,6 +77,7 @@ export class GuestCheckoutService {
     private readonly paystackCharge: PaystackChargeService,
     private readonly stockHolds: StockHoldsService,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @Optional() private readonly abuseControl?: GuestAbuseControlService,
   ) {}
 
   private idemCacheKey(key: string): string {
@@ -84,6 +87,7 @@ export class GuestCheckoutService {
   async checkout(
     dto: GuestCheckoutDto,
     idempotencyKeyRaw: string | undefined,
+    context?: { ip?: string; deviceId?: string },
   ): Promise<GuestCheckoutResponse> {
     const idempotencyKey = (idempotencyKeyRaw || '').trim();
     if (!idempotencyKey || idempotencyKey.length < 8) {
@@ -356,6 +360,18 @@ export class GuestCheckoutService {
         code: 'PRICE_MISMATCH',
         message:
           'Your order total changed while checking out. Please review your summary and try again.',
+      });
+    }
+
+    // Enforce abuse controls (velocity CAPTCHA, wallet failure cooldown, optional first-order cap)
+    if (this.abuseControl) {
+      await this.abuseControl.assertAllowed({
+        contactPhoneE164: contactPhoneRes.e164,
+        walletPhoneE164: walletPhoneRes.e164,
+        amountGhs: grandTotal.toNumber(),
+        ip: context?.ip,
+        deviceId: context?.deviceId,
+        captchaToken: dto.captchaToken,
       });
     }
 

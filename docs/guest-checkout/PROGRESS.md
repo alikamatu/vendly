@@ -214,3 +214,16 @@ _(None yet.)_
   - Implemented `OtpService` with 6-digit `randomInt`, 5-minute TTL, bcrypt hashing at rest, atomic `consumed_at` single-use verification, max 5 attempts lockout, 45s default resend cooldown (configurable 30–60s via `OTP_RESEND_COOLDOWN_SECONDS`), per-phone/IP/device rate limits, Ghana `+233`-only enforcement, and WebOTP format (`Your Verndly code is 123456. @verndly.com #123456`).
 - **Tests Added:** `otp.service.spec.ts` (6 tests covering WebOTP format, bcrypt hash, single-use replay block, cooldown, expiry, 5-attempt lockout, non-Ghana rejection).
 - **Deferred:** None.
+
+### T4.3 — Abuse controls
+
+**Goal & Acceptance Criteria:** Implement `GuestAbuseControlService` with env-configurable thresholds: (1) velocity-gated invisible CAPTCHA hook activating only after `GUEST_CAPTCHA_VELOCITY_THRESHOLD` attempts in the window, (2) repeated failed-charge cooldown per wallet (`GUEST_WALLET_FAIL_THRESHOLD` / `GUEST_WALLET_FAIL_WINDOW_MINUTES`), and (3) optional first guest order value cap (`GUEST_FIRST_ORDER_CAP_GHS`). Every block returns a stable code and calm, non-accusatory message. Wire into `GuestCheckoutService` and cover all controls with unit tests.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/guest-abuse-control.service.ts`, `apps/api/src/payments/guest-abuse-control.service.spec.ts`, `apps/api/src/payments/guest-checkout.service.ts`, `apps/api/src/payments/guest-checkout.controller.ts`, `apps/api/src/payments/payments.module.ts`, `apps/api/.env.example`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Implemented env-configurable `GuestAbuseControlService` with velocity-gated CAPTCHA (`GUEST_CAPTCHA_VELOCITY_THRESHOLD`), repeated failed-charge wallet cooldown (`GUEST_WALLET_FAIL_THRESHOLD`, `GUEST_WALLET_FAIL_WINDOW_MINUTES`), and optional first guest order cap (`GUEST_FIRST_ORDER_CAP_GHS`, 0 = off).
+  - All rejection messages are calm and non-accusatory with stable error codes (`CAPTCHA_REQUIRED`, `CAPTCHA_INVALID`, `WALLET_COOLDOWN`, `GUEST_FIRST_ORDER_CAP_EXCEEDED`).
+- **Tests Added:** `guest-abuse-control.service.spec.ts` (3 tests); verified `guest-checkout.service.spec.ts` (6 tests).
+- **Deferred:** None.
