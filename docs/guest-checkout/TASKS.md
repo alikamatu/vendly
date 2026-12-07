@@ -28,7 +28,7 @@
 ## PHASE 4: SMS and OTP
 
 - [x] **T4.1** SMS service (provider-agnostic interface, primary + fallback Ghana SMS adapters, retry/backoff, delivery logs)
-- [ ] **T4.2** OTP service (6-digit, 5m TTL, hashed at rest, max 5 attempts, 30-60s cooldown, rate limits, WebOTP format)
+- [x] **T4.2** OTP service (6-digit, 5m TTL, hashed at rest, max 5 attempts, 30-60s cooldown, rate limits, WebOTP format)
 - [ ] **T4.3** Abuse controls (velocity-gated CAPTCHA hook, repeated failed charge block, optional first guest order cap)
 
 ## PHASE 5: Account claim and access

@@ -202,3 +202,15 @@ _(None yet.)_
   - Created global `SmsModule` with `SmsProviderAdapter` interface, `ArkeselSmsAdapter` (primary), `HubtelSmsAdapter` (optional fallback), exponential backoff retry, automatic failover, and `sms_delivery_logs` persistence storing masked phone (`024****567`) only.
 - **Tests Added:** `sms-gateway.service.spec.ts` (3 tests).
 - **Deferred:** None.
+
+### T4.2 — OTP service
+
+**Goal & Acceptance Criteria:** Implement `OtpService` issuing 6-digit OTP challenges with 5-minute TTL, bcrypt hash at rest in `otp_challenges`, max 5 attempts per challenge, 45s resend cooldown (30–60s), per-phone / per-IP / per-device rate limits, restricted strictly to `+233` numbers by default, formatted for WebOTP (`Your Verndly code is 123456. @verndly.com #123456`). Cover expiry, attempt lockout, resend cooldown, replay of a consumed code, and non-Ghana number rejection in unit tests.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/sms/otp.service.ts`, `apps/api/src/sms/otp.service.spec.ts`, `apps/api/src/sms/sms.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Implemented `OtpService` with 6-digit `randomInt`, 5-minute TTL, bcrypt hashing at rest, atomic `consumed_at` single-use verification, max 5 attempts lockout, 45s default resend cooldown (configurable 30–60s via `OTP_RESEND_COOLDOWN_SECONDS`), per-phone/IP/device rate limits, Ghana `+233`-only enforcement, and WebOTP format (`Your Verndly code is 123456. @verndly.com #123456`).
+- **Tests Added:** `otp.service.spec.ts` (6 tests covering WebOTP format, bcrypt hash, single-use replay block, cooldown, expiry, 5-attempt lockout, non-Ghana rejection).
+- **Deferred:** None.

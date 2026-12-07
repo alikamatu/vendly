@@ -9,6 +9,7 @@ import {
   SMS_PRIMARY_ADAPTER,
   SmsGatewayService,
 } from './sms-gateway.service';
+import { OtpService } from './otp.service';
 
 @Global()
 @Module({
@@ -26,7 +27,8 @@ import {
       useExisting: HubtelSmsAdapter,
     },
     SmsGatewayService,
+    OtpService,
   ],
-  exports: [SmsGatewayService, SmsClient],
+  exports: [SmsGatewayService, SmsClient, OtpService],
 })
 export class SmsModule {}
