@@ -5,13 +5,20 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
-import { maskGhPhone } from '../common/gh-phone';
+import { maskGhPhone, normalizeGhPhone } from '../common/gh-phone';
 import { verifyOpaqueToken } from '../common/opaque-token.util';
 import { OtpService } from '../sms/otp.service';
-import { ClaimGuestAccountDto, RequestClaimOtpDto } from './dto/phone-auth.dto';
+import {
+  CheckPhoneDto,
+  ClaimGuestAccountDto,
+  RequestClaimOtpDto,
+  RequestPhoneLoginOtpDto,
+  VerifyPhoneLoginOtpDto,
+} from './dto/phone-auth.dto';
 
 export interface AuthSessionResponse {
   access_token: string;
@@ -188,6 +195,115 @@ export class PhoneAuthService {
       ...this.buildSessionResponse(user),
       attachedOrdersCount: attached.count,
       verifiedBy: verifiedByPayment ? 'payment' : 'otp',
+    };
+  }
+
+  /**
+   * Returning-phone check for checkout UX.
+   * Recycled-number safe: NEVER returns name, email, saved addresses, or orders.
+   * Returns only a boolean + neutral prompt inviting optional OTP sign-in.
+   */
+  async checkReturningPhone(dto: CheckPhoneDto): Promise<{
+    returning: boolean;
+    maskedPhone: string;
+    prompt: string | null;
+  }> {
+    const parsed = normalizeGhPhone(dto.phone);
+    if (!parsed.ok) {
+      throw new BadRequestException({
+        code: parsed.error.code,
+        message: parsed.error.message,
+      });
+    }
+
+    const existing = await this.prisma.user.findUnique({
+      where: { phone_e164: parsed.e164 },
+      select: { id: true, phone_verified_at: true, is_suspended: true },
+    });
+
+    const returning = Boolean(
+      existing && existing.phone_verified_at && !existing.is_suspended,
+    );
+
+    return {
+      returning,
+      maskedPhone: maskGhPhone(parsed.e164),
+      prompt: returning
+        ? 'Welcome back. Get a code to see your saved details'
+        : null,
+    };
+  }
+
+  async requestPhoneLoginOtp(
+    dto: RequestPhoneLoginOtpDto,
+    ctx?: { ip?: string; deviceId?: string },
+  ) {
+    return this.otpService.requestOtp({
+      phone: dto.phone,
+      purpose: 'login',
+      ip: ctx?.ip,
+      deviceId: ctx?.deviceId,
+    });
+  }
+
+  async verifyPhoneLoginOtp(
+    dto: VerifyPhoneLoginOtpDto,
+  ): Promise<AuthSessionResponse> {
+    const verified = await this.otpService.verifyOtp({
+      phone: dto.phone,
+      purpose: 'login',
+      code: dto.code,
+    });
+
+    const verifiedPhone = verified.phoneE164;
+    let user = await this.prisma.user.findUnique({
+      where: { phone_e164: verifiedPhone },
+    });
+
+    if (user?.is_suspended) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_SUSPENDED',
+        message:
+          'This account has been suspended. Contact support if you think this is a mistake.',
+      });
+    }
+
+    if (!user) {
+      user = await this.prisma.user.create({
+        data: {
+          full_name: 'Verndly Buyer',
+          email: null,
+          password_hash: null,
+          school: '',
+          phone_e164: verifiedPhone,
+          phone_verified_at: new Date(),
+          is_verified: true,
+          terms_accepted_at: new Date(),
+        },
+      });
+    } else if (!user.phone_verified_at) {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { phone_verified_at: new Date(), is_verified: true },
+      });
+    }
+
+    const attached = await this.prisma.order.updateMany({
+      where: {
+        buyer_id: null,
+        contact_phone_e164: verifiedPhone,
+      },
+      data: { buyer_id: user.id },
+    });
+
+    this.logger.log(
+      `[cid=${verified.challengeId}] Phone OTP login succeeded user=${user.id} phone=${maskGhPhone(verifiedPhone)} attachedOrders=${attached.count}`,
+    );
+
+    return {
+      ...this.buildSessionResponse(user),
+      attachedOrdersCount: attached.count,
+      verifiedBy: 'otp',
     };
   }
 

@@ -182,4 +182,65 @@ describe('PhoneAuthService — Post-Payment Claim (T5.1)', () => {
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  describe('Phone + OTP Login & Returning-Phone Detection (T5.2)', () => {
+    it('returning-phone detection exposes zero PII before OTP', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'user-existing-1',
+        phone_verified_at: new Date(),
+        is_suspended: false,
+      });
+
+      const res = await service.checkReturningPhone({ phone: '0241234567' });
+      expect(res).toEqual({
+        returning: true,
+        maskedPhone: '024****567',
+        prompt: 'Welcome back. Get a code to see your saved details',
+      });
+      // Confirm no PII keys exist in response
+      expect(Object.keys(res).sort()).toEqual([
+        'maskedPhone',
+        'prompt',
+        'returning',
+      ]);
+    });
+
+    it('verifyPhoneLoginOtp verifies OTP, issues standard JWT session, and attaches verified-phone orders', async () => {
+      otpMock.verifyOtp.mockResolvedValueOnce({
+        verified: true,
+        phoneE164: '+233241234567',
+        challengeId: 'chal-login-1',
+      });
+      prismaMock.user.findUnique.mockResolvedValueOnce({
+        id: 'user-existing-1',
+        full_name: 'Kofi Mensah',
+        email: null,
+        phone_e164: '+233241234567',
+        phone_verified_at: new Date(),
+        role: 'USER',
+        is_verified: true,
+        is_suspended: false,
+        verification_doc: null,
+        password_hash: null,
+      });
+
+      const res = await service.verifyPhoneLoginOtp({
+        phone: '0241234567',
+        code: '654321',
+      });
+
+      expect(otpMock.verifyOtp).toHaveBeenCalledWith({
+        phone: '0241234567',
+        purpose: 'login',
+        code: '654321',
+      });
+      expect(res.access_token).toBe('jwt_token_123');
+      expect(res.user.id).toBe('user-existing-1');
+      expect(res.verifiedBy).toBe('otp');
+      expect(prismaMock.order.updateMany).toHaveBeenCalledWith({
+        where: { buyer_id: null, contact_phone_e164: '+233241234567' },
+        data: { buyer_id: 'user-existing-1' },
+      });
+    });
+  });
 });

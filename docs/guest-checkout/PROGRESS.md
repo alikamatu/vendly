@@ -241,3 +241,16 @@ _(None yet.)_
   - Attaches unclaimed orders (`buyer_id: null`, `contact_phone_e164 === verifiedPhone`) only after verification and issues standard Verndly JWT.
 - **Tests Added:** `phone-auth.service.spec.ts` (4 tests).
 - **Deferred:** None.
+
+### T5.2 — Phone + OTP login
+
+**Goal & Acceptance Criteria:** Implement flag-guarded phone + OTP login (`POST /auth/phone/otp`, `POST /auth/phone/verify`) issuing Verndly's standard JWT session, plus returning-phone detection at checkout (`POST /auth/phone/check`) returning only `{ returning, maskedPhone, prompt }` with zero PII leaked prior to fresh OTP verification (recycled-number safe). Existing email/password login remains completely untouched.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/auth/dto/phone-auth.dto.ts`, `apps/api/src/auth/phone-auth.service.ts`, `apps/api/src/auth/phone-auth.controller.ts`, `apps/api/src/auth/phone-auth.service.spec.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Added `POST /auth/phone/check`, `POST /auth/phone/otp`, and `POST /auth/phone/verify` (all flag-guarded, leaving email/password `POST /auth/login` untouched).
+  - Returning-phone check returns strictly `{ returning, maskedPhone, prompt }` with zero PII so recycled numbers never reveal addresses or order history prior to fresh OTP verification.
+- **Tests Added:** 2 new tests in `phone-auth.service.spec.ts` (6 total passing).
+- **Deferred:** None.

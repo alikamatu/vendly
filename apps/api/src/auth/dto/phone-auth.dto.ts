@@ -39,3 +39,26 @@ export class ClaimGuestAccountDto {
   @Length(6, 6, { message: 'Enter the 6-digit verification code.' })
   otpCode?: string;
 }
+
+export class CheckPhoneDto {
+  @IsString()
+  @IsNotEmpty()
+  phone: string;
+}
+
+export class RequestPhoneLoginOtpDto {
+  @IsString()
+  @IsNotEmpty()
+  phone: string;
+}
+
+export class VerifyPhoneLoginOtpDto {
+  @IsString()
+  @IsNotEmpty()
+  phone: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @Length(6, 6, { message: 'Enter the 6-digit verification code.' })
+  code: string;
+}
