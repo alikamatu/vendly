@@ -68,3 +68,17 @@ _(None yet.)_
   - Included `maskGhPhone()` (`024****123`) and `toLocalGhPhone()` (`024xxxxxxx`) for Paystack charges and PII-safe logging.
 - **Tests Added:** `gh-phone.spec.ts` (41 tests) and `apps/web/lib/utils/gh-phone.test.mjs` (4 tests); API & Web `type-check` passed.
 - **Deferred:** None.
+
+### T1.3 — Payment state machine
+
+**Goal & Acceptance Criteria:** Implement a single `PaymentStateMachineService` enforcing valid Mobile Money payment state transitions across `created`, `awaiting_approval`, `awaiting_otp`, `paid`, `failed`, `expired`, `cancelled`. `paid` (and terminal failure states) cannot transition further (refunds do not alter `paid` state). Illegal transitions throw a typed error with stable error code `ILLEGAL_PAYMENT_TRANSITION`. Verify with table-driven tests covering every allowed and forbidden `(from, to)` pair in the full 7×7 matrix.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/payment-state-machine.service.ts`, `apps/api/src/payments/payment-state-machine.service.spec.ts`, `apps/api/src/payments/payments.module.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Enforced all state transitions in `PaymentStateMachineService` with `IllegalPaymentTransitionError` (`code: 'ILLEGAL_PAYMENT_TRANSITION'`).
+  - Kept `paid`, `failed`, `expired`, and `cancelled` strictly terminal; refunds are recorded separately via `refund_ref` / `Refund` without mutating `paid` state.
+  - Allowed `created -> failed` (immediate provider decline) and `awaiting_otp -> paid|failed|expired|cancelled` (reconciliation / timeout) while forbidding `created -> paid` and all backwards transitions.
+- **Tests Added:** `payment-state-machine.service.spec.ts` (51 tests covering all 49 matrix pairs + terminal/validity checks).
+- **Deferred:** None.
