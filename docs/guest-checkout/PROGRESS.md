@@ -332,3 +332,16 @@ _(None yet.)_
   - Implemented `createGuestCheckoutTracker` + `guestCheckoutAnalytics.trackOnce()` emitting all 9 events with `network`, `deviceClass`, and error `code`, stripping any PII keys as defense-in-depth, and deduplicating by `event:actionKey` so re-renders/polls never double-fire.
 - **Tests Added:** `analytics.test.mjs` (2 tests); web `type-check` and `eslint` (0 errors) passed.
 - **Deferred:** None.
+
+### T7.2 — End-to-end tests
+
+**Goal & Acceptance Criteria:** Implement a full end-to-end test suite (`apps/api/src/payments/guest-checkout-e2e.spec.ts`) wiring real NestJS services end-to-end (checkout → charge → OTP submit → webhook/reconciliation → escrow → stock holds → late refund → claim with/without OTP → guest tracking/escrow actions) covering: happy path per network (`mtn`, `vod`, `atl`), wrong OTP code then retry, timeout then retry, lost webhook recovery, duplicate submit idempotency, late approval automatic refund, and account claim with and without OTP. Must pass cleanly in CI (`pnpm --filter @vendly/api test`).
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `apps/api/src/payments/guest-checkout-e2e.spec.ts`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Built full end-to-end orchestration suite wiring all real NestJS services (`GuestCheckoutService`, `GuestPaymentsService`, `PaymentsService`, `PaymentReconciliationService`, `StockHoldsService`, `PaymentStateMachineService`, `PaystackChargeService`, `PhoneAuthService`, `OtpService`, `SmsGatewayService`) against a stateful in-memory store and mocked Paystack HTTP layer.
+  - Verified all required E2E flows: MTN/Telecel/AirtelTigo happy paths, wrong OTP + retry, timeout + stock release + retry, lost webhook recovered by reconciliation, duplicate submit single charge, late approval automatic refund with zero escrow, and claim with & without OTP.
+- **Tests Added:** `guest-checkout-e2e.spec.ts` (6 E2E flows) + verified all 12 web guest-checkout tests pass.
+- **Deferred:** None.
