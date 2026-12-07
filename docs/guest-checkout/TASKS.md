@@ -8,7 +8,7 @@
 ## PHASE 1: Data layer
 
 - [x] **T1.1** Migrations (`users`, `orders`, `payments`, `stock_holds`, `otp_challenges`, indexes)
-- [ ] **T1.2** Phone utility (`normalizeGhPhone()`, `detectNetworkDefault()` shared between web and API)
+- [x] **T1.2** Phone utility (`normalizeGhPhone()`, `detectNetworkDefault()` shared between web and API)
 - [ ] **T1.3** Payment state machine (single service with strict allowed/forbidden transitions)
 
 ## PHASE 2: Paystack charging

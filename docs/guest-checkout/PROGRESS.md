@@ -54,3 +54,17 @@ _(None yet.)_
   - Note: Local PostgreSQL (`psql`) is not installed in this environment; verified via `prisma validate`, `prisma generate`, SQL idempotency/completeness spec, and full `tsc --noEmit`. Run against staging DB copy before enabling flag in production.
 - **Tests Added:** `guest-checkout-migration.spec.ts` (2 tests), plus verified `order.service.spec.ts` & `payments-admin.spec.ts` (21 total passing).
 - **Deferred:** Live up/down execution on a staging PostgreSQL snapshot (no local `psql` binary in this workspace).
+
+### T1.2 — Phone utility
+
+**Goal & Acceptance Criteria:** Implement a shared Ghana phone utility (`normalizeGhPhone()`, `detectNetworkDefault()`, `toLocalGhPhone()`, `maskGhPhone()`) in `@vendly/gh-phone` shared by both `@vendly/api` and `@vendly/web`. Must accept `024xxxxxxx`, `24xxxxxxx`, `+23324xxxxxxx`, `23324xxxxxxx` (including spaces, dashes, and parentheses), return canonical E.164 (`+233...`) or a typed error, and map every prefix for MTN (`mtn`), Telecel (`vod`), and AirtelTigo (`atl`) as a default only. Covered by unit tests on both API and web.
+
+- **Date:** 2026-12-07
+- **Status:** Completed
+- **Files Changed:** `packages/gh-phone/package.json`, `packages/gh-phone/index.cjs`, `packages/gh-phone/index.mjs`, `packages/gh-phone/index.d.ts`, `apps/api/src/common/gh-phone.ts`, `apps/api/src/common/gh-phone.spec.ts`, `apps/web/lib/utils/gh-phone.ts`, `apps/web/lib/utils/gh-phone.test.mjs`, `docs/guest-checkout/TASKS.md`, `docs/guest-checkout/PROGRESS.md`
+- **Decisions Made:**
+  - Created zero-dependency shared package `packages/gh-phone` (CommonJS + ESM + TypeScript declarations) consumed by both `apps/api/src/common/gh-phone.ts` and `apps/web/lib/utils/gh-phone.ts`.
+  - Covers every MTN (`24, 25, 53, 54, 55, 59`), Telecel (`20, 50`), and AirtelTigo (`26, 27, 56, 57`) prefix as default suggestions only (MNP-safe).
+  - Included `maskGhPhone()` (`024****123`) and `toLocalGhPhone()` (`024xxxxxxx`) for Paystack charges and PII-safe logging.
+- **Tests Added:** `gh-phone.spec.ts` (41 tests) and `apps/web/lib/utils/gh-phone.test.mjs` (4 tests); API & Web `type-check` passed.
+- **Deferred:** None.
