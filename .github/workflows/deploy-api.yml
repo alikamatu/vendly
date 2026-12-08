@@ -1,55 +1,52 @@
-name: Deploy Verndly API to AWS
+name: Deploy Verndly API to Linode
 
 on:
   push:
     branches: [main]
     paths:
       - 'apps/api/**'
+      - 'packages/gh-phone/**'
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'deploy/**'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
 
-env:
-  AWS_REGION: eu-west-1
-  ECR_REPOSITORY: vendly-api
-  APP_RUNNER_SERVICE: vendly-api-service
+concurrency:
+  group: deploy-verndly-api-linode
+  cancel-in-progress: false
 
 jobs:
   deploy:
-    name: Build & Deploy
+    name: Build & Deploy via Docker on Linode
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build, tag, and push image to ECR
-        id: build-image
-        working-directory: apps/api
+      - name: Check Linode deployment secrets
+        id: check-secrets
         env:
-          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+          LINODE_HOST: ${{ secrets.LINODE_HOST }}
+          LINODE_USER: ${{ secrets.LINODE_USER }}
+          LINODE_SSH_KEY: ${{ secrets.LINODE_SSH_KEY }}
         run: |
-          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
-          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
-          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
+          if [ -z "$LINODE_HOST" ] || [ -z "$LINODE_USER" ] || [ -z "$LINODE_SSH_KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Linode SSH secrets (LINODE_HOST, LINODE_USER, LINODE_SSH_KEY) not configured yet — skipping remote deploy."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Deploy to App Runner
-        uses: awslabs/amazon-app-runner-deploy@main
+      - name: Deploy on Linode over SSH
+        if: steps.check-secrets.outputs.ready == 'true'
+        uses: appleboy/ssh-action@v1.2.0
         with:
-          service: ${{ env.APP_RUNNER_SERVICE }}
-          image: ${{ steps.build-image.outputs.image }}
-          access-role-arn: ${{ secrets.APP_RUNNER_ROLE_ARN }}
-          region: ${{ env.AWS_REGION }}
-          cpu: 1
-          memory: 2
-          port: 1000
-          wait-for-service-stability-seconds: 180
+          host: ${{ secrets.LINODE_HOST }}
+          username: ${{ secrets.LINODE_USER }}
+          key: ${{ secrets.LINODE_SSH_KEY }}
+          port: ${{ secrets.LINODE_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            APP_DIR="${{ secrets.LINODE_APP_DIR || '/opt/verndly' }}"
+            cd "$APP_DIR"
+            chmod +x deploy/linode-deploy.sh
+            ./deploy/linode-deploy.sh

@@ -1,6 +1,7 @@
 import './sentry/instrument';
 
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
@@ -13,7 +14,13 @@ import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 };
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
+  // Trust Caddy / reverse proxy X-Forwarded-For so req.ip reflects real clients
+  app.set('trust proxy', 1);
+  // Allow Docker SIGTERM to cleanly close Prisma pools and in-flight requests
+  app.enableShutdownHooks();
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -92,7 +99,7 @@ async function bootstrap() {
   });
 
   const port = process.env.PORT || 1000;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 }
 
 bootstrap().then(() => {

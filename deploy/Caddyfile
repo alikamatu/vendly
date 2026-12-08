@@ -1,0 +1,26 @@
+# Automatic Let's Encrypt HTTPS reverse proxy for Verndly API on Linode.
+# Set API_DOMAIN in your shell or root .env (defaults to api.verndly.com).
+{$API_DOMAIN:api.verndly.com} {
+  encode zstd gzip
+
+  # Allow large multipart product photo/video uploads without proxy 413 errors
+  request_body {
+    max_size 100MB
+  }
+
+  reverse_proxy api:1000 {
+    # Stream SSE real-time order events immediately without proxy buffering
+    flush_interval -1
+
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+
+    transport http {
+      dial_timeout 10s
+      response_header_timeout 120s
+      read_timeout 120s
+      write_timeout 120s
+    }
+  }
+}
