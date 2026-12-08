@@ -21,39 +21,80 @@ export class CloudinaryService {
     });
   }
 
-  async uploadImage(
+  private isTransientCloudinaryError(error: any): boolean {
+    const httpCode = Number(error?.http_code ?? error?.statusCode ?? 0);
+    if (httpCode === 408 || httpCode === 429 || httpCode >= 500) return true;
+    const code = String(error?.code || '').toUpperCase();
+    if (
+      [
+        'ECONNRESET',
+        'ETIMEDOUT',
+        'EPIPE',
+        'ENOTFOUND',
+        'EAI_AGAIN',
+        'ECONNABORTED',
+      ].includes(code)
+    ) {
+      return true;
+    }
+    const msg = String(error?.message || '').toLowerCase();
+    return msg.includes('timeout') || msg.includes('socket hang up');
+  }
+
+  private streamImageUploadOnce(
     file: CloudinaryUpload,
-    folder: string = 'vendly',
-    options: { vectorize?: boolean; quality?: string } = {},
+    transformations: Record<string, any>,
   ): Promise<UploadApiResponse | UploadApiErrorResponse> {
     return new Promise((resolve, reject) => {
-      const transformations: any = { folder };
-
-      if (options.vectorize) {
-        // Convert to SVG using Cloudinary's vectorize effect
-        transformations.effect = 'vectorize:colors:3:detail:1.0';
-        transformations.fetch_format = 'svg';
-      } else {
-        // Auto quality and auto format (WebP/AVIF)
-        transformations.quality = options.quality || 'auto';
-        transformations.fetch_format = 'auto';
-      }
-
       const upload = cloudinary.uploader.upload_stream(
-        transformations,
+        { timeout: 60_000, ...transformations },
         (error, result) => {
           if (error) {
-            console.error('Cloudinary Upload Error:', error);
             return reject(error);
           }
-          if (!result)
+          if (!result) {
             return reject(new Error('Upload failed: result is undefined'));
+          }
           resolve(result);
         },
       );
 
       upload.end(file.buffer);
     });
+  }
+
+  async uploadImage(
+    file: CloudinaryUpload,
+    folder: string = 'vendly',
+    options: { vectorize?: boolean; quality?: string } = {},
+  ): Promise<UploadApiResponse | UploadApiErrorResponse> {
+    const transformations: Record<string, any> = { folder };
+
+    if (options.vectorize) {
+      // Convert to SVG using Cloudinary's vectorize effect
+      transformations.effect = 'vectorize:colors:3:detail:1.0';
+      transformations.fetch_format = 'svg';
+    } else {
+      // Auto quality and auto format (WebP/AVIF)
+      transformations.quality = options.quality || 'auto';
+      transformations.fetch_format = 'auto';
+    }
+
+    try {
+      return await this.streamImageUploadOnce(file, transformations);
+    } catch (firstErr) {
+      if (!this.isTransientCloudinaryError(firstErr)) {
+        console.error('Cloudinary Upload Error:', firstErr);
+        throw firstErr;
+      }
+      await new Promise((r) => setTimeout(r, 800));
+      try {
+        return await this.streamImageUploadOnce(file, transformations);
+      } catch (retryErr) {
+        console.error('Cloudinary Upload Error (after retry):', retryErr);
+        throw retryErr;
+      }
+    }
   }
 
   private detectImageMimeFromBuffer(buffer: Buffer): string | null {
@@ -220,6 +261,7 @@ export class CloudinaryService {
         {
           folder,
           resource_type: 'video',
+          timeout: 120_000,
           // Convert/stream to modern web-friendly format with sane defaults
           format: 'mp4',
           quality: 'auto',

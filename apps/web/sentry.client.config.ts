@@ -31,11 +31,27 @@ if (dsn) {
       'top.GLOBALS',
       'ResizeObserver loop limit exceeded',
       'Non-Error promise rejection captured',
-      // Network errors that aren't actionable (offline, captive portal)
-      'Failed to fetch',
-      'NetworkError',
-      'Load failed',
     ],
+    beforeSend(event, hint) {
+      // Always allow explicitly tagged upload failures through so seller upload
+      // issues (including mobile `Failed to fetch`) are visible in Sentry.
+      if (event.tags?.upload_failure === 'true') {
+        return event;
+      }
+
+      const rawMsg =
+        event.exception?.values?.[0]?.value ||
+        (hint?.originalException instanceof Error ? hint.originalException.message : '') ||
+        '';
+      if (
+        rawMsg.includes('Failed to fetch') ||
+        rawMsg.includes('NetworkError') ||
+        rawMsg.includes('Load failed')
+      ) {
+        return null;
+      }
+      return event;
+    },
     denyUrls: [
       // Common ad-blocker error sources
       /extensions\//i,

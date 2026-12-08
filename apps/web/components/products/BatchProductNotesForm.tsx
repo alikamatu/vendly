@@ -20,8 +20,18 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
+import * as Sentry from '@sentry/nextjs';
 import imageCompression from 'browser-image-compression';
 import { productApi } from '@/lib/api/product';
+import {
+  ALREADY_COMPACT_IMAGE_BYTES,
+  acquireUploadWakeLock,
+  formatUploadErrorMessage,
+  isSelectableImageFile,
+  materializeImageFile,
+  materializeVideoFile,
+  uploadWithRetry,
+} from '@/lib/utils/upload-media';
 import { catalogApi, type CatalogParent, type CatalogSchema } from '@/lib/api/catalog';
 import CatalogProductFields from '@/components/products/CatalogProductFields';
 import { aiApi, AiConfidence } from '@/lib/api/ai';
@@ -697,8 +707,8 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
     }
   };
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).filter(isSelectableImageFile);
     e.target.value = '';
     if (!files.length) return;
 
@@ -713,12 +723,39 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
       toast.info(`Added ${remaining} photo${remaining === 1 ? '' : 's'} (max 3 per item)`);
     }
 
-    const previews = toAdd.map((f) => URL.createObjectURL(f));
-    updateActiveNote((prev) => ({
-      ...prev,
-      images: [...prev.images, ...toAdd],
-      imagePreviews: [...prev.imagePreviews, ...previews],
-    }));
+    // Eagerly materialize & compress on selection so Android Chrome cannot revoke
+    // temporary content:// File handles before the user taps Publish.
+    const prepared: File[] = [];
+    let failedCount = 0;
+    for (const rawFile of toAdd) {
+      try {
+        prepared.push(await materializeImageFile(rawFile));
+      } catch {
+        failedCount++;
+      }
+    }
+
+    if (failedCount > 0) {
+      toast.error(
+        failedCount === toAdd.length
+          ? 'Could not read the selected photo(s) from your device. Please try again.'
+          : `${failedCount} photo${failedCount === 1 ? '' : 's'} could not be read and was skipped.`,
+      );
+    }
+    if (prepared.length === 0) return;
+
+    const previews = prepared.map((f) => URL.createObjectURL(f));
+    updateActiveNote((prev) => {
+      const slots = Math.max(0, 3 - prev.images.length);
+      const accepted = prepared.slice(0, slots);
+      const acceptedPreviews = previews.slice(0, slots);
+      previews.slice(slots).forEach((url) => URL.revokeObjectURL(url));
+      return {
+        ...prev,
+        images: [...prev.images, ...accepted],
+        imagePreviews: [...prev.imagePreviews, ...acceptedPreviews],
+      };
+    });
   };
 
   const handleRemoveImage = (imgIdx: number) => {
@@ -744,7 +781,7 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
     });
   };
 
-  const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -757,10 +794,19 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
       toast.error('Video must be 15 MB or smaller');
       return;
     }
+
+    let materialized: File;
+    try {
+      materialized = await materializeVideoFile(file);
+    } catch (err) {
+      toast.error(formatUploadErrorMessage(err));
+      return;
+    }
+
     if (activeNote.videoPreview) URL.revokeObjectURL(activeNote.videoPreview);
     updateActiveNote({
-      video: file,
-      videoPreview: URL.createObjectURL(file),
+      video: materialized,
+      videoPreview: URL.createObjectURL(materialized),
     });
   };
 
@@ -786,11 +832,11 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
 
   // Gemini AI: Bulk Add Photos for Multiple Products
   const handleBulkPhotosSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawFiles = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+    const rawFiles = Array.from(e.target.files || []).filter(isSelectableImageFile);
     e.target.value = '';
     if (!rawFiles.length) return;
 
-    const files = rawFiles.slice(0, MAX_BULK_PHOTOS);
+    const selected = rawFiles.slice(0, MAX_BULK_PHOTOS);
     if (rawFiles.length > MAX_BULK_PHOTOS) {
       toast.info(`Analyzing the first ${MAX_BULK_PHOTOS} photos in this batch`);
     }
@@ -804,7 +850,31 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
 
     setBulkModalOpen(false);
     setIsBulkAnalyzing(true);
-    setBulkAnalyzingCount(files.length);
+    setBulkAnalyzingCount(selected.length);
+
+    // Eagerly materialize & compress all selected photos into in-memory Files immediately
+    // so Android cannot revoke content:// URIs while the seller edits 20 items before publishing.
+    const files: File[] = [];
+    let unreadableCount = 0;
+    for (const rawFile of selected) {
+      try {
+        files.push(await materializeImageFile(rawFile));
+      } catch {
+        unreadableCount++;
+      }
+    }
+
+    if (unreadableCount > 0) {
+      toast.warning(
+        `${unreadableCount} photo${unreadableCount === 1 ? '' : 's'} could not be read from your device and was skipped.`,
+      );
+    }
+    if (files.length === 0) {
+      setIsBulkAnalyzing(false);
+      setBulkAnalyzingCount(0);
+      toast.error('None of the selected photos could be read. Please try again.');
+      return;
+    }
 
     try {
       if (!token) {
@@ -1041,78 +1111,82 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
     });
 
     const createdIds: string[] = [];
+    const succeededNoteIds = new Set<string>();
     let hasError = false;
+    const releaseWakeLock = await acquireUploadWakeLock();
 
-    for (let i = 0; i < targetNotes.length; i++) {
-      const item = targetNotes[i];
-
-      setPublishProgress((prev) => ({
-        ...prev,
-        currentStep: 'compressing',
-        currentProductIndex: i,
-        overallPercent: Math.round(((i + 0.25) / targetNotes.length) * 100),
-        itemStatuses: prev.itemStatuses.map((s, idx) =>
-          idx === i ? { ...s, status: 'compressing', error: undefined } : s,
-        ),
-      }));
-
-      try {
-        const compressedImages = await Promise.all(
-          item.images.map(async (img) => {
-            try {
-              const compressed = await imageCompression(img, {
-                maxSizeMB: 1,
-                maxWidthOrHeight: 1600,
-                useWebWorker: false,
-              });
-              return new File([compressed], img.name, {
-                type: compressed.type || img.type,
-              });
-            } catch {
-              return img;
-            }
-          }),
-        );
+    try {
+      for (let i = 0; i < targetNotes.length; i++) {
+        const item = targetNotes[i];
 
         setPublishProgress((prev) => ({
           ...prev,
-          currentStep: 'uploading',
-          overallPercent: Math.round(((i + 0.65) / targetNotes.length) * 100),
+          currentStep: 'compressing',
+          currentProductIndex: i,
+          overallPercent: Math.round(((i + 0.25) / targetNotes.length) * 100),
           itemStatuses: prev.itemStatuses.map((s, idx) =>
-            idx === i ? { ...s, status: 'uploading' } : s,
+            idx === i ? { ...s, status: 'compressing', error: undefined } : s,
           ),
         }));
 
-        const parent = catalogTree.find((entry) => entry.name === item.category);
-        const child = parent?.children.find((entry) => entry.name === item.subcategory);
-        const targetNode = child || parent;
-        const catalogAttrs = { ...(item.catalogAttributes || {}) };
-        if (item.brand.trim() && (catalogAttrs.brand == null || catalogAttrs.brand === '')) {
-          catalogAttrs.brand = item.brand.trim();
-        }
-        const structuredAttributes: Record<string, unknown> = targetNode
-          ? {
-              ...catalogAttrs,
-              ...(child ? { subcategory: child.name } : {}),
-              ...(item.warranty.trim() ? { warranty: item.warranty.trim() } : {}),
-              ...(item.sku.trim() ? { sku: item.sku.trim() } : {}),
-            }
-          : buildStructuredAttributes({
-              subcategory: item.subcategory,
-              warranty: item.warranty,
-              sku: item.sku,
-            });
-        const sizeRows = (item.sizeRows || [])
-          .map((row) => ({
-            size_label: row.size_label,
-            quantity: Number(row.quantity),
-          }))
-          .filter((row) => row.size_label);
-        const stockTotal = sizeRows.reduce((sum, row) => sum + row.quantity, 0);
+        let preparedImages: File[] = [];
+        try {
+          // Photos picked via the new eager handler are already compact & in-memory;
+          // only materialize/compress photos that are still oversized or came from legacy state.
+          preparedImages = await Promise.all(
+            item.images.map(async (img) => {
+              if (img.size > 0 && img.size <= ALREADY_COMPACT_IMAGE_BYTES) {
+                try {
+                  // Verify the File is still readable into memory before handing to FormData
+                  const bytes = await img.arrayBuffer();
+                  return new File([bytes], img.name || 'photo.jpg', {
+                    type: img.type || 'image/jpeg',
+                  });
+                } catch {
+                  // Fall through to full materializer so it throws a clean ERR_FILE_UNREADABLE
+                }
+              }
+              return materializeImageFile(img);
+            }),
+          );
 
-        const created = await productApi.createProduct(
-          token,
-          {
+          setPublishProgress((prev) => ({
+            ...prev,
+            currentStep: 'uploading',
+            overallPercent: Math.round(((i + 0.65) / targetNotes.length) * 100),
+            itemStatuses: prev.itemStatuses.map((s, idx) =>
+              idx === i ? { ...s, status: 'uploading' } : s,
+            ),
+          }));
+
+          const parent = catalogTree.find((entry) => entry.name === item.category);
+          const child = parent?.children.find((entry) => entry.name === item.subcategory);
+          const targetNode = child || parent;
+          const catalogAttrs = { ...(item.catalogAttributes || {}) };
+          if (item.brand.trim() && (catalogAttrs.brand == null || catalogAttrs.brand === '')) {
+            catalogAttrs.brand = item.brand.trim();
+          }
+          const structuredAttributes: Record<string, unknown> = targetNode
+            ? {
+                ...catalogAttrs,
+                ...(child ? { subcategory: child.name } : {}),
+                ...(item.warranty.trim() ? { warranty: item.warranty.trim() } : {}),
+                ...(item.sku.trim() ? { sku: item.sku.trim() } : {}),
+              }
+            : buildStructuredAttributes({
+                subcategory: item.subcategory,
+                warranty: item.warranty,
+                sku: item.sku,
+              });
+          const sizeRows = (item.sizeRows || [])
+            .map((row) => ({
+              size_label: row.size_label,
+              quantity: Number(row.quantity),
+            }))
+            .filter((row) => row.size_label);
+          const stockTotal = sizeRows.reduce((sum, row) => sum + row.quantity, 0);
+
+          const payload = {
             title: item.title.trim(),
             description: item.description.trim() || undefined,
             price: item.price.trim(),
@@ -1132,37 +1206,99 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
             attributes:
               Object.keys(structuredAttributes).length > 0 ? structuredAttributes : undefined,
             variants: sizeRows.length ? sizeRows : undefined,
-          },
-          compressedImages,
-          item.video,
-        );
+          };
 
-        const productId = created?.product?.id;
-        if (productId) createdIds.push(productId);
+          let productId: string | undefined;
+          try {
+            const { value: created } = await uploadWithRetry(
+              () => productApi.createProduct(token, payload, preparedImages, item.video),
+              { maxAttempts: 3 },
+            );
+            productId = created?.product?.id;
+          } catch (retryErr: unknown) {
+            // If attempt 1 created the product on the server and only the response dropped,
+            // attempt 2 will return 400 "already have a product with this title" — recover cleanly.
+            const meta = retryErr as {
+              status?: number;
+              message?: string;
+              hadTransientFailure?: boolean;
+            };
+            const isDuplicateAfterDrop =
+              Boolean(meta?.hadTransientFailure) &&
+              meta?.status === 400 &&
+              typeof meta?.message === 'string' &&
+              meta.message.toLowerCase().includes('already have a product with this title');
+            if (!isDuplicateAfterDrop) {
+              throw retryErr;
+            }
+          }
 
-        setPublishProgress((prev) => ({
-          ...prev,
-          overallPercent: Math.round(((i + 1) / targetNotes.length) * 100),
-          itemStatuses: prev.itemStatuses.map((s, idx) =>
-            idx === i ? { ...s, status: 'success', productId } : s,
-          ),
-        }));
-      } catch (err: unknown) {
-        const apiErr = err as { message?: string };
-        hasError = true;
-        setPublishProgress((prev) => ({
-          ...prev,
-          itemStatuses: prev.itemStatuses.map((s, idx) =>
-            idx === i
-              ? {
-                  ...s,
-                  status: 'error',
-                  error: apiErr?.message || 'Failed to upload product',
-                }
-              : s,
-          ),
-        }));
+          if (productId) createdIds.push(productId);
+          succeededNoteIds.add(item.id);
+
+          setPublishProgress((prev) => ({
+            ...prev,
+            overallPercent: Math.round(((i + 1) / targetNotes.length) * 100),
+            itemStatuses: prev.itemStatuses.map((s, idx) =>
+              idx === i ? { ...s, status: 'success', productId } : s,
+            ),
+          }));
+        } catch (err: unknown) {
+          hasError = true;
+          const apiErr = err as {
+            message?: string;
+            status?: number;
+            code?: string;
+            uploadAttempts?: number;
+          };
+          const friendlyError = formatUploadErrorMessage(err);
+
+          Sentry.withScope((scope) => {
+            scope.setTag('upload_failure', 'true');
+            scope.setTag('upload.surface', 'batch_product_form');
+            if (typeof apiErr?.status === 'number') {
+              scope.setTag('http.status_code', String(apiErr.status));
+            }
+            if (apiErr?.code) {
+              scope.setTag('upload.error_code', apiErr.code);
+            }
+            scope.setContext('upload', {
+              batchSize: targetNotes.length,
+              itemIndex: i,
+              imageCount: preparedImages.length || item.images.length,
+              imageBytes: (preparedImages.length ? preparedImages : item.images).map((f) => f.size),
+              totalImageBytes: (preparedImages.length ? preparedImages : item.images).reduce(
+                (sum, f) => sum + f.size,
+                0,
+              ),
+              hasVideo: Boolean(item.video),
+              videoBytes: item.video?.size ?? 0,
+              online: typeof navigator !== 'undefined' ? navigator.onLine : null,
+              attempts: apiErr?.uploadAttempts ?? 1,
+              rawMessage: apiErr?.message || String(err),
+            });
+            const wrapped = new Error(`ProductUploadError: ${apiErr?.message || friendlyError}`, {
+              cause: err,
+            });
+            Sentry.captureException(wrapped);
+          });
+
+          setPublishProgress((prev) => ({
+            ...prev,
+            itemStatuses: prev.itemStatuses.map((s, idx) =>
+              idx === i
+                ? {
+                    ...s,
+                    status: 'error',
+                    error: friendlyError,
+                  }
+                : s,
+            ),
+          }));
+        }
       }
+    } finally {
+      releaseWakeLock();
     }
 
     setPublishProgress((prev) => ({
@@ -1170,6 +1306,24 @@ export default function BatchProductNotesForm({ onCancel, onSuccess }: BatchProd
       currentStep: hasError ? 'error' : 'completed',
       overallPercent: 100,
     }));
+
+    if (hasError && succeededNoteIds.size > 0) {
+      // Remove already-published items from the draft so closing or retrying never
+      // resubmits products that are already live on the server.
+      setNotes((prev) => {
+        prev.forEach((n) => {
+          if (succeededNoteIds.has(n.id)) {
+            n.imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+            if (n.videoPreview) URL.revokeObjectURL(n.videoPreview);
+          }
+        });
+        const remaining = prev.filter((n) => !succeededNoteIds.has(n.id));
+        return remaining.length > 0
+          ? remaining
+          : [createBlankProductNote(categories[0]?.name || 'General')];
+      });
+      setActiveNoteIndex(0);
+    }
 
     if (!hasError && createdIds.length > 0) {
       try {

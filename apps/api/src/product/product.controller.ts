@@ -39,10 +39,18 @@ export class ProductController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SELLER')
   @UseInterceptors(
-    FileFieldsInterceptor([
-      { name: 'images', maxCount: 3 },
-      { name: 'video', maxCount: 1 },
-    ]),
+    FileFieldsInterceptor(
+      [
+        { name: 'images', maxCount: 3 },
+        { name: 'video', maxCount: 1 },
+      ],
+      {
+        limits: {
+          fileSize: 60 * 1024 * 1024, // 60 MB max per file (videos trimmed to 5s; images validated <= 10 MB in service)
+          files: 4,
+        },
+      },
+    ),
   )
   async createProduct(
     @Request() req,
@@ -325,10 +333,18 @@ export class ProductController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SELLER')
   @UseInterceptors(
-    FileFieldsInterceptor([
-      { name: 'images', maxCount: 3 },
-      { name: 'video', maxCount: 1 },
-    ]),
+    FileFieldsInterceptor(
+      [
+        { name: 'images', maxCount: 3 },
+        { name: 'video', maxCount: 1 },
+      ],
+      {
+        limits: {
+          fileSize: 60 * 1024 * 1024,
+          files: 4,
+        },
+      },
+    ),
   )
   async updateProduct(
     @Request() req,

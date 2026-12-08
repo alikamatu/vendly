@@ -274,52 +274,52 @@ export class ProductService {
       );
     }
 
-    // 2. Upload images to Cloudinary (Max 3)
+    // 2. Upload images (Max 3, <= 10 MB each) and optional video in parallel to Cloudinary
     if (images.length > 3) {
       throw new BadRequestException('Maximum 3 images allowed');
     }
-
-    const image_urls: string[] = [];
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     for (const file of images) {
-      const uploadResult = await this.cloudinaryService.uploadImage(
-        file,
-        'products',
-        { quality: 'auto' },
-      );
-      image_urls.push(uploadResult.secure_url);
+      if (file.size > MAX_IMAGE_BYTES) {
+        throw new BadRequestException(
+          'Each product photo must be 10 MB or smaller.',
+        );
+      }
     }
-
-    // 3. Optional short video upload (max ~5 seconds)
-    let video_url: string | undefined;
     if (video) {
-      // Higher size guard for videos that will be trimmed to 5s (allowing ~60MB)
       const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
       if (video.size > MAX_VIDEO_BYTES) {
         throw new BadRequestException('Product video is too large. Max 60MB.');
       }
-
-      let videoResult: any;
-      try {
-        videoResult = await this.cloudinaryService.uploadVideo(
-          video,
-          'products',
-        );
-      } catch (err: any) {
-        // Normalize common upload failures into a user-facing validation error
-        const message = (err && err.message) || '';
-        if (
-          message.toLowerCase().includes('file size too large') ||
-          message.toLowerCase().includes('timeout')
-        ) {
-          throw new BadRequestException(
-            'Product video is too large or processing failed. Max 60MB.',
-          );
-        }
-        throw err;
-      }
-
-      video_url = videoResult.secure_url;
     }
+
+    const [uploadedImages, video_url] = await Promise.all([
+      Promise.all(
+        images.map((file) =>
+          this.cloudinaryService
+            .uploadImage(file, 'products', { quality: 'auto' })
+            .then((res) => res.secure_url),
+        ),
+      ),
+      video
+        ? this.cloudinaryService
+            .uploadVideo(video, 'products')
+            .then((res) => res.secure_url)
+            .catch((err: any) => {
+              const message = (err && err.message) || '';
+              if (
+                message.toLowerCase().includes('file size too large') ||
+                message.toLowerCase().includes('timeout')
+              ) {
+                throw new BadRequestException(
+                  'Product video is too large or processing failed. Max 60MB.',
+                );
+              }
+              throw err;
+            })
+        : Promise.resolve(undefined),
+    ]);
+    const image_urls: string[] = uploadedImages;
 
     // 5. Parse & normalize structured attributes (subcategory, dimensions, weight, color, material, warranty, sku)
     let rawAttributes: unknown = {};
@@ -1527,21 +1527,29 @@ export class ProductService {
     }
 
     // 2. Handle images
-    const image_urls = dto.existing_images || product.image_urls || [];
+    const image_urls = [...(dto.existing_images || product.image_urls || [])];
 
     if (images && images.length > 0) {
       if (image_urls.length + images.length > 3) {
         throw new BadRequestException('Maximum 3 images allowed');
       }
-
+      const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
       for (const file of images) {
-        const uploadResult = await this.cloudinaryService.uploadImage(
-          file,
-          'products',
-          { quality: 'auto' },
-        );
-        image_urls.push(uploadResult.secure_url);
+        if (file.size > MAX_IMAGE_BYTES) {
+          throw new BadRequestException(
+            'Each product photo must be 10 MB or smaller.',
+          );
+        }
       }
+
+      const uploadedUrls = await Promise.all(
+        images.map((file) =>
+          this.cloudinaryService
+            .uploadImage(file, 'products', { quality: 'auto' })
+            .then((res) => res.secure_url),
+        ),
+      );
+      image_urls.push(...uploadedUrls);
     }
 
     // 3. Handle video
