@@ -63,5 +63,31 @@ export class AdminOrderController {
   ) {
     return this.adminOrderService.refundOrder(id, body, actorFromReq(req));
   }
-}
 
+  @Post(':id/release-escrow')
+  async releaseEscrow(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+    @Req() req,
+  ) {
+    return this.adminOrderService.releaseEscrowNow(
+      id,
+      body?.reason,
+      actorFromReq(req),
+    );
+  }
+
+  @Post(':id/extend-hold')
+  async extendHold(
+    @Param('id') id: string,
+    @Body() body: { days?: number; reason?: string },
+    @Req() req,
+  ) {
+    return this.adminOrderService.extendEscrowHold(
+      id,
+      body?.days ?? 3,
+      body?.reason,
+      actorFromReq(req),
+    );
+  }
+}

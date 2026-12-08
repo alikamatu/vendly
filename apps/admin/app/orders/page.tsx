@@ -1,17 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   ShoppingBag,
   Search,
-  Filter,
   Eye,
   RotateCcw,
   CheckCircle2,
-  Clock,
   Truck,
-  PackageCheck,
-  AlertCircle,
+  ShieldCheck,
+  ShieldAlert,
+  TimerReset,
+  Unlock,
+  MessageSquare,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/button';
@@ -35,8 +37,22 @@ import { useVendlyOrders } from '@/hooks/use-orders';
 import { useToast } from '@/contexts/ToastContext';
 import { useConfirm } from '@/contexts/ConfirmContext';
 
+function formatCountdownShort(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const diffMs = new Date(iso).getTime() - Date.now();
+  if (Number.isNaN(diffMs)) return '';
+  if (diffMs <= 0) return 'Due now';
+  const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days > 0) return `${days}d ${hours}h left`;
+  const mins = Math.max(1, Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60)));
+  return hours > 0 ? `${hours}h ${mins}m left` : `${mins}m left`;
+}
+
 export default function OrdersPage() {
-  const { orders, summary, loading, updateStatus, refundOrder } = useVendlyOrders();
+  const { orders, summary, loading, updateStatus, refundOrder, releaseEscrow, extendHold } =
+    useVendlyOrders();
   const { success, error: toastError } = useToast();
   const { confirm } = useConfirm();
 
@@ -50,7 +66,13 @@ export default function OrdersPage() {
 
   // Filter orders client-side for rapid response
   const filteredOrders = orders.filter((order) => {
-    const matchesStatus = statusFilter === 'ALL' || order.status === statusFilter;
+    const matchesStatus =
+      statusFilter === 'ALL' ||
+      (statusFilter === 'AWAITING_CONFIRMATION'
+        ? order.escrow_tracking?.state === 'AWAITING_CONFIRMATION'
+        : statusFilter === 'DISPUTE_HOLD'
+          ? order.escrow_tracking?.state === 'DISPUTE_HOLD'
+          : order.status === statusFilter);
     const q = search.toLowerCase();
     const matchesSearch =
       !q ||
@@ -105,6 +127,62 @@ export default function OrdersPage() {
     }
   };
 
+  const handleReleaseEscrow = async (order: VendlyOrder) => {
+    const ok = await confirm({
+      title: 'Release Escrow Now',
+      description:
+        'Immediately release Paystack escrow funds to the seller and mark this order COMPLETED?',
+      details: `Order #${shortId(order.id, 8)} • ${formatCurrency(order.total_amount)}`,
+      confirmText: 'Release Escrow',
+    });
+    if (!ok) return;
+    setActionLoading(true);
+    try {
+      await releaseEscrow(order.id, 'Admin manually released escrow from Orders dashboard');
+      success('Escrow released to seller and order marked COMPLETED');
+      setDetailModalOpen(false);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to release escrow');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleExtendHold = async (order: VendlyOrder) => {
+    const ok = await confirm({
+      title: 'Extend Escrow Hold (+3 Days)',
+      description:
+        'Extend the buyer inspection window by 3 additional days before automatic payout release?',
+      details: `Order #${shortId(order.id, 8)} • Current release: ${
+        order.escrow_tracking?.auto_release_at
+          ? dateTime(order.escrow_tracking.auto_release_at)
+          : 'Not scheduled'
+      }`,
+      confirmText: 'Extend +3 Days',
+    });
+    if (!ok) return;
+    setActionLoading(true);
+    try {
+      const res = await extendHold(order.id, 3, 'Admin extended buyer inspection window (+3d)');
+      success(`Hold extended until ${dateTime(res.escrow_hold_until)}`);
+      setSelectedOrder((prev) =>
+        prev && prev.id === order.id
+          ? {
+              ...prev,
+              escrow_hold_until: res.escrow_hold_until,
+              escrow_tracking: prev.escrow_tracking
+                ? { ...prev.escrow_tracking, auto_release_at: res.escrow_hold_until }
+                : prev.escrow_tracking,
+            }
+          : prev,
+      );
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to extend hold');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   return (
     <AdminShell>
       <div className="space-y-6">
@@ -121,7 +199,7 @@ export default function OrdersPage() {
         </div>
 
         {/* Stats Strip */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <div className="bg-card border-border rounded-xl border p-4">
             <p className="text-muted-foreground text-xs">Total Orders</p>
             <p className="text-foreground mt-1 text-lg font-bold">
@@ -134,14 +212,38 @@ export default function OrdersPage() {
               {formatCurrency(summary?.totalRevenue ?? 0)}
             </p>
           </div>
-          <div className="bg-card border-border rounded-xl border p-4">
-            <p className="text-muted-foreground text-xs">Pending Processing</p>
-            <p className="mt-1 text-lg font-bold text-amber-500">{summary?.pending ?? 0}</p>
-          </div>
-          <div className="bg-card border-border rounded-xl border p-4">
+          <button
+            type="button"
+            onClick={() =>
+              setStatusFilter((prev) =>
+                prev === 'AWAITING_CONFIRMATION' ? 'ALL' : 'AWAITING_CONFIRMATION',
+              )
+            }
+            className="bg-card border-border rounded-xl border p-4 text-left transition-colors hover:border-amber-500/50"
+          >
+            <p className="text-muted-foreground text-xs">Awaiting Confirmation</p>
+            <p className="mt-1 text-lg font-bold text-amber-500">
+              {summary?.awaitingConfirmationCount ?? 0}
+            </p>
+            <p className="text-muted-foreground mt-0.5 text-[11px]">
+              {formatCurrency(summary?.awaitingConfirmationAmount ?? 0)} in 3d escrow
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setStatusFilter((prev) => (prev === 'DISPUTE_HOLD' ? 'ALL' : 'DISPUTE_HOLD'))
+            }
+            className="bg-card border-border rounded-xl border p-4 text-left transition-colors hover:border-rose-500/50"
+          >
+            <p className="text-muted-foreground text-xs">Dispute Hold</p>
+            <p className="mt-1 text-lg font-bold text-rose-500">{summary?.disputeHoldCount ?? 0}</p>
+            <p className="text-muted-foreground mt-0.5 text-[11px]">Auto-release paused</p>
+          </button>
+          <div className="bg-card border-border col-span-2 rounded-xl border p-4 sm:col-span-1">
             <p className="text-muted-foreground text-xs">Delivered / Complete</p>
             <p className="mt-1 text-lg font-bold text-blue-500">
-              {summary?.byStatus?.DELIVERED ?? 0}
+              {(summary?.byStatus?.DELIVERED ?? 0) + (summary?.byStatus?.COMPLETED ?? 0)}
             </p>
           </div>
         </div>
@@ -166,6 +268,22 @@ export default function OrdersPage() {
               className="h-8 whitespace-nowrap px-3 text-xs"
             >
               All
+            </Button>
+            <Button
+              size="sm"
+              variant={statusFilter === 'AWAITING_CONFIRMATION' ? 'primary' : 'outline'}
+              onClick={() => setStatusFilter('AWAITING_CONFIRMATION')}
+              className="h-8 whitespace-nowrap px-2.5 text-xs"
+            >
+              Awaiting Confirmation
+            </Button>
+            <Button
+              size="sm"
+              variant={statusFilter === 'DISPUTE_HOLD' ? 'primary' : 'outline'}
+              onClick={() => setStatusFilter('DISPUTE_HOLD')}
+              className="h-8 whitespace-nowrap px-2.5 text-xs"
+            >
+              Dispute Hold
             </Button>
             {ORDER_STATUSES.map((status) => (
               <Button
@@ -214,6 +332,69 @@ export default function OrdersPage() {
                   border: 'border-border',
                 };
 
+                const handleReleaseEscrow = async (order: VendlyOrder) => {
+                  const ok = await confirm({
+                    title: 'Release Escrow Now',
+                    description:
+                      'Immediately release Paystack escrow funds to the seller and mark this order COMPLETED?',
+                    details: `Order #${shortId(order.id, 8)} • ${formatCurrency(order.total_amount)}`,
+                    confirmText: 'Release Escrow',
+                  });
+                  if (!ok) return;
+                  setActionLoading(true);
+                  try {
+                    await releaseEscrow(
+                      order.id,
+                      'Admin manually released escrow from Orders dashboard',
+                    );
+                    success('Escrow released to seller and order marked COMPLETED');
+                    setDetailModalOpen(false);
+                  } catch (err) {
+                    toastError(err instanceof Error ? err.message : 'Failed to release escrow');
+                  } finally {
+                    setActionLoading(false);
+                  }
+                };
+
+                const handleExtendHold = async (order: VendlyOrder) => {
+                  const ok = await confirm({
+                    title: 'Extend Escrow Hold (+3 Days)',
+                    description:
+                      'Extend the buyer inspection window by 3 additional days before automatic payout release?',
+                    details: `Order #${shortId(order.id, 8)} • Current release: ${
+                      order.escrow_tracking?.auto_release_at
+                        ? dateTime(order.escrow_tracking.auto_release_at)
+                        : 'Not scheduled'
+                    }`,
+                    confirmText: 'Extend +3 Days',
+                  });
+                  if (!ok) return;
+                  setActionLoading(true);
+                  try {
+                    const res = await extendHold(
+                      order.id,
+                      3,
+                      'Admin extended buyer inspection window (+3d)',
+                    );
+                    success(`Hold extended until ${dateTime(res.escrow_hold_until)}`);
+                    setSelectedOrder((prev) =>
+                      prev && prev.id === order.id
+                        ? {
+                            ...prev,
+                            escrow_hold_until: res.escrow_hold_until,
+                            escrow_tracking: prev.escrow_tracking
+                              ? { ...prev.escrow_tracking, auto_release_at: res.escrow_hold_until }
+                              : prev.escrow_tracking,
+                          }
+                        : prev,
+                    );
+                  } catch (err) {
+                    toastError(err instanceof Error ? err.message : 'Failed to extend hold');
+                  } finally {
+                    setActionLoading(false);
+                  }
+                };
+
                 return (
                   <TableRow key={order.id}>
                     <TableCell className="text-foreground font-mono font-medium">
@@ -237,7 +418,29 @@ export default function OrdersPage() {
                         >
                           {order.status}
                         </span>
-                        {order.transaction?.payout && <Badge variant="success">Escrow paid</Badge>}
+                        {order.escrow_tracking?.state === 'AWAITING_CONFIRMATION' && (
+                          <Badge variant="warning">
+                            Awaiting Buyer
+                            {order.escrow_tracking.auto_release_at
+                              ? ` (${formatCountdownShort(order.escrow_tracking.auto_release_at)})`
+                              : ''}
+                          </Badge>
+                        )}
+                        {order.escrow_tracking?.state === 'BUYER_CONFIRMED' && (
+                          <Badge variant="success">Buyer Confirmed</Badge>
+                        )}
+                        {order.escrow_tracking?.state === 'AUTO_RELEASED' && (
+                          <Badge variant="info">Auto-Released (3d)</Badge>
+                        )}
+                        {order.escrow_tracking?.state === 'ADMIN_RELEASED' && (
+                          <Badge variant="success">Admin Released</Badge>
+                        )}
+                        {order.escrow_tracking?.state === 'DISPUTE_HOLD' && (
+                          <Badge variant="danger">Dispute Hold</Badge>
+                        )}
+                        {!order.escrow_tracking && order.transaction?.payout && (
+                          <Badge variant="success">Escrow paid</Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">
@@ -301,6 +504,128 @@ export default function OrdersPage() {
                   </p>
                 </div>
               </div>
+
+              {/* Delivery Confirmation & 3-Day Escrow Panel */}
+              {selectedOrder.escrow_tracking && (
+                <div className="space-y-2">
+                  <h4 className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                    Delivery Confirmation &amp; 3-Day Escrow
+                  </h4>
+                  <div className="bg-card border-border space-y-2.5 rounded-xl border p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Confirmation State:</span>
+                      <div className="flex items-center gap-2">
+                        {selectedOrder.escrow_tracking.state === 'AWAITING_CONFIRMATION' && (
+                          <Badge variant="warning">
+                            Awaiting Buyer Confirmation (
+                            {formatCountdownShort(selectedOrder.escrow_tracking.auto_release_at)})
+                          </Badge>
+                        )}
+                        {selectedOrder.escrow_tracking.state === 'BUYER_CONFIRMED' && (
+                          <Badge variant="success">Confirmed by Buyer</Badge>
+                        )}
+                        {selectedOrder.escrow_tracking.state === 'AUTO_RELEASED' && (
+                          <Badge variant="info">Auto-Released after 3 Days</Badge>
+                        )}
+                        {selectedOrder.escrow_tracking.state === 'ADMIN_RELEASED' && (
+                          <Badge variant="success">Released by Admin</Badge>
+                        )}
+                        {selectedOrder.escrow_tracking.state === 'DISPUTE_HOLD' && (
+                          <Badge variant="danger">
+                            Paused — Open Dispute ({selectedOrder.escrow_tracking.dispute_status})
+                          </Badge>
+                        )}
+                        {selectedOrder.escrow_tracking.state === 'HELD' && (
+                          <Badge variant="default">Held in Escrow (Pre-Delivery)</Badge>
+                        )}
+                        {selectedOrder.escrow_tracking.state === 'NONE' && (
+                          <Badge variant="default">Non-Escrow / Standard</Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="border-border grid grid-cols-1 gap-2 border-t pt-2.5 sm:grid-cols-2">
+                      <p className="text-foreground">
+                        <strong className="text-muted-foreground">Marked Delivered:</strong>{' '}
+                        {selectedOrder.escrow_tracking.delivered_at
+                          ? dateTime(selectedOrder.escrow_tracking.delivered_at)
+                          : 'Not yet delivered'}
+                      </p>
+                      <p className="text-foreground">
+                        <strong className="text-muted-foreground">Auto-Release At:</strong>{' '}
+                        {selectedOrder.escrow_tracking.auto_release_at
+                          ? dateTime(selectedOrder.escrow_tracking.auto_release_at)
+                          : selectedOrder.escrow_tracking.state === 'DISPUTE_HOLD'
+                            ? 'Paused by dispute'
+                            : '—'}
+                      </p>
+                      <p className="text-foreground">
+                        <strong className="text-muted-foreground">Buyer Confirmed:</strong>{' '}
+                        {selectedOrder.escrow_tracking.buyer_confirmed_at
+                          ? dateTime(selectedOrder.escrow_tracking.buyer_confirmed_at)
+                          : '—'}
+                      </p>
+                      <p className="text-foreground flex items-center gap-1">
+                        <MessageSquare className="text-muted-foreground h-3 w-3 shrink-0" />
+                        <strong className="text-muted-foreground">Buyer SMS:</strong>{' '}
+                        {selectedOrder.escrow_tracking.delivery_sms_sent_at
+                          ? `Sent ${dateTime(selectedOrder.escrow_tracking.delivery_sms_sent_at)}`
+                          : 'Not sent'}
+                        {selectedOrder.escrow_tracking.release_reminder_sent_at
+                          ? ' · Day-2 reminder sent'
+                          : ''}
+                      </p>
+                    </div>
+
+                    {selectedOrder.escrow_tracking.state === 'DISPUTE_HOLD' && (
+                      <div className="flex items-center justify-between rounded-lg bg-rose-500/10 px-3 py-2 text-rose-600 dark:text-rose-400">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          Auto-release is frozen until this dispute is resolved.
+                        </span>
+                        <Link
+                          href="/returns"
+                          className="font-semibold underline underline-offset-2"
+                        >
+                          View Returns
+                        </Link>
+                      </div>
+                    )}
+
+                    {/* Manual Escrow Override Controls */}
+                    {!selectedOrder.escrow_tracking.escrow_released &&
+                      !['CANCELLED', 'REFUNDED', 'PENDING'].includes(
+                        selectedOrder.status.toUpperCase(),
+                      ) && (
+                        <div className="border-border flex flex-wrap items-center gap-2 border-t pt-2.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={actionLoading}
+                            onClick={() => handleReleaseEscrow(selectedOrder)}
+                            className="h-7 border-emerald-500/40 text-xs text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
+                          >
+                            <Unlock className="mr-1 h-3 w-3" />
+                            Release Escrow Now
+                          </Button>
+                          {selectedOrder.status.toUpperCase() === 'DELIVERED' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={actionLoading}
+                              onClick={() => handleExtendHold(selectedOrder)}
+                              className="h-7 border-amber-500/40 text-xs text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                            >
+                              <TimerReset className="mr-1 h-3 w-3" />
+                              Extend Hold (+3d)
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                  </div>
+                </div>
+              )}
 
               {/* Customer & Delivery */}
               <div className="space-y-2">

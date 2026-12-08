@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +13,8 @@ import { Prisma } from '@prisma/client';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationService } from '../notification/notification.service';
 import { SmsClient } from '../auth/arkesel.client';
+import { SmsGatewayService } from '../sms/sms-gateway.service';
+import { normalizeGhPhone } from '../common/gh-phone';
 import { EmailService } from '../email/email.service';
 import { buildOrderEmailPayloads } from '../email/order-email-payload';
 import { OrderEventsService } from '../events/order-events.service';
@@ -41,7 +44,67 @@ export class OrderService {
     private sms: SmsClient,
     private emailService: EmailService,
     private orderEvents: OrderEventsService,
+    @Optional() private smsGateway?: SmsGatewayService,
   ) {}
+
+  private buildEscrowInfo(
+    order: {
+      status: string;
+      updated_at?: Date | null;
+      delivered_at?: Date | null;
+      buyer_confirmed_at?: Date | null;
+      escrow_hold_until?: Date | null;
+      escrow_release_reason?: string | null;
+      transaction?: {
+        provider?: string | null;
+        status?: string | null;
+        payout?: unknown;
+      } | null;
+      return_request?: { status?: string | null } | null;
+    },
+    releaseDays: number,
+  ) {
+    const upperStatus = (order.status || '').toUpperCase();
+    const isEscrowOrder =
+      order.transaction?.provider === 'PAYSTACK' &&
+      order.transaction?.status === 'SUCCESS';
+    const escrowReleased = Boolean(order.transaction?.payout);
+    const hasOpenReturn = Boolean(
+      order.return_request &&
+      !['REJECTED'].includes((order.return_request.status || '').toUpperCase()),
+    );
+    const deliveredAt =
+      order.delivered_at ??
+      (upperStatus === 'DELIVERED' ? order.updated_at : null);
+    const holdUntil =
+      order.escrow_hold_until ??
+      (deliveredAt
+        ? new Date(deliveredAt.getTime() + releaseDays * 24 * 60 * 60 * 1000)
+        : null);
+    const autoReleaseAt =
+      upperStatus === 'DELIVERED' &&
+      !escrowReleased &&
+      !hasOpenReturn &&
+      holdUntil
+        ? holdUntil.toISOString()
+        : null;
+    const awaitingBuyerConfirmation =
+      upperStatus === 'DELIVERED' && !escrowReleased && !hasOpenReturn;
+
+    return {
+      window_days: releaseDays,
+      is_escrow_protected: isEscrowOrder,
+      escrow_released: escrowReleased,
+      delivered_at: deliveredAt ? deliveredAt.toISOString() : null,
+      auto_release_at: autoReleaseAt,
+      buyer_confirmed_at: order.buyer_confirmed_at
+        ? order.buyer_confirmed_at.toISOString()
+        : null,
+      escrow_release_reason: order.escrow_release_reason ?? null,
+      is_dispute_paused: upperStatus === 'DELIVERED' && hasOpenReturn,
+      awaiting_buyer_confirmation: awaitingBuyerConfirmation,
+    };
+  }
 
   async getEscrowReleaseDays(): Promise<number> {
     try {
@@ -560,6 +623,7 @@ export class OrderService {
   }
 
   async getBuyerOrders(userId: string) {
+    const releaseDays = await this.getEscrowReleaseDays();
     const orders = await this.prisma.order.findMany({
       where: { buyer_id: userId },
       include: {
@@ -590,7 +654,12 @@ export class OrderService {
             },
           },
         },
-        transaction: true,
+        transaction: {
+          include: {
+            payout: { select: { id: true, status: true } },
+          },
+        },
+        return_request: true,
       },
       orderBy: { created_at: 'desc' },
     });
@@ -607,6 +676,7 @@ export class OrderService {
         product_id: i.product_id ? i.product_id.toString() : null,
         price: i.price.toString(),
       })),
+      escrow_info: this.buildEscrowInfo(o, releaseDays),
       payment_info: o.transaction
         ? {
             status: o.transaction.status,
@@ -811,11 +881,21 @@ export class OrderService {
       const hasOpenReturn =
         order.return_request &&
         !['REJECTED'].includes(order.return_request.status);
+      const releaseAnchor =
+        order.escrow_hold_until ??
+        (order.delivered_at
+          ? new Date(
+              order.delivered_at.getTime() + releaseDays * 24 * 60 * 60 * 1000,
+            )
+          : order.updated_at
+            ? new Date(
+                order.updated_at.getTime() + releaseDays * 24 * 60 * 60 * 1000,
+              )
+            : null);
       const matured =
         order.status === 'DELIVERED' &&
-        order.updated_at &&
-        Date.now() - order.updated_at.getTime() >=
-          releaseDays * 24 * 60 * 60 * 1000 &&
+        releaseAnchor !== null &&
+        Date.now() >= releaseAnchor.getTime() &&
         !hasOpenReturn;
 
       if (!matured) {
@@ -825,9 +905,21 @@ export class OrderService {
       }
     }
 
+    const now = new Date();
+    const updateData: Prisma.OrderUpdateInput = { status };
+    if (status === 'DELIVERED' && order.status !== 'DELIVERED') {
+      updateData.delivered_at = order.delivered_at ?? now;
+      updateData.escrow_hold_until =
+        order.escrow_hold_until ??
+        new Date(now.getTime() + releaseDays * 24 * 60 * 60 * 1000);
+    }
+    if (status === 'COMPLETED' && isEscrowHeld) {
+      updateData.escrow_release_reason = 'AUTO_RELEASED_3D';
+    }
+
     const updatedOrder = await this.prisma.order.update({
       where: { id: orderId },
-      data: { status },
+      data: updateData,
     });
 
     const orderNumber = `ORD-${orderId.slice(-6).toUpperCase()}`;
@@ -841,11 +933,25 @@ export class OrderService {
         title: `Order ${orderNumber} is now ${status.replace(/_/g, ' ')}`,
         body:
           status === 'DELIVERED'
-            ? `Your order has been marked delivered. Your ${releaseDays}-day Buyer Protection inspection window is now active — confirm receipt anytime or open a return if anything is wrong.`
+            ? `Your order has been marked delivered. Please confirm you received it to release payment faster, or report an issue within ${releaseDays} days.`
             : `Your order status has been updated to ${status.replace(/_/g, ' ')}.`,
-        link: `/orders/${orderId}`,
+        link:
+          status === 'DELIVERED'
+            ? `/orders/${orderId}?confirm=1`
+            : `/orders/${orderId}`,
         data: { orderId, status },
       });
+    }
+
+    // SMS buyer when marked DELIVERED so they can confirm receipt or report an issue
+    if (status === 'DELIVERED' && order.status !== 'DELIVERED') {
+      this.sendDeliveryPromptSms(orderId).catch((err) =>
+        this.logger.warn(
+          `Failed to send delivery confirmation SMS for order ${orderId}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        ),
+      );
     }
 
     // Real-time synchronization event across system
@@ -927,12 +1033,17 @@ export class OrderService {
       );
     }
 
+    const confirmedAt = new Date();
     const updatedOrder =
       upper === 'COMPLETED'
         ? order
         : await this.prisma.order.update({
             where: { id: orderId },
-            data: { status: 'COMPLETED' },
+            data: {
+              status: 'COMPLETED',
+              buyer_confirmed_at: confirmedAt,
+              escrow_release_reason: 'BUYER_CONFIRMED',
+            },
           });
 
     await this.paymentsService.releaseEscrowForOrder(orderId);
@@ -959,6 +1070,15 @@ export class OrderService {
         .catch(() => {});
     }
 
+    // Notify seller by email that buyer confirmed receipt and payment is released
+    this.sendSellerBuyerConfirmedEmail(orderId).catch((err) =>
+      this.logger.warn(
+        `Failed to send buyer-confirmed email to seller for order ${orderId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      ),
+    );
+
     this.orderEvents.emit({
       type: 'order.status_updated',
       orderId,
@@ -978,29 +1098,218 @@ export class OrderService {
   }
 
   /**
-   * Hourly sweep that automatically releases Paystack escrow for DELIVERED
-   * orders once the 3-day buyer inspection window (or `escrow_release_days`
-   * platform setting) has elapsed with no open return claim.
+   * Sends a delivery-confirmation SMS (or Day-2 24h warning reminder) to the
+   * buyer so they can confirm receipt to fasten seller payout or report an issue
+   * before the 3-day auto-release window elapses.
+   */
+  async sendDeliveryPromptSms(
+    orderId: string,
+    opts?: { isReminder?: boolean },
+  ): Promise<{ sent: boolean }> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        buyer: { select: { phone_e164: true } },
+        items: {
+          take: 1,
+          include: {
+            product: {
+              select: {
+                seller: { select: { store_name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!order) return { sent: false };
+    if (opts?.isReminder && order.release_reminder_sent_at) {
+      return { sent: false };
+    }
+    if (!opts?.isReminder && order.delivery_sms_sent_at) {
+      return { sent: false };
+    }
+
+    const rawPhone =
+      order.contact_phone_e164 ||
+      order.buyer?.phone_e164 ||
+      order.customer_phone ||
+      '';
+    if (!rawPhone.trim()) return { sent: false };
+
+    const parsed = normalizeGhPhone(rawPhone);
+    const toPhone = parsed.ok ? parsed.e164 : rawPhone.trim();
+    const orderNumber = `ORD-${order.id.slice(-6).toUpperCase()}`;
+    const storeName =
+      order.items?.[0]?.product?.seller?.store_name || 'your seller';
+    const amount = Number(order.total_amount).toFixed(2);
+    const releaseDays = await this.getEscrowReleaseDays();
+    const frontendUrl = (
+      process.env.FRONTEND_URL || 'https://verndly.com'
+    ).replace(/\/+$/, '');
+    const actionLink = order.buyer_id
+      ? `${frontendUrl}/orders/${order.id}?confirm=1`
+      : `${frontendUrl}/track/${order.id}`;
+
+    const body = opts?.isReminder
+      ? `Verndly Reminder: Order ${orderNumber} from ${storeName} (GHc ${amount}) auto-releases to the seller tomorrow. Confirm you received it or report an issue now: ${actionLink}`
+      : `Verndly: Order ${orderNumber} from ${storeName} (GHc ${amount}) is marked delivered. Confirm item received to release payment faster, or report an issue within ${releaseDays} days: ${actionLink}`;
+
+    let sent = false;
+    if (this.smsGateway) {
+      const res = await this.smsGateway.send({
+        toE164: toPhone,
+        body,
+        correlationId: order.id,
+      });
+      sent = res.sent;
+    } else if (this.sms?.isConfigured?.()) {
+      const res = await this.sms.sendSms(toPhone, body);
+      sent = res.sent;
+    }
+
+    if (sent) {
+      await this.prisma.order
+        .update({
+          where: { id: order.id },
+          data: opts?.isReminder
+            ? { release_reminder_sent_at: new Date() }
+            : { delivery_sms_sent_at: new Date() },
+        })
+        .catch(() => {});
+    }
+
+    return { sent };
+  }
+
+  /**
+   * Sends a confirmation email to the seller when a buyer confirms delivery early
+   * and Paystack escrow funds are released.
+   */
+  async sendSellerBuyerConfirmedEmail(orderId: string): Promise<void> {
+    const fullOrder = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        buyer: { select: { email: true, full_name: true } },
+        items: {
+          include: {
+            product: {
+              include: {
+                seller: {
+                  select: {
+                    store_name: true,
+                    store_link: true,
+                    user: { select: { email: true } },
+                  },
+                },
+              },
+            },
+            variant: true,
+          },
+        },
+      },
+    });
+    if (!fullOrder) return;
+
+    const { statusOrder, sellerEmails } = buildOrderEmailPayloads(fullOrder, {
+      status: 'COMPLETED',
+      reason:
+        'The buyer confirmed item receipt. Paystack escrow funds have been released for payout.',
+      buyerStoreFallback: 'Verndly seller',
+    });
+
+    for (const email of sellerEmails) {
+      await this.emailService.sendSellerOrderStatusNotification(
+        email,
+        statusOrder,
+      );
+    }
+  }
+
+  /**
+   * Hourly sweep that:
+   * 1. Sends a 24-hour warning reminder SMS (~Day 2) for DELIVERED escrow orders
+   *    approaching auto-release with no open return/dispute.
+   * 2. Automatically releases Paystack escrow for DELIVERED orders once their
+   *    3-day buyer inspection window (`escrow_hold_until` or `delivered_at + 3d`)
+   *    has elapsed with no open return claim.
    */
   @Cron(CronExpression.EVERY_HOUR)
   async sweepMaturedEscrowOrders() {
     const releaseDays = await this.getEscrowReleaseDays();
-    const cutoff = new Date(Date.now() - releaseDays * 24 * 60 * 60 * 1000);
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - releaseDays * 24 * 60 * 60 * 1000);
+    const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const minAgeForReminder = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
+    // Pass 1: 24-hour pre-release reminder SMS (best-effort, never blocks Pass 2)
+    try {
+      const reminderCandidates = await this.prisma.order.findMany({
+        where: {
+          status: 'DELIVERED',
+          release_reminder_sent_at: null,
+          escrow_hold_until: { gt: now, lte: in24Hours },
+          delivered_at: { lte: minAgeForReminder },
+          transaction: {
+            is: {
+              status: 'SUCCESS',
+              payout: { is: null },
+            },
+          },
+          OR: [
+            { return_request: { is: null } },
+            { return_request: { is: { status: 'REJECTED' } } },
+          ],
+        },
+        select: { id: true },
+        take: 100,
+      });
+
+      for (const candidate of reminderCandidates) {
+        await this.sendDeliveryPromptSms(candidate.id, {
+          isReminder: true,
+        }).catch(() => {});
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Day-2 escrow reminder sweep skipped: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    // Pass 2: Auto-release matured DELIVERED orders
     const maturedOrders = await this.prisma.order.findMany({
       where: {
         status: 'DELIVERED',
-        updated_at: { lte: cutoff },
+        AND: [
+          {
+            OR: [
+              { escrow_hold_until: { lte: now } },
+              {
+                escrow_hold_until: null,
+                delivered_at: { lte: cutoff },
+              },
+              {
+                escrow_hold_until: null,
+                delivered_at: null,
+                updated_at: { lte: cutoff },
+              },
+            ],
+          },
+          {
+            OR: [
+              { return_request: { is: null } },
+              { return_request: { is: { status: 'REJECTED' } } },
+            ],
+          },
+        ],
         transaction: {
           is: {
             status: 'SUCCESS',
             payout: { is: null },
           },
         },
-        OR: [
-          { return_request: { is: null } },
-          { return_request: { is: { status: 'REJECTED' } } },
-        ],
       },
       include: {
         items: {
@@ -1022,7 +1331,10 @@ export class OrderService {
         await this.paymentsService.releaseEscrowForOrder(order.id);
         await this.prisma.order.update({
           where: { id: order.id },
-          data: { status: 'COMPLETED' },
+          data: {
+            status: 'COMPLETED',
+            escrow_release_reason: 'AUTO_RELEASED_3D',
+          },
         });
         released++;
 
@@ -1783,19 +2095,6 @@ export class OrderService {
     }
 
     const releaseDays = await this.getEscrowReleaseDays();
-    const isEscrowOrder =
-      order.transaction?.provider === 'PAYSTACK' &&
-      order.transaction?.status === 'SUCCESS';
-    const escrowReleased = Boolean((order.transaction as any)?.payout);
-    const autoReleaseAt =
-      isEscrowOrder &&
-      !escrowReleased &&
-      order.status === 'DELIVERED' &&
-      order.updated_at
-        ? new Date(
-            order.updated_at.getTime() + releaseDays * 24 * 60 * 60 * 1000,
-          ).toISOString()
-        : null;
 
     return {
       ...order,
@@ -1809,12 +2108,7 @@ export class OrderService {
         product_id: i.product_id ? i.product_id.toString() : null,
         price: i.price.toString(),
       })),
-      escrow_info: {
-        window_days: releaseDays,
-        is_escrow_protected: isEscrowOrder,
-        escrow_released: escrowReleased,
-        auto_release_at: autoReleaseAt,
-      },
+      escrow_info: this.buildEscrowInfo(order, releaseDays),
       payment_info: order.transaction
         ? {
             status: order.transaction.status,

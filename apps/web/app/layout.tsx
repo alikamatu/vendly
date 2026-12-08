@@ -108,6 +108,7 @@ import Toaster from '../components/ui/Toaster';
 import PwaInstallPrompt from '../components/pwa/PwaInstallPrompt';
 import VerndlyAiAssistant from '../components/ai/VerndlyAiAssistant';
 import AccountStatusBanner from '../components/account/AccountStatusBanner';
+import DeliveryConfirmationBanner from '../components/orders/DeliveryConfirmationBanner';
 import CookieConsentBanner from '../components/cookies/CookieConsentBanner';
 
 export default function RootLayout({
@@ -142,6 +143,7 @@ export default function RootLayout({
                 <CartProvider>
                   <StoreGuard>
                     <AccountStatusBanner />
+                    <DeliveryConfirmationBanner />
                     {children}
                     <SiteFooter />
                     <AuthModal />

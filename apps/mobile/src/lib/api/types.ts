@@ -275,6 +275,18 @@ export interface Transaction {
   provider: string;
 }
 
+export interface OrderEscrowInfo {
+  window_days: number;
+  is_escrow_protected: boolean;
+  escrow_released: boolean;
+  delivered_at?: string | null;
+  auto_release_at?: string | null;
+  buyer_confirmed_at?: string | null;
+  escrow_release_reason?: string | null;
+  is_dispute_paused?: boolean;
+  awaiting_buyer_confirmation?: boolean;
+}
+
 export interface Order {
   id: string;
   status: string;
@@ -286,6 +298,8 @@ export interface Order {
   delivery_location?: string | null;
   delivery_notes?: string | null;
   transaction?: Transaction | null;
+  return_request?: { id: string; status: string; reason?: string | null } | null;
+  escrow_info?: OrderEscrowInfo | null;
   items: OrderItem[];
 }
 

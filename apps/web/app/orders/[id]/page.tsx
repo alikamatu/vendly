@@ -31,9 +31,23 @@ import EscalateDisputeModal from '@/components/orders/EscalateDisputeModal';
 import PaymentProcessingModal from '@/components/orders/PaymentProcessingModal';
 import CancelOrderModal from '@/components/orders/CancelOrderModal';
 import OrderReceiptModal from '@/components/orders/OrderReceiptModal';
+import PostConfirmReviewCard from '@/components/orders/PostConfirmReviewCard';
 import { useRealtimeOrders } from '@/hooks/useRealtimeOrders';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
+
+function formatEscrowRemaining(iso?: string | null, nowMs?: number): string {
+  if (!iso || !nowMs) return '3 days';
+  const diff = new Date(iso).getTime() - nowMs;
+  if (Number.isNaN(diff)) return '3 days';
+  if (diff <= 0) return 'shortly';
+  const totalHours = Math.floor(diff / (1000 * 60 * 60));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days > 0) return `${days}d ${hours}h`;
+  const mins = Math.max(1, Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)));
+  return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+}
 
 export default function BuyerOrderDetailPage() {
   const { id } = useParams();
@@ -55,6 +69,14 @@ export default function BuyerOrderDetailPage() {
   const [paymentErrorMessage, setPaymentErrorMessage] = useState('');
   const [isPaying, setIsPaying] = useState(false);
   const [isConfirmingDelivery, setIsConfirmingDelivery] = useState(false);
+  const [justConfirmed, setJustConfirmed] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(0);
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const idTimer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(idTimer);
+  }, []);
 
   const fetchOrderDetails = React.useCallback(async () => {
     try {
@@ -83,10 +105,16 @@ export default function BuyerOrderDetailPage() {
     }
   }, [token, id, fetchOrderDetails]);
 
-  // If URL has ?receipt=1, auto open receipt modal
+  // If URL has ?receipt=1, ?report=1, or ?confirmed=1
   useEffect(() => {
     if (searchParams.get('receipt') === '1' || searchParams.get('receipt') === 'true') {
       setIsReceiptModalOpen(true);
+    }
+    if (searchParams.get('report') === '1' || searchParams.get('report') === 'true') {
+      setIsReturnModalOpen(true);
+    }
+    if (searchParams.get('confirmed') === '1' || searchParams.get('confirmed') === 'true') {
+      setJustConfirmed(true);
     }
   }, [searchParams]);
 
@@ -167,6 +195,7 @@ export default function BuyerOrderDetailPage() {
     try {
       await orderApi.confirmDelivery(token, order.id);
       toast.success('Delivery confirmed — seller payout released');
+      setJustConfirmed(true);
       await fetchOrderDetails();
     } catch (err: any) {
       toast.error(err?.message || 'Could not confirm delivery');
@@ -275,6 +304,79 @@ export default function BuyerOrderDetailPage() {
         </div>
 
         <div className="space-y-6">
+          {/* Top Delivery Confirmation Prompt (when order is marked DELIVERED) */}
+          {canConfirmDelivery && (
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+              <Card
+                className="bg-surface/40 space-y-4 rounded-3xl border-0 p-6 shadow-none sm:p-7"
+                hoverEffect={false}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-foreground text-base font-semibold tracking-tight">
+                        Did you receive your item?
+                      </h2>
+                      {order.escrow_info?.auto_release_at && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                          <Clock className="h-3 w-3" />
+                          Auto-releases in{' '}
+                          {formatEscrowRemaining(order.escrow_info.auto_release_at, nowMs)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-muted mt-1 text-xs leading-relaxed">
+                      Confirming item receipt releases payment faster to the seller. If you haven’t
+                      received it or anything is wrong, report an issue before{' '}
+                      <strong className="text-foreground">
+                        {order.escrow_info?.auto_release_at
+                          ? new Date(order.escrow_info.auto_release_at).toLocaleString(undefined, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })
+                          : 'the 3-day window ends'}
+                      </strong>{' '}
+                      — otherwise the funds will automatically be released to the seller.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={handleConfirmDelivery}
+                    isLoading={isConfirmingDelivery}
+                    loadingText="Confirming..."
+                    className="h-11 rounded-xl px-5 text-xs font-semibold uppercase tracking-wider"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Confirm Item Received
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setIsReturnModalOpen(true)}
+                    className="h-11 rounded-xl px-5 text-xs font-semibold uppercase tracking-wider"
+                  >
+                    <AlertCircle className="h-4 w-4" />
+                    Report an Issue
+                  </Button>
+                </div>
+              </Card>
+            </motion.div>
+          )}
+
+          {/* Post-Confirmation 1-Click Product Review Prompt */}
+          {justConfirmed && order.status.toUpperCase() === 'COMPLETED' && (
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+              <PostConfirmReviewCard items={order.items || []} />
+            </motion.div>
+          )}
+
           {/* Main Order Card */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
             <Card

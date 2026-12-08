@@ -182,6 +182,9 @@ describe('OrderService', () => {
       jest
         .spyOn(service as any, 'sendOrderStatusEmails')
         .mockResolvedValue(undefined);
+      const deliverySmsSpy = jest
+        .spyOn(service, 'sendDeliveryPromptSms')
+        .mockResolvedValue({ sent: true });
 
       const deliveredRes = await service.updateOrderStatus(
         'seller-user-1',
@@ -189,6 +192,7 @@ describe('OrderService', () => {
         'DELIVERED',
       );
       expect(deliveredRes.status).toBe('DELIVERED');
+      expect(deliverySmsSpy).toHaveBeenCalledWith('order-escrow-1');
       expect(releaseEscrowForOrder).not.toHaveBeenCalled();
 
       await expect(
@@ -248,6 +252,9 @@ describe('OrderService', () => {
         {} as never,
         { emit: jest.fn() } as never,
       );
+      const sellerEmailSpy = jest
+        .spyOn(service, 'sendSellerBuyerConfirmedEmail')
+        .mockResolvedValue(undefined);
 
       const confirmRes = await service.confirmDeliveryByBuyer(
         'buyer-1',
@@ -255,10 +262,91 @@ describe('OrderService', () => {
       );
       expect(confirmRes.status).toBe('COMPLETED');
       expect(releaseEscrowForOrder).toHaveBeenCalledWith('order-confirm-1');
+      expect(sellerEmailSpy).toHaveBeenCalledWith('order-confirm-1');
+      expect(prismaMock.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'order-confirm-1' },
+          data: expect.objectContaining({
+            status: 'COMPLETED',
+            escrow_release_reason: 'BUYER_CONFIRMED',
+          }),
+        }),
+      );
 
       const sweepRes = await service.sweepMaturedEscrowOrders();
       expect(sweepRes).toEqual({ checked: 1, released: 1, releaseDays: 3 });
       expect(releaseEscrowForOrder).toHaveBeenCalledWith('order-matured-1');
+    });
+
+    it('sends buyer delivery SMS and Day-2 reminder SMS without duplicates', async () => {
+      const smsGatewayMock = {
+        send: jest.fn().mockResolvedValue({
+          sent: true,
+          provider: 'arkesel',
+          attempts: 1,
+          usedFallback: false,
+        }),
+      };
+      const prismaMock = {
+        platformSetting: { findUnique: jest.fn().mockResolvedValue(null) },
+        order: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce({
+              id: 'order-sms-123456',
+              buyer_id: 'buyer-1',
+              total_amount: '150.00',
+              contact_phone_e164: '+233241234567',
+              customer_phone: null,
+              delivery_sms_sent_at: null,
+              release_reminder_sent_at: null,
+              buyer: { phone_e164: '+233241234567' },
+              items: [{ product: { seller: { store_name: 'Accra Kicks' } } }],
+            })
+            .mockResolvedValueOnce({
+              id: 'order-sms-123456',
+              buyer_id: 'buyer-1',
+              total_amount: '150.00',
+              contact_phone_e164: '+233241234567',
+              customer_phone: null,
+              delivery_sms_sent_at: new Date(),
+              release_reminder_sent_at: null,
+              buyer: { phone_e164: '+233241234567' },
+              items: [{ product: { seller: { store_name: 'Accra Kicks' } } }],
+            }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+      };
+
+      const service = new OrderService(
+        prismaMock as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        smsGatewayMock as never,
+      );
+
+      const first = await service.sendDeliveryPromptSms('order-sms-123456');
+      expect(first).toEqual({ sent: true });
+      expect(smsGatewayMock.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toE164: '+233241234567',
+          body: expect.stringContaining('marked delivered'),
+        }),
+      );
+
+      const reminder = await service.sendDeliveryPromptSms('order-sms-123456', {
+        isReminder: true,
+      });
+      expect(reminder).toEqual({ sent: true });
+      expect(smsGatewayMock.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toE164: '+233241234567',
+          body: expect.stringContaining('auto-releases to the seller tomorrow'),
+        }),
+      );
     });
   });
 

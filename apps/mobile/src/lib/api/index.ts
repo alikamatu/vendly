@@ -197,6 +197,9 @@ export const reviewApi = {
       distribution: res?.distribution ?? { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
     };
   },
+
+  create: (body: { order_item_id: string; rating: number; title?: string; body?: string }) =>
+    api.post<Review>('/reviews', body),
 };
 
 export const notificationApi = {
@@ -273,6 +276,15 @@ export const orderApi = {
     api.post<{ message: string; status: string }>(`/orders/${orderId}/cancel`, {
       reason: reason ?? '',
     }),
+
+  confirmDelivery: (orderId: string) =>
+    api.patch<{ message: string; status: string }>(`/orders/${orderId}/confirm-delivery`),
+
+  createReturnRequest: (
+    orderId: string,
+    body: { reason: string; description: string; photo_urls?: string[] },
+  ) =>
+    api.post<{ id: string; status: string; message?: string }>(`/orders/${orderId}/return`, body),
 };
 
 export const favoriteApi = {

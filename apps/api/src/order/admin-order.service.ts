@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,6 +12,7 @@ import { NotificationService } from '../notification/notification.service';
 import { Actor, AuditLogService } from '../audit/audit-log.service';
 import { OrderEventsService } from '../events/order-events.service';
 import { PaymentsService } from '../payments/payments.service';
+import { DEFAULT_ESCROW_RELEASE_DAYS, OrderService } from './order.service';
 import {
   ADMIN_ORDER_STATUSES,
   AdminOrderListQueryDto,
@@ -26,7 +28,83 @@ export class AdminOrderService {
     private auditLogs: AuditLogService,
     private orderEvents: OrderEventsService,
     private paymentsService: PaymentsService,
+    @Optional() private orderService?: OrderService,
   ) {}
+
+  private buildAdminEscrowTracking(order: any, releaseDays: number) {
+    const upper = String(order.status || '').toUpperCase();
+    const isEscrowOrder =
+      order.transaction?.provider === 'PAYSTACK' &&
+      order.transaction?.status === 'SUCCESS';
+    const hasPayout = Boolean(order.transaction?.payout);
+    const openReturn =
+      order.return_request &&
+      !['REJECTED'].includes(
+        String(order.return_request.status || '').toUpperCase(),
+      );
+
+    const deliveredAt: Date | null =
+      order.delivered_at ?? (upper === 'DELIVERED' ? order.updated_at : null);
+    const holdUntil: Date | null =
+      order.escrow_hold_until ??
+      (deliveredAt
+        ? new Date(deliveredAt.getTime() + releaseDays * 24 * 60 * 60 * 1000)
+        : null);
+
+    let state:
+      | 'AWAITING_CONFIRMATION'
+      | 'BUYER_CONFIRMED'
+      | 'AUTO_RELEASED'
+      | 'ADMIN_RELEASED'
+      | 'DISPUTE_HOLD'
+      | 'HELD'
+      | 'NONE' = 'NONE';
+
+    if (upper === 'DELIVERED' && openReturn) {
+      state = 'DISPUTE_HOLD';
+    } else if (upper === 'DELIVERED' && !hasPayout) {
+      state = 'AWAITING_CONFIRMATION';
+    } else if (
+      order.escrow_release_reason === 'BUYER_CONFIRMED' ||
+      order.buyer_confirmed_at
+    ) {
+      state = 'BUYER_CONFIRMED';
+    } else if (order.escrow_release_reason === 'AUTO_RELEASED_3D') {
+      state = 'AUTO_RELEASED';
+    } else if (order.escrow_release_reason === 'ADMIN_RELEASED') {
+      state = 'ADMIN_RELEASED';
+    } else if (
+      isEscrowOrder &&
+      !hasPayout &&
+      ['PAID', 'PROCESSING', 'SHIPPED'].includes(upper)
+    ) {
+      state = 'HELD';
+    } else if (hasPayout) {
+      state = 'AUTO_RELEASED';
+    }
+
+    return {
+      state,
+      is_escrow_protected: isEscrowOrder,
+      escrow_released: hasPayout,
+      delivered_at: deliveredAt ? deliveredAt.toISOString() : null,
+      auto_release_at:
+        upper === 'DELIVERED' && !hasPayout && !openReturn && holdUntil
+          ? holdUntil.toISOString()
+          : null,
+      buyer_confirmed_at: order.buyer_confirmed_at
+        ? new Date(order.buyer_confirmed_at).toISOString()
+        : null,
+      escrow_release_reason: order.escrow_release_reason ?? null,
+      delivery_sms_sent_at: order.delivery_sms_sent_at
+        ? new Date(order.delivery_sms_sent_at).toISOString()
+        : null,
+      release_reminder_sent_at: order.release_reminder_sent_at
+        ? new Date(order.release_reminder_sent_at).toISOString()
+        : null,
+      dispute_status: openReturn ? order.return_request.status : null,
+    };
+  }
 
   async list(query: AdminOrderListQueryDto) {
     const page = Math.max(parseInt(query.page || '1', 10) || 1, 1);
@@ -107,7 +185,11 @@ export class AdminOrderService {
       where.OR = orFilters;
     }
 
-    const [data, total] = await this.prisma.$transaction([
+    const releaseDays =
+      (await this.orderService?.getEscrowReleaseDays()) ??
+      DEFAULT_ESCROW_RELEASE_DAYS;
+
+    const [rawData, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
         include: {
@@ -130,6 +212,9 @@ export class AdminOrderService {
               payout: { select: { id: true, status: true } },
             },
           },
+          return_request: {
+            select: { id: true, status: true, reason: true, created_at: true },
+          },
         },
         orderBy: { created_at: 'desc' },
         skip,
@@ -137,6 +222,11 @@ export class AdminOrderService {
       }),
       this.prisma.order.count({ where }),
     ]);
+
+    const data = rawData.map((order) => ({
+      ...order,
+      escrow_tracking: this.buildAdminEscrowTracking(order, releaseDays),
+    }));
 
     return { data, total, page, limit };
   }
@@ -169,6 +259,9 @@ export class AdminOrderService {
             payout: true,
           },
         },
+        return_request: {
+          select: { id: true, status: true, reason: true, created_at: true },
+        },
       },
     });
 
@@ -176,7 +269,14 @@ export class AdminOrderService {
       throw new NotFoundException('Order not found');
     }
 
-    return order;
+    const releaseDays =
+      (await this.orderService?.getEscrowReleaseDays()) ??
+      DEFAULT_ESCROW_RELEASE_DAYS;
+
+    return {
+      ...order,
+      escrow_tracking: this.buildAdminEscrowTracking(order, releaseDays),
+    };
   }
 
   async updateStatus(id: string, dto: AdminUpdateOrderStatusDto, actor: Actor) {
@@ -218,9 +318,24 @@ export class AdminOrderService {
       });
     }
 
+    const releaseDays =
+      (await this.orderService?.getEscrowReleaseDays()) ??
+      DEFAULT_ESCROW_RELEASE_DAYS;
+    const now = new Date();
+    const updateData: Prisma.OrderUpdateInput = { status: dto.status };
+    if (dto.status === 'DELIVERED' && existing.status !== 'DELIVERED') {
+      updateData.delivered_at = existing.delivered_at ?? now;
+      updateData.escrow_hold_until =
+        existing.escrow_hold_until ??
+        new Date(now.getTime() + releaseDays * 24 * 60 * 60 * 1000);
+    }
+    if (dto.status === 'COMPLETED' && existing.status !== 'COMPLETED') {
+      updateData.escrow_release_reason = 'ADMIN_RELEASED';
+    }
+
     const updated = await this.prisma.order.update({
       where: { id },
-      data: { status: dto.status },
+      data: updateData,
     });
 
     this.auditLogs.record({
@@ -242,12 +357,19 @@ export class AdminOrderService {
 
     // Notify buyer & sellers about the status change. Fire-and-forget.
     if (existing.status !== dto.status) {
-      // Admin marking COMPLETED immediately settles escrow; marking DELIVERED starts the 3-day inspection window.
+      // Admin marking COMPLETED immediately settles escrow; marking DELIVERED starts the 3-day inspection window & texts buyer.
       if (dto.status === 'COMPLETED') {
         this.paymentsService
           .releaseEscrowForOrder(id)
           .catch((err) =>
             console.error(`Failed to release escrow for order ${id}:`, err),
+          );
+      }
+      if (dto.status === 'DELIVERED') {
+        this.orderService
+          ?.sendDeliveryPromptSms(id)
+          .catch((err) =>
+            console.error(`Failed to send delivery SMS for order ${id}:`, err),
           );
       }
 
@@ -334,7 +456,14 @@ export class AdminOrderService {
   async statsSummary() {
     const excludeStatuses = ['PENDING', 'CANCELLED'];
 
-    const [totalOrders, revenueAgg, pending, grouped] = await Promise.all([
+    const [
+      totalOrders,
+      revenueAgg,
+      pending,
+      grouped,
+      awaitingAgg,
+      disputeHoldCount,
+    ] = await Promise.all([
       this.prisma.order.count(),
       this.prisma.order.aggregate({
         _sum: { total_amount: true },
@@ -345,6 +474,33 @@ export class AdminOrderService {
         by: ['status'],
         _count: { _all: true },
         orderBy: { status: 'asc' },
+      }),
+      this.prisma.order.aggregate({
+        _count: { _all: true },
+        _sum: { total_amount: true },
+        where: {
+          status: 'DELIVERED',
+          OR: [
+            { return_request: { is: null } },
+            { return_request: { is: { status: 'REJECTED' } } },
+          ],
+          transaction: {
+            is: {
+              status: 'SUCCESS',
+              payout: { is: null },
+            },
+          },
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          status: 'DELIVERED',
+          return_request: {
+            is: {
+              status: { in: ['PENDING', 'APPROVED', 'ESCALATED'] },
+            },
+          },
+        },
       }),
     ]);
 
@@ -358,6 +514,151 @@ export class AdminOrderService {
       totalRevenue: revenueAgg._sum.total_amount ?? 0,
       pending,
       byStatus,
+      awaitingConfirmationCount: awaitingAgg._count?._all ?? 0,
+      awaitingConfirmationAmount: Number(awaitingAgg._sum.total_amount ?? 0),
+      disputeHoldCount,
+    };
+  }
+
+  async releaseEscrowNow(id: string, reason: string | undefined, actor: Actor) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: { seller: { select: { user_id: true } } },
+            },
+          },
+        },
+        transaction: { include: { payout: true } },
+      },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    if (['CANCELLED', 'REFUNDED'].includes(order.status.toUpperCase())) {
+      throw new BadRequestException(
+        `Cannot release escrow for an order with status ${order.status}`,
+      );
+    }
+
+    await this.paymentsService.releaseEscrowForOrder(id);
+    const updated = await this.prisma.order.update({
+      where: { id },
+      data: {
+        status: 'COMPLETED',
+        escrow_release_reason: 'ADMIN_RELEASED',
+      },
+    });
+
+    this.auditLogs.record({
+      actorId: actor.id,
+      actorRole: actor.role,
+      action: 'order.escrow_release',
+      entityType: 'order',
+      entityId: id,
+      reason: reason || 'Admin manually released escrow',
+      before: {
+        status: order.status,
+        escrow_release_reason: order.escrow_release_reason,
+      },
+      after: { status: 'COMPLETED', escrow_release_reason: 'ADMIN_RELEASED' },
+      metadata: { total: order.total_amount.toString() },
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+    });
+
+    const orderNumber = `ORD-${id.slice(-6).toUpperCase()}`;
+    const sellerUserIds = Array.from(
+      new Set(
+        order.items
+          .map((i) => i.product?.seller?.user_id)
+          .filter((x): x is string => Boolean(x)),
+      ),
+    );
+    for (const sellerUserId of sellerUserIds) {
+      await this.notifications
+        .create({
+          userId: sellerUserId,
+          type: 'ORDER_STATUS_CHANGED',
+          title: `Escrow released for ${orderNumber}`,
+          body: `Verndly Admin released escrow funds for ${orderNumber}. Funds are now available for payout.`,
+          link: `/dashboard/orders/${id}`,
+          data: { orderId: id, status: 'COMPLETED' },
+        })
+        .catch(() => {});
+    }
+
+    return {
+      message: 'Escrow released and order marked COMPLETED',
+      id: updated.id,
+      status: updated.status,
+      escrow_release_reason: 'ADMIN_RELEASED',
+    };
+  }
+
+  async extendEscrowHold(
+    id: string,
+    days: number,
+    reason: string | undefined,
+    actor: Actor,
+  ) {
+    const safeDays = Math.min(Math.max(Math.floor(Number(days) || 3), 1), 14);
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: { transaction: { include: { payout: true } } },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    if (order.status.toUpperCase() !== 'DELIVERED') {
+      throw new BadRequestException(
+        'Only DELIVERED orders in the inspection window can have their hold extended.',
+      );
+    }
+    if (order.transaction?.payout) {
+      throw new BadRequestException(
+        'Escrow has already been released for this order.',
+      );
+    }
+
+    const baseTime = Math.max(
+      Date.now(),
+      order.escrow_hold_until?.getTime() ?? Date.now(),
+    );
+    const nextHoldUntil = new Date(baseTime + safeDays * 24 * 60 * 60 * 1000);
+
+    const updated = await this.prisma.order.update({
+      where: { id },
+      data: {
+        escrow_hold_until: nextHoldUntil,
+        release_reminder_sent_at: null,
+      },
+    });
+
+    this.auditLogs.record({
+      actorId: actor.id,
+      actorRole: actor.role,
+      action: 'order.escrow_hold_extended',
+      entityType: 'order',
+      entityId: id,
+      reason: reason || `Admin extended escrow hold by ${safeDays} day(s)`,
+      before: {
+        escrow_hold_until: order.escrow_hold_until?.toISOString() ?? null,
+      },
+      after: {
+        escrow_hold_until: nextHoldUntil.toISOString(),
+        added_days: safeDays,
+      },
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+    });
+
+    return {
+      message: `Escrow hold extended by ${safeDays} day${safeDays === 1 ? '' : 's'}`,
+      id: updated.id,
+      escrow_hold_until: nextHoldUntil.toISOString(),
     };
   }
 

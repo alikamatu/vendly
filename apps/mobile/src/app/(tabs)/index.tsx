@@ -38,6 +38,7 @@ import {
   aiApi,
   catalogApi,
   notificationApi,
+  orderApi,
   productApi,
   storeApi,
   type AiBuyerSearchResponse,
@@ -128,6 +129,28 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [heroMode, setHeroMode] = useState<'shop' | 'sell'>('shop');
   const [promptInput, setPromptInput] = useState('');
+  const [deliveryBannerDismissed, setDeliveryBannerDismissed] = useState(false);
+
+  const deliveredOrdersQuery = useQuery({
+    queryKey: ['orders', 'delivered-prompt'],
+    queryFn: () => orderApi.mine(),
+    enabled: isAuthenticated && !deliveryBannerDismissed,
+    staleTime: 60_000,
+  });
+
+  const pendingConfirmOrder = useMemo(() => {
+    const list = deliveredOrdersQuery.data ?? [];
+    return (
+      list.find((o) => {
+        if (o.escrow_info?.awaiting_buyer_confirmation !== undefined) {
+          return o.escrow_info.awaiting_buyer_confirmation;
+        }
+        const openReturn =
+          o.return_request && o.return_request.status?.toUpperCase() !== 'REJECTED';
+        return o.status?.toUpperCase() === 'DELIVERED' && !openReturn;
+      }) ?? null
+    );
+  }, [deliveredOrdersQuery.data]);
   const [searchStatus, setSearchStatus] = useState<HeroSearchStatus>('idle');
   const [searchResult, setSearchResult] = useState<AiBuyerSearchResponse | null>(null);
   const [searchError, setSearchError] = useState('');
@@ -347,6 +370,44 @@ export default function HomeScreen() {
             />
           }
         >
+          {/* Proactive Delivery Confirmation Prompt for logged-in buyers */}
+          {isAuthenticated && !deliveryBannerDismissed && pendingConfirmOrder ? (
+            <View className="mx-4 mt-3 gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+              <View className="flex-row items-start justify-between gap-2">
+                <View className="flex-1 flex-row items-start gap-2.5">
+                  <Ionicons name="checkmark-circle" size={18} color="#10b981" />
+                  <View className="flex-1">
+                    <Text className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
+                      Order #{pendingConfirmOrder.id.slice(-6).toUpperCase()} was marked delivered
+                    </Text>
+                    <Text className="mt-0.5 text-[11px] leading-4 text-neutral-700 dark:text-neutral-300">
+                      Confirm you received it to fasten seller payment, or report an issue before
+                      3-day auto-release.
+                    </Text>
+                  </View>
+                </View>
+                <Pressable
+                  onPress={() => setDeliveryBannerDismissed(true)}
+                  hitSlop={8}
+                  accessibilityLabel="Dismiss"
+                >
+                  <Ionicons name="close" size={16} color={colors.muted} />
+                </Pressable>
+              </View>
+              <Pressable
+                onPress={() => {
+                  hapticTap();
+                  router.push(`/orders/${pendingConfirmOrder.id}`);
+                }}
+                className="items-center rounded-xl bg-emerald-600 py-2"
+              >
+                <Text className="text-xs font-semibold text-white">
+                  Confirm Receipt / Report Issue
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {/* 1. Open-Air Minimal AI-Native Hero — exact match for web `AiNativeHero.tsx` */}
           <View className="items-center px-4 pb-6 pt-7">
             <Animated.View entering={fadeInUp(0, 14)} className="items-center gap-3.5">

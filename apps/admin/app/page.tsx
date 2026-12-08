@@ -26,10 +26,11 @@ import { formatCurrency, compact, dateShort } from '@/lib/format';
 import { ORDER_STATUS_COLORS } from '@/lib/constants';
 import { VendlySettingsService } from '@/services/settings.service';
 import { VendlyOrderService } from '@/services/order.service';
-import type { GlobalOverviewStats, VendlyOrder } from '@/types/operations';
+import type { GlobalOverviewStats, OrderStatsSummary, VendlyOrder } from '@/types/operations';
 
 export default function OperationsDashboardPage() {
   const [stats, setStats] = useState<GlobalOverviewStats | null>(null);
+  const [orderSummary, setOrderSummary] = useState<OrderStatsSummary | null>(null);
   const [recentOrders, setRecentOrders] = useState<VendlyOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,15 +40,20 @@ export default function OperationsDashboardPage() {
       setLoading(true);
       setError(null);
       try {
-        const [overviewData, ordersData] = await Promise.allSettled([
+        const [overviewData, ordersData, orderSummaryData] = await Promise.allSettled([
           VendlySettingsService.getGlobalOverview(),
           VendlyOrderService.list({ limit: 6 }),
+          VendlyOrderService.summary(),
         ]);
 
         if (overviewData.status === 'fulfilled') {
           setStats(overviewData.value);
         } else {
           setError('Failed to fetch platform metrics');
+        }
+
+        if (orderSummaryData.status === 'fulfilled') {
+          setOrderSummary(orderSummaryData.value);
         }
 
         if (ordersData.status === 'fulfilled') {
@@ -335,7 +341,11 @@ export default function OperationsDashboardPage() {
                     </div>
                     <div>
                       <p className="text-foreground text-xs font-semibold">Orders</p>
-                      <p className="text-muted-foreground text-[11px]">Manage fulfillment</p>
+                      <p className="text-muted-foreground text-[11px]">
+                        {orderSummary?.awaitingConfirmationCount
+                          ? `${orderSummary.awaitingConfirmationCount} awaiting buyer (${formatCurrency(orderSummary.awaitingConfirmationAmount ?? 0)})`
+                          : 'Manage fulfillment'}
+                      </p>
                     </div>
                   </div>
                   <ArrowRight className="text-muted-foreground group-hover:text-brand h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -445,11 +455,28 @@ export default function OperationsDashboardPage() {
                               {formatCurrency(order.total_amount)}
                             </td>
                             <td className="px-3 py-3">
-                              <span
-                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusStyle.bg} ${statusStyle.text} ${statusStyle.border}`}
-                              >
-                                {order.status}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusStyle.bg} ${statusStyle.text} ${statusStyle.border}`}
+                                >
+                                  {order.status}
+                                </span>
+                                {order.escrow_tracking?.state === 'AWAITING_CONFIRMATION' && (
+                                  <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                    Awaiting buyer
+                                  </span>
+                                )}
+                                {order.escrow_tracking?.state === 'BUYER_CONFIRMED' && (
+                                  <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                    Confirmed
+                                  </span>
+                                )}
+                                {order.escrow_tracking?.state === 'DISPUTE_HOLD' && (
+                                  <span className="inline-flex items-center rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                                    Dispute hold
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="text-muted-foreground px-3 py-3 text-[11px]">
                               {dateShort(order.created_at)}

@@ -340,10 +340,14 @@ export class EmailService {
   }
 
   sendSellerOrderStatusNotification(to: string, order: OrderStatusEmailData) {
-    const isCancelled = order.status?.toUpperCase() === 'CANCELLED';
+    const upperStatus = order.status?.toUpperCase();
+    const isCancelled = upperStatus === 'CANCELLED';
+    const isCompleted = upperStatus === 'COMPLETED';
     const subject = isCancelled
       ? `Alert: Order #${order.orderNumber} was cancelled by ${order.cancelledBy === 'buyer' ? 'customer' : 'admin'}`
-      : `Order #${order.orderNumber} status changed to ${order.status}`;
+      : isCompleted
+        ? `Order #${order.orderNumber} confirmed by buyer — payment released`
+        : `Order #${order.orderNumber} status changed to ${order.status}`;
 
     return this.deliver(
       to,

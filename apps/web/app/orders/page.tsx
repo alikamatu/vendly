@@ -41,6 +41,7 @@ export default function BuyerOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isRetrying, setIsRetrying] = useState<string | null>(null);
+  const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<any | null>(null);
   const [receiptOrder, setReceiptOrder] = useState<any | null>(null);
   const [paymentModalState, setPaymentModalState] = useState<
@@ -64,6 +65,20 @@ export default function BuyerOrdersPage() {
       setIsLoading(false);
     }
   }
+
+  const handleConfirmDeliveryInline = async (orderId: string) => {
+    if (!token || confirmingOrderId) return;
+    setConfirmingOrderId(orderId);
+    try {
+      await orderApi.confirmDelivery(token, orderId);
+      toast.success('Delivery confirmed — seller payout released!');
+      router.push(`/orders/${orderId}?confirmed=1`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not confirm delivery');
+    } finally {
+      setConfirmingOrderId(null);
+    }
+  };
 
   useEffect(() => {
     if (isAuthLoading) return;
@@ -300,6 +315,52 @@ export default function BuyerOrdersPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Action Prompt when order is DELIVERED and awaiting buyer confirmation */}
+                    {order.status?.toUpperCase() === 'DELIVERED' &&
+                      (!order.return_request ||
+                        order.return_request.status?.toUpperCase() === 'REJECTED') && (
+                        <div className="bg-surface/60 mb-6 flex flex-col justify-between gap-3 rounded-2xl p-4 sm:flex-row sm:items-center">
+                          <div className="min-w-0">
+                            <p className="text-foreground text-xs font-semibold">
+                              Marked delivered — did you receive your item?
+                            </p>
+                            <p className="text-muted mt-0.5 text-[11px]">
+                              Confirm receipt to fasten payment to the seller, or report an issue
+                              before{' '}
+                              {order.escrow_info?.auto_release_at
+                                ? new Date(order.escrow_info.auto_release_at).toLocaleDateString(
+                                    undefined,
+                                    { dateStyle: 'medium' },
+                                  )
+                                : '3 days pass'}
+                              .
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              isLoading={confirmingOrderId === order.id}
+                              loadingText="Confirming..."
+                              onClick={() => handleConfirmDeliveryInline(order.id)}
+                              className="h-9 rounded-xl px-4 text-[10px] font-semibold uppercase tracking-wider"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Confirm Received
+                            </Button>
+                            <Link href={`/orders/${order.id}?report=1`}>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                className="h-9 rounded-xl px-3.5 text-[10px] font-semibold uppercase tracking-wider"
+                              >
+                                Report Issue
+                              </Button>
+                            </Link>
+                          </div>
+                        </div>
+                      )}
 
                     {/* Seller Info */}
                     {order.items[0]?.product?.seller && (

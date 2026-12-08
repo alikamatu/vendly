@@ -249,13 +249,35 @@ export interface OrderTransaction {
   created_at: string;
 }
 
+export type AdminEscrowTrackingState =
+  | 'AWAITING_CONFIRMATION'
+  | 'BUYER_CONFIRMED'
+  | 'AUTO_RELEASED'
+  | 'ADMIN_RELEASED'
+  | 'DISPUTE_HOLD'
+  | 'HELD'
+  | 'NONE';
+
+export interface AdminOrderEscrowTracking {
+  state: AdminEscrowTrackingState;
+  is_escrow_protected: boolean;
+  escrow_released: boolean;
+  delivered_at?: string | null;
+  auto_release_at?: string | null;
+  buyer_confirmed_at?: string | null;
+  escrow_release_reason?: string | null;
+  delivery_sms_sent_at?: string | null;
+  release_reminder_sent_at?: string | null;
+  dispute_status?: string | null;
+}
+
 export interface VendlyOrder {
   id: string;
-  buyer_id: string;
+  buyer_id: string | null;
   buyer?: {
     id: string;
     full_name: string;
-    email: string;
+    email: string | null;
   } | null;
   total_amount: string | number;
   status: OrderStatus | string;
@@ -264,10 +286,23 @@ export interface VendlyOrder {
   delivery_location?: string | null;
   delivery_method?: string | null;
   delivery_notes?: string | null;
+  delivered_at?: string | null;
+  buyer_confirmed_at?: string | null;
+  escrow_hold_until?: string | null;
+  escrow_release_reason?: string | null;
+  delivery_sms_sent_at?: string | null;
+  release_reminder_sent_at?: string | null;
   created_at: string;
   updated_at: string;
   items?: OrderItem[];
   transaction?: OrderTransaction | null;
+  return_request?: {
+    id: string;
+    status: string;
+    reason?: string | null;
+    created_at?: string;
+  } | null;
+  escrow_tracking?: AdminOrderEscrowTracking | null;
 }
 
 export interface OrderListParams {
@@ -286,6 +321,9 @@ export interface OrderStatsSummary {
   totalRevenue: number;
   pending: number;
   byStatus: Record<string, number>;
+  awaitingConfirmationCount?: number;
+  awaitingConfirmationAmount?: number;
+  disputeHoldCount?: number;
 }
 
 export type ProductStatus = 'draft' | 'active' | 'archived' | 'rejected';

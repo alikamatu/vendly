@@ -250,21 +250,28 @@ model Order {
   idempotency_key    String?        @unique
   payment_id         String?        @db.Uuid
   expires_at         DateTime?
-  delivery_location  String?
-  delivery_method    String?
-  delivery_notes     String?
-  delivery_fee       Decimal        @default(0) @db.Decimal(10, 2)
-  items              OrderItem[]
-  transaction        Transaction?
-  payment            Payment?       @relation("PaymentOrders", fields: [payment_id], references: [id])
-  buyer              User?          @relation("BuyerOrders", fields: [buyer_id], references: [id])
-  return_request     ReturnRequest?
-  refunds            Refund[]
-  stock_holds        StockHold[]
+  delivery_location         String?
+  delivery_method           String?
+  delivery_notes            String?
+  delivery_fee              Decimal        @default(0) @db.Decimal(10, 2)
+  delivered_at              DateTime?
+  buyer_confirmed_at        DateTime?
+  escrow_hold_until         DateTime?
+  escrow_release_reason     String?        @db.VarChar(32)
+  delivery_sms_sent_at      DateTime?
+  release_reminder_sent_at  DateTime?
+  items                     OrderItem[]
+  transaction               Transaction?
+  payment                   Payment?       @relation("PaymentOrders", fields: [payment_id], references: [id])
+  buyer                     User?          @relation("BuyerOrders", fields: [buyer_id], references: [id])
+  return_request            ReturnRequest?
+  refunds                   Refund[]
+  stock_holds               StockHold[]
 
   @@index([contact_phone_e164])
   @@index([guest_token_hash])
   @@index([payment_id])
+  @@index([status, escrow_hold_until])
   @@map("orders")
 }
 

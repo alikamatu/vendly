@@ -155,7 +155,11 @@ export class GuestOrdersService {
     if (upper !== 'COMPLETED') {
       await this.prisma.order.update({
         where: { id: order.id },
-        data: { status: 'COMPLETED' },
+        data: {
+          status: 'COMPLETED',
+          buyer_confirmed_at: new Date(),
+          escrow_release_reason: 'BUYER_CONFIRMED',
+        },
       });
     }
 

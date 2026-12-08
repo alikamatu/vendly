@@ -74,6 +74,18 @@ export function useVendlyOrders(initialParams: OrderListParams = {}) {
     return res;
   };
 
+  const releaseEscrow = async (id: string, reason?: string) => {
+    const res = await VendlyOrderService.releaseEscrow(id, reason);
+    await fetchOrders();
+    return res;
+  };
+
+  const extendHold = async (id: string, days = 3, reason?: string) => {
+    const res = await VendlyOrderService.extendHold(id, days, reason);
+    await fetchOrders();
+    return res;
+  };
+
   return {
     orders,
     total,
@@ -83,5 +95,7 @@ export function useVendlyOrders(initialParams: OrderListParams = {}) {
     refresh: fetchOrders,
     updateStatus,
     refundOrder,
+    releaseEscrow,
+    extendHold,
   };
 }
