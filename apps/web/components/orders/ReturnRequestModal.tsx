@@ -114,7 +114,7 @@ export default function ReturnRequestModal({
                 onClick={() => setReason(r.value)}
                 className={`rounded-xl border px-3.5 py-2 text-[10px] font-medium uppercase tracking-wider transition-all ${
                   reason === r.value
-                    ? 'bg-primary text-primary border-primary shadow-sm'
+                    ? 'bg-primary text-secondary border-primary shadow-sm'
                     : 'bg-surface border-border/50 text-muted hover:text-foreground hover:border-border'
                 }`}
               >
