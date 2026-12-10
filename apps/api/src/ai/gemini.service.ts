@@ -8,7 +8,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   AiBulkPhotoAnalysisResult,
+  AiBuyerSearchCandidate,
+  AiBuyerSearchCatalogContext,
+  AiBuyerSearchFilters,
   AiBuyerSearchPlan,
+  AiBuyerSearchRerankResult,
   AiBuyerSearchSort,
   AiCardCopyInput,
   AiCardCopyResult,
@@ -44,9 +48,9 @@ const FALLBACK_GEMINI_MODELS = [
   'gemini-3.8-flash',
 ] as const;
 const FAST_GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
   'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
 ] as const;
 const AI_STUDIO_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const VERTEX_EXPRESS_API_BASE =
@@ -142,6 +146,9 @@ export function normalizeBuyerSearchPlan(
       : 'shop';
 
   const keywords = normalizeTags(obj.keywords);
+  const tags = normalizeTags(obj.tags, 8);
+  const exclude_keywords = normalizeTags(obj.exclude_keywords, 8);
+  const color = cleanText(obj.color, 32).toLowerCase() || null;
   const category = resolveOptionalCategory(obj.category, availableCategories);
   const rawSub = cleanText(obj.subcategory, 60);
   const matchedSub = rawSub
@@ -178,6 +185,9 @@ export function normalizeBuyerSearchPlan(
     follow_ups,
     filters: {
       keywords,
+      ...(tags.length > 0 ? { tags } : {}),
+      ...(exclude_keywords.length > 0 ? { exclude_keywords } : {}),
+      ...(color ? { color } : {}),
       category,
       subcategory: matchedSub,
       brand,
@@ -228,7 +238,7 @@ function resolveCategory(
   return partial || fallback;
 }
 
-function normalizeTags(rawTags: unknown): string[] {
+function normalizeTags(rawTags: unknown, maxCount = 6): string[] {
   if (!Array.isArray(rawTags)) return [];
   const seen = new Set<string>();
   const result: string[] = [];
@@ -244,7 +254,7 @@ function normalizeTags(rawTags: unknown): string[] {
     }
     seen.add(clean);
     result.push(clean);
-    if (result.length >= 6) break;
+    if (result.length >= maxCount) break;
   }
   return result;
 }
@@ -1260,6 +1270,7 @@ export class GeminiService {
     query: string,
     availableCategories: string[],
     history: Array<{ role: 'user' | 'assistant'; text: string }> = [],
+    catalogContext?: AiBuyerSearchCatalogContext,
   ): Promise<AiBuyerSearchPlan> {
     const cleanQuery = cleanText(query, 320);
     if (!cleanQuery) {
@@ -1269,28 +1280,70 @@ export class GeminiService {
     const categories =
       availableCategories.length > 0 ? availableCategories : ['General'];
 
+    const catalogLines: string[] = [];
+    if (catalogContext && catalogContext.categories.length > 0) {
+      const catSummary = catalogContext.categories
+        .slice(0, 24)
+        .map((c) => {
+          const parts: string[] = [];
+          if (c.subcategories && c.subcategories.length > 0) {
+            parts.push(
+              `subcategories: ${c.subcategories.slice(0, 8).join(', ')}`,
+            );
+          }
+          if (c.topTags && c.topTags.length > 0) {
+            parts.push(`tags: ${c.topTags.slice(0, 10).join(', ')}`);
+          }
+          const countTag =
+            typeof c.count === 'number' ? ` (${c.count} items)` : '';
+          return `- ${c.name}${countTag}${parts.length ? ` — ${parts.join(' | ')}` : ''}`;
+        })
+        .join('\n');
+      catalogLines.push(
+        'Live Verndly catalog categories, subcategories & active tags:',
+      );
+      catalogLines.push(catSummary);
+    }
+    if (catalogContext?.popularTags && catalogContext.popularTags.length > 0) {
+      catalogLines.push(
+        `Top active product tags across Verndly: ${catalogContext.popularTags.slice(0, 60).join(', ')}`,
+      );
+    }
+    if (
+      catalogContext?.popularBrands &&
+      catalogContext.popularBrands.length > 0
+    ) {
+      catalogLines.push(
+        `Popular brands currently in stock: ${catalogContext.popularBrands.slice(0, 30).join(', ')}`,
+      );
+    }
+
     const systemInstruction = [
-      'You are Verndly AI — a sharp personal shopping companion for Verndly, Ghana’s escrow-protected marketplace.',
+      'You are Verndly AI — an intelligent, precision-focused personal shopping companion for Verndly, Ghana’s escrow-protected marketplace.',
       "Understand the shopper's latest message before you do anything else. Use the conversation so far. Reply to what they actually said: a question, a correction, a joke, a complaint, an opinion, or a product request.",
       '',
       'About Verndly (use accurately when asked):',
       '- Every online order (MTN MoMo, Telecel Cash, AirtelTigo Money, or card) is protected by 3-day Paystack escrow until delivery & inspection.',
       '- Independent Ghanaian merchants are verified before receiving orders, with zero monthly store rent.',
       '- Prices are in Ghana Cedis (GH₵).',
+      ...(catalogLines.length > 0 ? ['', ...catalogLines] : []),
       '',
       'How to respond:',
-      '- `summary` is the reply the shopper reads. Answer them directly in 1–3 natural sentences. Mention the constraints they gave (who it is for, occasion, budget, color, brand, city, condition). If a missing detail would make the recommendation wrong, ask one short question instead of guessing.',
+      '- `summary` is the reply the shopper reads. Answer them directly in 1–2 natural sentences. Mention the constraints they gave (who it is for, occasion, budget, color, brand, condition). If a missing detail would make the recommendation wrong, ask one short question instead of guessing.',
       '- Do not open with "Searching Verndly", "Pulling picks", or "Here are the best products" unless you are actually showing products that match the request.',
-      '- Set intent="chat" when they are not asking to see products. Leave keywords=[], category=null, subcategory=null, and brand=null.',
+      '- Set intent="chat" when they are not asking to see products. Leave keywords=[], tags=[], exclude_keywords=[], category=null, subcategory=null, brand=null, and color=null.',
       '- Set intent="hybrid" when they want advice and a few relevant products would help. Give the advice in `summary`, then set precise filters.',
-      '- Set intent="shop" when they clearly want to browse or buy, including follow-ups like "cheaper", "in black", or "the other color". Carry forward details from the conversation that they have not changed.',
-      '- Never show products that contradict an explicit constraint. "Men" is not "women". A gift for a mother is not a men\'s product. A phone request is not fashion. If you are unsure, ask.',
+      '- Set intent="shop" when they clearly want to browse or buy, including follow-ups like "cheaper", "in black", or "the other color". Carry forward item/category/tags/audience details from the conversation that they have not changed.',
+      '- Never show products that contradict an explicit constraint. "Men" is not "women". A gift for a mother is not a men\'s product. A phone request is not fashion or a phone case. If you are unsure, ask.',
       '- For clothing, set "Men\'s Clothing" only when they ask for men, and "Women\'s Clothing" or "Women\'s Dresses" only when they ask for women or the item itself is women\'s (dress, blouse). If they do not say, do not assume a gender.',
       '',
-      'Shopping filter rules (for "shop" and "hybrid"):',
-      '- Extract 1 to 6 high-signal product keywords (include practical synonyms and singular forms; e.g. for "gift for girlfriend under 200" use ["perfume", "handbag", "watch", "jewelry", "gift box"]).',
+      'High-precision shopping filter rules (for "shop" and "hybrid"):',
+      '- `keywords` (1 to 6 items): ALWAYS put the core product noun FIRST (e.g., for "black leather backpack" -> ["backpack", "bag"], NOT ["black", "leather"]). Include singular forms and practical shopping synonyms (e.g., "sneakers" -> ["sneakers", "sneaker", "trainers"]; "gift for girlfriend under 200" -> ["perfume", "handbag", "watch", "jewelry", "gift box"]). Do NOT put standalone colors, prices, or filler words into `keywords`.',
+      '- `tags` (1 to 8 items): Pick lowercase product tags that strongly match the shopper\'s intent — prefer exact tags from the Live Verndly catalog tags list above when relevant, plus clean product-type/style/audience tags (e.g., ["mens", "polo", "shirt", "cotton"] or ["iphone", "smartphone", "apple"]).',
+      '- `exclude_keywords` (0 to 8 items): List terms that signal a WRONG product type or accessory mismatch so irrelevant listings get filtered out. Examples: asking for a phone/iPhone -> ["case", "cover", "charger", "cable", "screen protector", "pouch", "holder", "power bank"]; asking for a laptop/MacBook -> ["bag", "sleeve", "stand", "charger", "skin", "sticker"]; asking for sneakers -> ["socks", "laces", "cleaner", "insole", "sandals", "heels"]; asking for men\'s wear -> ["women", "ladies", "blouse", "dress", "skirt"].',
+      '- `color`: Extract an explicit color request if stated (e.g., "black", "white", "red", "brown", "navy", "pink"); otherwise null.',
       `- Set category ONLY if clearly matching one of: ${categories.join(', ')}. Otherwise null.`,
-      `- Set subcategory ONLY if clearly matching one of: ${ALL_SUBCATEGORY_NAMES.join(', ')}. Mapping subcategory accurately dramatically improves results (e.g. "macbook" or "student computer" -> "Laptops"; "air force" or "trainers" -> "Sneakers"; "inverter" or "light off power" -> "Solar & Power Solutions"; "wig" -> "Hair & Wigs"; "hamper" -> "Gift Boxes & Hampers").`,
+      `- Set subcategory ONLY if clearly matching one of: ${ALL_SUBCATEGORY_NAMES.join(', ')}. Mapping category + subcategory + tags together dramatically improves precision (e.g. "macbook" or "student computer" -> Electronics / "Laptops"; "air force" or "trainers" -> Fashion / "Sneakers"; "inverter" or "light off power" -> Electronics / "Solar & Power Solutions"; "wig" -> Beauty / "Hair & Wigs"; "hamper" -> "Gift Boxes & Hampers").`,
       '- Set brand if a specific brand is requested (e.g. "Apple", "Samsung", "Nike", "HP", "Dell", "Tecno", "JBL"); otherwise null.',
       '- Extract min_price and max_price in GHS when mentioned (e.g. "under 300 cedis" -> max_price: 300; "around 500" -> min_price: 300, max_price: 650).',
       '- Set condition ("new", "used", "refurbished") ONLY when mentioned; otherwise null.',
@@ -1306,6 +1359,8 @@ export class GeminiService {
         'intent',
         'summary',
         'keywords',
+        'tags',
+        'exclude_keywords',
         'sort',
         'in_stock_only',
         'follow_ups',
@@ -1318,6 +1373,9 @@ export class GeminiService {
         summary: { type: 'STRING' },
         follow_ups: { type: 'ARRAY', items: { type: 'STRING' } },
         keywords: { type: 'ARRAY', items: { type: 'STRING' } },
+        tags: { type: 'ARRAY', items: { type: 'STRING' } },
+        exclude_keywords: { type: 'ARRAY', items: { type: 'STRING' } },
+        color: { type: 'STRING', nullable: true },
         category: { type: 'STRING', nullable: true },
         subcategory: { type: 'STRING', nullable: true },
         brand: { type: 'STRING', nullable: true },
@@ -1358,13 +1416,159 @@ export class GeminiService {
       systemInstruction,
       parts: [{ text: promptText }],
       responseSchema,
-      temperature: 0.4,
-      fast: true,
-      timeoutMs: 6_000,
-      maxOutputTokens: 640,
+      temperature: 0.25,
+      fast: false,
+      timeoutMs: 7_500,
+      maxOutputTokens: 800,
     });
 
     return normalizeBuyerSearchPlan(raw, categories);
+  }
+
+  /**
+   * Second-stage AI verification & grounded reranking.
+   * Inspects candidate products' actual titles, categories, subcategories, tags,
+   * brands, colors, and prices so wrong items are dropped before reaching the buyer
+   * and the reply truthfully reflects the returned items.
+   */
+  async rerankBuyerSearchResults(params: {
+    query: string;
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+    filters: AiBuyerSearchFilters;
+    candidates: AiBuyerSearchCandidate[];
+    limit: number;
+    catalogContext?: AiBuyerSearchCatalogContext;
+  }): Promise<AiBuyerSearchRerankResult> {
+    const cleanQuery = cleanText(params.query, 320);
+    const validIds = new Set(params.candidates.map((c) => c.id));
+    if (!cleanQuery || params.candidates.length === 0) {
+      return { selected_ids: [], summary: '', follow_ups: [] };
+    }
+
+    const compactCandidates = params.candidates.slice(0, 24).map((c) => ({
+      id: c.id,
+      title: cleanText(c.title, 90),
+      category: c.category,
+      ...(c.subcategory ? { subcategory: c.subcategory } : {}),
+      ...(c.brand ? { brand: c.brand } : {}),
+      ...(c.tags.length > 0 ? { tags: c.tags.slice(0, 8) } : {}),
+      ...(c.color ? { color: c.color } : {}),
+      ...(c.condition ? { condition: c.condition } : {}),
+      price_ghs: Math.round(c.price),
+      ...(c.description ? { snippet: cleanText(c.description, 100) } : {}),
+    }));
+
+    const availableCatsHint =
+      params.catalogContext?.categories
+        ?.slice(0, 12)
+        .map((c) => c.name)
+        .join(', ') || '';
+
+    const systemInstruction = [
+      'You are Verndly AI’s strict product relevance judge and shopping assistant.',
+      'Your #1 job is PRECISION: NEVER let a wrong or unrelated product through to the shopper.',
+      '',
+      'Rules:',
+      '1. Inspect each candidate’s title, category, subcategory, tags, brand, color, condition, and price_ghs.',
+      '2. Include a candidate ID in `selected_ids` ONLY if it genuinely satisfies what the shopper is looking for.',
+      '3. Reject mismatches ruthlessly:',
+      '   - Wrong product type (e.g., phone case, charger, cable, or screen protector when they asked for a phone; laptop bag/stand when they asked for a laptop; sandals or heels when they asked for sneakers; shirts when they asked for trousers).',
+      '   - Wrong audience (e.g., women’s dress/blouse/heels when they asked for men’s items, or men’s items when they asked for women’s).',
+      '   - Wrong category or brand when the shopper explicitly specified one.',
+      '   - Items that only share a color or a single generic word (like "black" or "leather") but are a completely different product.',
+      '4. Order `selected_ids` from MOST relevant to least relevant (at most the requested limit). If NONE of the candidates genuinely match, return `selected_ids: []`.',
+      '5. Write `summary` (1–2 natural, concise sentences in Ghana Cedis GH₵) grounded strictly in the products you ACTUALLY selected. If `selected_ids` is empty, honestly tell the shopper you did not find an exact in-stock match right now and suggest a helpful alternative or ask one clarifying question.',
+      '6. Provide 2–3 short clickable `follow_ups` (under 42 chars) tailored to the actual results or nearby available categories.',
+    ].join('\n');
+
+    const trimmedHistory = (params.history || [])
+      .slice(-4)
+      .filter((t) => t && typeof t.text === 'string' && t.text.trim())
+      .map(
+        (t) =>
+          `${t.role === 'assistant' ? 'Verndly AI' : 'Shopper'}: ${cleanText(t.text, 180)}`,
+      );
+
+    const promptLines = [
+      ...(trimmedHistory.length > 0
+        ? [`Recent conversation:\n${trimmedHistory.join('\n')}`]
+        : []),
+      `Shopper query: "${cleanQuery}"`,
+      `Target filters: ${JSON.stringify({
+        category: params.filters.category,
+        subcategory: params.filters.subcategory || null,
+        tags: params.filters.tags || [],
+        keywords: params.filters.keywords,
+        exclude_keywords: params.filters.exclude_keywords || [],
+        brand: params.filters.brand || null,
+        color: params.filters.color || null,
+        min_price: params.filters.min_price,
+        max_price: params.filters.max_price,
+        condition: params.filters.condition,
+      })}`,
+      `Max items to select: ${params.limit}`,
+      ...(availableCatsHint
+        ? [`Store categories available: ${availableCatsHint}`]
+        : []),
+      `Candidate products (JSON):\n${JSON.stringify(compactCandidates)}`,
+    ];
+
+    const responseSchema = {
+      type: 'OBJECT',
+      required: ['selected_ids', 'summary', 'follow_ups'],
+      properties: {
+        selected_ids: { type: 'ARRAY', items: { type: 'STRING' } },
+        summary: { type: 'STRING' },
+        follow_ups: { type: 'ARRAY', items: { type: 'STRING' } },
+      },
+    };
+
+    const raw = await this.generateStructuredJson<{
+      selected_ids?: unknown;
+      summary?: unknown;
+      follow_ups?: unknown;
+    }>({
+      systemInstruction,
+      parts: [{ text: promptLines.join('\n\n') }],
+      responseSchema,
+      temperature: 0.1,
+      fast: true,
+      timeoutMs: 4_000,
+      maxOutputTokens: 512,
+    });
+
+    const seen = new Set<string>();
+    const selected_ids: string[] = [];
+    if (Array.isArray(raw?.selected_ids)) {
+      for (const id of raw.selected_ids) {
+        if (
+          typeof id === 'string' &&
+          validIds.has(id) &&
+          !seen.has(id) &&
+          selected_ids.length < params.limit
+        ) {
+          seen.add(id);
+          selected_ids.push(id);
+        }
+      }
+    }
+
+    const follow_ups = Array.isArray(raw?.follow_ups)
+      ? Array.from(
+          new Set(
+            raw.follow_ups
+              .filter((x): x is string => typeof x === 'string')
+              .map((x) => cleanText(x, 60))
+              .filter(Boolean),
+          ),
+        ).slice(0, 3)
+      : [];
+
+    return {
+      selected_ids,
+      summary: cleanText(raw?.summary, 420),
+      follow_ups,
+    };
   }
 
   async polishProductListing(

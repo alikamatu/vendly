@@ -537,5 +537,144 @@ describe('GeminiService & normalizers', () => {
         model: 'fallback',
       });
     });
+
+    it('grounds buyer search parsing with live catalog tags & categories and normalizes tags/exclusions/color', async () => {
+      const mockFetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        intent: 'shop',
+                        summary:
+                          'Finding black leather backpacks under GH₵ 400.',
+                        follow_ups: ['Under GH₵ 250', 'Brown leather'],
+                        keywords: ['backpack', 'bag'],
+                        tags: ['backpack', 'leather', 'travel'],
+                        exclude_keywords: ['wallet', 'pouch'],
+                        color: 'Black',
+                        category: 'Fashion',
+                        subcategory: 'Backpacks & Travel Bags',
+                        brand: null,
+                        min_price: null,
+                        max_price: 400,
+                        condition: null,
+                        sort: 'newest',
+                        in_stock_only: true,
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+      });
+      global.fetch = mockFetch;
+
+      const service = createService({ GEMINI_API_KEY: 'test-key' });
+      const plan = await service.parseBuyerSearchQuery(
+        'black leather backpack under 400',
+        ['Fashion', 'Electronics'],
+        [],
+        {
+          categories: [
+            {
+              name: 'Fashion',
+              count: 30,
+              subcategories: ['Backpacks & Travel Bags', 'Sneakers'],
+              topTags: ['backpack', 'leather', 'sneakers'],
+            },
+          ],
+          popularTags: ['backpack', 'leather', 'sneakers', 'iphone'],
+          popularBrands: ['Nike', 'Apple'],
+        },
+      );
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+      const sysPrompt: string = body.systemInstruction.parts[0].text;
+      expect(sysPrompt).toContain('Top active product tags across Verndly');
+      expect(sysPrompt).toContain('backpack, leather, sneakers');
+
+      expect(plan.filters).toMatchObject({
+        keywords: ['backpack', 'bag'],
+        tags: ['backpack', 'leather', 'travel'],
+        exclude_keywords: ['wallet', 'pouch'],
+        color: 'black',
+        category: 'Fashion',
+        max_price: 400,
+      });
+    });
+
+    it('reranks buyer search candidates strictly and drops unknown IDs', async () => {
+      const mockFetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        selected_ids: ['p2', 'hallucinated-id', 'p2'],
+                        summary:
+                          'Found 1 genuine iPhone 15 in stock for GH₵ 9500 (filtered out accessories).',
+                        follow_ups: ['Used iPhones', 'Samsung Galaxy phones'],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+      });
+      global.fetch = mockFetch;
+
+      const service = createService({ GEMINI_API_KEY: 'test-key' });
+      const res = await service.rerankBuyerSearchResults({
+        query: 'iPhone 15',
+        filters: {
+          keywords: ['iphone 15'],
+          tags: ['iphone', 'smartphone'],
+          category: 'Electronics',
+          subcategory: 'Phones',
+          brand: 'Apple',
+          min_price: null,
+          max_price: null,
+          condition: null,
+          sort: 'newest',
+          in_stock_only: true,
+        },
+        candidates: [
+          {
+            id: 'p1',
+            title: 'iPhone 15 Silicone Case',
+            category: 'Electronics',
+            subcategory: 'Chargers & Accessories',
+            tags: ['iphone', 'case'],
+            price: 80,
+          },
+          {
+            id: 'p2',
+            title: 'Apple iPhone 15 128GB',
+            category: 'Electronics',
+            subcategory: 'Phones',
+            brand: 'Apple',
+            tags: ['iphone', 'smartphone'],
+            price: 9500,
+          },
+        ],
+        limit: 6,
+      });
+
+      expect(res.selected_ids).toEqual(['p2']);
+      expect(res.summary).toContain('GH₵ 9500');
+      expect(res.follow_ups).toEqual(['Used iPhones', 'Samsung Galaxy phones']);
+    });
   });
 });

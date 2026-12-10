@@ -510,5 +510,405 @@ describe('BuyerSearchService & parsers', () => {
       expect(res.total).toBe(1);
       expect(res.filters.max_price).toBe(150);
     });
+
+    it('uses live catalog tags and categories to ground Gemini and surface tag-matched products', async () => {
+      const mockQueryRaw = jest
+        .fn()
+        .mockResolvedValueOnce([
+          { category: 'Fashion', subcategory: "Men's Clothing", cnt: 14 },
+          { category: 'Electronics', subcategory: 'Phones', cnt: 9 },
+        ])
+        .mockResolvedValueOnce([
+          { category: 'Fashion', tag: 'gym', cnt: 6 },
+          { category: 'Fashion', tag: 'workout', cnt: 5 },
+          { category: 'Fashion', tag: 'activewear', cnt: 4 },
+        ])
+        .mockResolvedValueOnce([{ brand: 'Nike', cnt: 8 }]);
+
+      const findManyProducts = jest.fn().mockResolvedValue([
+        {
+          id: 'gym-1',
+          title: 'Dry-Fit Breathable Tank Top',
+          description: 'Lightweight athletic top',
+          price: 110,
+          currency: 'GHS',
+          category: 'Fashion',
+          tags: ['gym', 'workout', 'activewear'],
+          attributes: { subcategory: "Men's Clothing" },
+          image_urls: [],
+          seller: { store_name: 'FitAccra', store_link: 'fitaccra' },
+        },
+        {
+          id: 'unrelated-1',
+          title: 'Ceramic Coffee Mug',
+          description: 'Matte white mug',
+          price: 45,
+          currency: 'GHS',
+          category: 'Home & Living',
+          tags: ['mug', 'kitchen'],
+          attributes: {},
+          image_urls: [],
+          seller: { store_name: 'HomeGH', store_link: 'homegh' },
+        },
+      ]);
+
+      const mockPrisma = {
+        category: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([
+              { name: 'Fashion' },
+              { name: 'Electronics' },
+              { name: 'Home & Living' },
+            ]),
+        },
+        product: { findMany: findManyProducts },
+        $queryRaw: mockQueryRaw,
+      };
+
+      const parseBuyerSearchQuery = jest.fn().mockResolvedValue({
+        intent: 'shop',
+        summary: 'Found activewear suited for gym workouts.',
+        follow_ups: ['Gym shorts'],
+        filters: {
+          keywords: ['workout', 'gym'],
+          tags: ['gym', 'workout', 'activewear'],
+          category: 'Fashion',
+          subcategory: null,
+          brand: null,
+          min_price: null,
+          max_price: null,
+          condition: null,
+          sort: 'newest',
+          in_stock_only: true,
+        },
+      });
+
+      const service = new BuyerSearchService(
+        mockPrisma as never,
+        { isConfigured: () => true, parseBuyerSearchQuery } as never,
+      );
+
+      const res = await service.search('something for gym workout');
+
+      expect(parseBuyerSearchQuery).toHaveBeenCalledWith(
+        'something for gym workout',
+        expect.arrayContaining(['Fashion', 'Electronics']),
+        [],
+        expect.objectContaining({
+          popularTags: expect.arrayContaining(['gym', 'workout', 'activewear']),
+          popularBrands: ['Nike'],
+        }),
+      );
+      expect(res.products.map((p) => p.id)).toEqual(['gym-1']);
+    });
+
+    it('rejects phone cases and chargers when shopper asks for an iPhone, while keeping phone bundles', async () => {
+      const findManyProducts = jest.fn().mockResolvedValue([
+        {
+          id: 'case-1',
+          title: 'iPhone 15 Pro Silicone Case',
+          description: 'Protective cover for iPhone 15',
+          price: 85,
+          currency: 'GHS',
+          category: 'Electronics',
+          tags: ['iphone', 'case', 'cover'],
+          attributes: { subcategory: 'Chargers & Accessories' },
+          image_urls: [],
+          seller: { store_name: 'Accra Tech', store_link: 'accra-tech' },
+        },
+        {
+          id: 'charger-1',
+          title: 'Apple 20W Fast Charger for iPhone 15',
+          description: 'USB-C adapter',
+          price: 150,
+          currency: 'GHS',
+          category: 'Electronics',
+          tags: ['iphone', 'charger'],
+          attributes: { subcategory: 'Chargers & Accessories' },
+          image_urls: [],
+          seller: { store_name: 'Accra Tech', store_link: 'accra-tech' },
+        },
+        {
+          id: 'phone-1',
+          title: 'Apple iPhone 15 128GB Unlocked',
+          description: 'Brand new factory unlocked',
+          price: 9500,
+          currency: 'GHS',
+          category: 'Electronics',
+          brand: 'Apple',
+          tags: ['iphone', 'smartphone', 'apple'],
+          attributes: { subcategory: 'Phones' },
+          image_urls: [],
+          seller: { store_name: 'Accra Tech', store_link: 'accra-tech' },
+        },
+        {
+          id: 'phone-2',
+          title: 'Apple iPhone 15 256GB with Free Case',
+          description: 'Factory unlocked smartphone',
+          price: 10800,
+          currency: 'GHS',
+          category: 'Electronics',
+          brand: 'Apple',
+          tags: ['iphone', 'smartphone'],
+          attributes: { subcategory: 'Phones' },
+          image_urls: [],
+          seller: { store_name: 'Accra Tech', store_link: 'accra-tech' },
+        },
+      ]);
+
+      const mockPrisma = {
+        category: {
+          findMany: jest.fn().mockResolvedValue([{ name: 'Electronics' }]),
+        },
+        product: { findMany: findManyProducts },
+      };
+
+      const mockGemini = {
+        isConfigured: () => true,
+        parseBuyerSearchQuery: jest.fn().mockResolvedValue({
+          intent: 'shop',
+          summary: 'Checking iPhone 15 listings.',
+          follow_ups: [],
+          filters: {
+            keywords: ['iphone 15', 'iphone'],
+            tags: ['iphone', 'smartphone'],
+            exclude_keywords: ['case', 'charger', 'cable'],
+            category: 'Electronics',
+            subcategory: 'Phones',
+            brand: 'Apple',
+            min_price: null,
+            max_price: null,
+            condition: null,
+            sort: 'price_asc',
+            in_stock_only: true,
+          },
+        }),
+      };
+
+      const service = new BuyerSearchService(
+        mockPrisma as never,
+        mockGemini as never,
+      );
+
+      const res = await service.search('cheap iPhone 15');
+
+      expect(res.products.map((p) => p.id)).toEqual(['phone-1', 'phone-2']);
+    });
+
+    it('filters out modifier-only matches before applying price_asc sort', async () => {
+      const findManyProducts = jest.fn().mockResolvedValue([
+        {
+          id: 'cable-1',
+          title: 'Black Braided USB-C Cable',
+          description: 'Durable black charging cable',
+          price: 25,
+          currency: 'GHS',
+          category: 'Electronics',
+          tags: ['black', 'cable'],
+          attributes: { subcategory: 'Chargers & Accessories', color: 'Black' },
+          image_urls: [],
+          seller: { store_name: 'TechGH', store_link: 'techgh' },
+        },
+        {
+          id: 'bag-2',
+          title: 'Black Leather Travel Backpack',
+          description: 'Spacious laptop backpack',
+          price: 320,
+          currency: 'GHS',
+          category: 'Fashion',
+          tags: ['backpack', 'leather', 'black'],
+          attributes: {
+            subcategory: 'Backpacks & Travel Bags',
+            color: 'Black',
+          },
+          image_urls: [],
+          seller: { store_name: 'BagHub', store_link: 'baghub' },
+        },
+        {
+          id: 'bag-1',
+          title: 'Classic Black Canvas Backpack',
+          description: 'Everyday school backpack',
+          price: 165,
+          currency: 'GHS',
+          category: 'Fashion',
+          tags: ['backpack', 'black'],
+          attributes: {
+            subcategory: 'Backpacks & Travel Bags',
+            color: 'Black',
+          },
+          image_urls: [],
+          seller: { store_name: 'BagHub', store_link: 'baghub' },
+        },
+      ]);
+
+      const mockPrisma = {
+        category: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([{ name: 'Fashion' }, { name: 'Electronics' }]),
+        },
+        product: { findMany: findManyProducts },
+      };
+
+      const mockGemini = {
+        isConfigured: () => true,
+        parseBuyerSearchQuery: jest.fn().mockResolvedValue({
+          intent: 'shop',
+          summary: 'Finding affordable black backpacks.',
+          follow_ups: [],
+          filters: {
+            keywords: ['backpack', 'black'],
+            tags: ['backpack'],
+            color: 'black',
+            category: 'Fashion',
+            subcategory: 'Backpacks & Travel Bags',
+            brand: null,
+            min_price: null,
+            max_price: null,
+            condition: null,
+            sort: 'price_asc',
+            in_stock_only: true,
+          },
+        }),
+      };
+
+      const service = new BuyerSearchService(
+        mockPrisma as never,
+        mockGemini as never,
+      );
+
+      const res = await service.search('cheap black backpack');
+
+      expect(res.products.map((p) => p.id)).toEqual(['bag-1', 'bag-2']);
+    });
+
+    it('never dumps unrelated category items when a specific product search has 0 matches', async () => {
+      const findManyProducts = jest.fn().mockResolvedValue([]);
+      const mockPrisma = {
+        category: {
+          findMany: jest.fn().mockResolvedValue([{ name: 'Fashion' }]),
+        },
+        product: { findMany: findManyProducts },
+      };
+
+      const mockGemini = {
+        isConfigured: () => true,
+        parseBuyerSearchQuery: jest.fn().mockResolvedValue({
+          intent: 'shop',
+          summary: 'Here are the best red leather boots under GH₵ 300!',
+          follow_ups: [],
+          filters: {
+            keywords: ['boots'],
+            tags: ['boots', 'leather'],
+            color: 'red',
+            category: 'Fashion',
+            subcategory: null,
+            brand: null,
+            min_price: null,
+            max_price: 300,
+            condition: null,
+            sort: 'newest',
+            in_stock_only: true,
+          },
+        }),
+      };
+
+      const service = new BuyerSearchService(
+        mockPrisma as never,
+        mockGemini as never,
+      );
+
+      const res = await service.search('red leather boots under 300');
+
+      expect(res.products).toEqual([]);
+      expect(res.total).toBe(0);
+      expect(res.summary.toLowerCase()).toContain("couldn't find");
+      expect(res.follow_ups.length).toBeGreaterThan(0);
+      // Must NOT do a 4th broad category-only dump query
+      expect(findManyProducts).toHaveBeenCalledTimes(2);
+    });
+
+    it('applies stage-2 AI reranker to drop subtle mismatches and produce a grounded summary', async () => {
+      const findManyProducts = jest.fn().mockResolvedValue([
+        {
+          id: 'shoe-1',
+          title: 'White Nike Air Force 1 Sneakers',
+          description: 'Classic low-top sneakers',
+          price: 450,
+          currency: 'GHS',
+          category: 'Fashion',
+          brand: 'Nike',
+          tags: ['sneakers', 'white', 'nike'],
+          attributes: { subcategory: 'Sneakers', color: 'White' },
+          image_urls: [],
+          seller: { store_name: 'KicksGH', store_link: 'kicksgh' },
+        },
+        {
+          id: 'shoe-2',
+          title: 'White Running Trainers',
+          description: 'Breathable athletic trainers',
+          price: 290,
+          currency: 'GHS',
+          category: 'Fashion',
+          tags: ['sneakers', 'trainers', 'white'],
+          attributes: { subcategory: 'Sneakers', color: 'White' },
+          image_urls: [],
+          seller: { store_name: 'KicksGH', store_link: 'kicksgh' },
+        },
+      ]);
+
+      const mockPrisma = {
+        category: {
+          findMany: jest.fn().mockResolvedValue([{ name: 'Fashion' }]),
+        },
+        product: { findMany: findManyProducts },
+      };
+
+      const rerankBuyerSearchResults = jest.fn().mockResolvedValue({
+        selected_ids: ['shoe-1'],
+        summary:
+          'Found 1 verified pair of white Nike sneakers in stock for GH₵ 450.',
+        follow_ups: ['Black Nike sneakers', 'Sneakers under GH₵ 350'],
+      });
+
+      const mockGemini = {
+        isConfigured: () => true,
+        parseBuyerSearchQuery: jest.fn().mockResolvedValue({
+          intent: 'shop',
+          summary: 'Looking for white Nike sneakers.',
+          follow_ups: [],
+          filters: {
+            keywords: ['sneakers'],
+            tags: ['sneakers', 'nike'],
+            color: 'white',
+            category: 'Fashion',
+            subcategory: 'Sneakers',
+            brand: 'Nike',
+            min_price: null,
+            max_price: null,
+            condition: null,
+            sort: 'newest',
+            in_stock_only: true,
+          },
+        }),
+        rerankBuyerSearchResults,
+      };
+
+      const service = new BuyerSearchService(
+        mockPrisma as never,
+        mockGemini as never,
+      );
+
+      const res = await service.search('white Nike sneakers');
+
+      expect(rerankBuyerSearchResults).toHaveBeenCalledTimes(1);
+      expect(res.products.map((p) => p.id)).toEqual(['shoe-1']);
+      expect(res.summary).toContain('GH₵ 450');
+      expect(res.follow_ups).toEqual([
+        'Black Nike sneakers',
+        'Sneakers under GH₵ 350',
+      ]);
+    });
   });
 });

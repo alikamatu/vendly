@@ -58,6 +58,9 @@ export interface AiConversationTurn {
 
 export interface AiBuyerSearchFilters {
   keywords: string[];
+  tags?: string[];
+  exclude_keywords?: string[];
+  color?: string | null;
   category: string | null;
   subcategory?: string | null;
   brand?: string | null;

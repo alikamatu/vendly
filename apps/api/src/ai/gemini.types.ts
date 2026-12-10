@@ -87,6 +87,9 @@ export interface AiConversationTurn {
 
 export interface AiBuyerSearchFilters {
   keywords: string[];
+  tags?: string[];
+  exclude_keywords?: string[];
+  color?: string | null;
   category: string | null;
   subcategory?: string | null;
   brand?: string | null;
@@ -95,6 +98,38 @@ export interface AiBuyerSearchFilters {
   condition: AiProductCondition | null;
   sort: AiBuyerSearchSort;
   in_stock_only: boolean;
+}
+
+export interface AiBuyerSearchCatalogCategory {
+  name: string;
+  count?: number;
+  subcategories?: string[];
+  topTags?: string[];
+}
+
+export interface AiBuyerSearchCatalogContext {
+  categories: AiBuyerSearchCatalogCategory[];
+  popularTags: string[];
+  popularBrands?: string[];
+}
+
+export interface AiBuyerSearchCandidate {
+  id: string;
+  title: string;
+  category: string;
+  subcategory?: string | null;
+  brand?: string | null;
+  tags: string[];
+  color?: string | null;
+  condition?: string | null;
+  price: number;
+  description?: string | null;
+}
+
+export interface AiBuyerSearchRerankResult {
+  selected_ids: string[];
+  summary: string;
+  follow_ups: string[];
 }
 
 export interface AiBuyerSearchPlan {
