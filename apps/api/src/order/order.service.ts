@@ -2135,7 +2135,14 @@ export class OrderService {
   ) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { return_request: true },
+      include: {
+        return_request: true,
+        items: {
+          include: {
+            product: { select: { seller: { select: { user_id: true } } } },
+          },
+        },
+      },
     });
 
     if (!order) {
@@ -2184,6 +2191,29 @@ export class OrderService {
         photo_urls: dto.photo_urls || [],
       },
     });
+
+    if (typeof this.notifications?.create === 'function') {
+      const orderNumber = `ORD-${orderId.slice(-6).toUpperCase()}`;
+      const sellerUserIds: string[] = Array.from(
+        new Set(
+          (order.items || [])
+            .map((i) => i.product?.seller?.user_id)
+            .filter((x): x is string => typeof x === 'string' && x.length > 0),
+        ),
+      );
+      for (const sellerUserId of sellerUserIds) {
+        await this.notifications
+          .create({
+            userId: sellerUserId,
+            type: 'RETURN_REQUESTED' as any,
+            title: `Return / dispute opened for ${orderNumber}`,
+            body: `The buyer opened a return request (${dto.reason}). Escrow release is paused until resolved.`,
+            link: `/dashboard/orders/${orderId}`,
+            data: { orderId, returnRequestId: returnRequest.id },
+          })
+          .catch(() => {});
+      }
+    }
 
     return {
       message: 'Return request submitted successfully',

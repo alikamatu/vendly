@@ -6,6 +6,8 @@ import { GuestOrdersService } from './guest-orders.service';
 import { GuestOrdersController } from './guest-orders.controller';
 import { AdminOrderController } from './admin-order.controller';
 import { AdminOrderService } from './admin-order.service';
+import { AdminReturnController } from './admin-return.controller';
+import { AdminReturnService } from './admin-return.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { EmailModule } from '../email/email.module';
@@ -27,8 +29,15 @@ import { SmsClient } from '../auth/arkesel.client';
     GuestOrdersController,
     OrderCronController,
     AdminOrderController,
+    AdminReturnController,
   ],
-  providers: [OrderService, GuestOrdersService, AdminOrderService, SmsClient],
+  providers: [
+    OrderService,
+    GuestOrdersService,
+    AdminOrderService,
+    AdminReturnService,
+    SmsClient,
+  ],
   exports: [OrderService, GuestOrdersService],
 })
 export class OrderModule {}

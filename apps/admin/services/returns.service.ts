@@ -4,6 +4,9 @@ import type { ReturnRequest, ReturnStatus } from '@/types/operations';
 export interface ReturnListResponse {
   data: ReturnRequest[];
   total: number;
+  page?: number;
+  limit?: number;
+  counts?: Record<string, number>;
 }
 
 export class VendlyReturnsService {
@@ -17,6 +20,14 @@ export class VendlyReturnsService {
       cache: 'no-store',
     });
     return unwrap<ReturnListResponse>(res);
+  }
+
+  static async getById(id: string): Promise<ReturnRequest> {
+    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}`, {
+      headers: this.headers(),
+      cache: 'no-store',
+    });
+    return unwrap<ReturnRequest>(res);
   }
 
   static async update(
@@ -34,12 +45,12 @@ export class VendlyReturnsService {
   static async refund(
     id: string,
     body: { amount?: number; reason?: string; admin_note?: string } = {},
-  ): Promise<{ success: boolean; message?: string }> {
+  ): Promise<{ success: boolean; message?: string; returnRequest?: ReturnRequest }> {
     const res = await fetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}/refund`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(body),
     });
-    return unwrap<{ success: boolean; message?: string }>(res);
+    return unwrap<{ success: boolean; message?: string; returnRequest?: ReturnRequest }>(res);
   }
 }

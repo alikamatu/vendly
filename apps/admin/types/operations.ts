@@ -499,19 +499,33 @@ export interface ReturnRequest {
   id: string;
   order_id: string;
   user_id: string;
+  buyer_id?: string | null;
   reason: string;
+  description?: string | null;
   details?: string | null;
   status: ReturnStatus;
   admin_note?: string | null;
+  admin_notes?: string | null;
   seller_response?: string | null;
   images?: string[];
+  photo_urls?: string[];
+  refund_amount?: number | null;
+  refund_ref?: string | null;
+  refunded_at?: string | null;
+  is_guest?: boolean;
   created_at: string;
   updated_at: string;
   order?: VendlyOrder | null;
+  seller?: {
+    id: string;
+    store_name: string;
+    store_link: string;
+  } | null;
   user?: {
     id: string;
     full_name: string;
     email: string;
+    phone?: string | null;
   } | null;
 }
 
