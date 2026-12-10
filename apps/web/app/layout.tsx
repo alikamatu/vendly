@@ -9,6 +9,7 @@ import { AuthModalProvider } from '../lib/contexts/auth-modal-context';
 import AuthModal from '../components/auth/AuthModal';
 import { SITE_URL, SITE_NAME, SITE_DESCRIPTION, TWITTER_HANDLE } from '@/lib/seo';
 import OrganizationJsonLd from '@/components/seo/OrganizationJsonLd';
+import { Analytics } from '@vercel/analytics/next';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -157,6 +158,7 @@ export default function RootLayout({
             </AuthModalProvider>
           </AuthProvider>
         </ThemeProvider>
+        <Analytics />
       </body>
     </html>
   );
