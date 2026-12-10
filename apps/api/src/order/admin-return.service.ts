@@ -242,8 +242,10 @@ export class AdminReturnService {
       allCount += c;
     }
 
+    const serialized = rows.map((r) => this.serialize(r));
     return {
-      data: rows.map((r) => this.serialize(r)),
+      data: serialized,
+      items: serialized,
       total,
       page,
       limit,

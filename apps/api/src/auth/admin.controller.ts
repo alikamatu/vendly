@@ -221,35 +221,6 @@ export class AdminController {
     return this.adminService.setProStatus(id, body, actorFromReq(req));
   }
 
-  // ───────────────── Returns ─────────────────
-
-  @Get('returns')
-  async listReturns(@Query() query: any) {
-    return this.adminService.listReturns(query);
-  }
-
-  @Patch('returns/:id')
-  async updateReturn(
-    @Param('id') id: string,
-    @Body()
-    body: {
-      status: 'APPROVED' | 'REJECTED' | 'COMPLETED' | 'ESCALATED' | 'REFUNDED';
-      admin_note?: string;
-    },
-    @Req() req: any,
-  ) {
-    return this.adminService.updateReturnStatus(id, body, actorFromReq(req));
-  }
-
-  @Post('returns/:id/refund')
-  async refundReturn(
-    @Param('id') id: string,
-    @Body() body: { amount?: number; reason?: string; admin_note?: string },
-    @Req() req: any,
-  ) {
-    return this.adminService.refundReturnRequest(id, body, actorFromReq(req));
-  }
-
   // ───────────────── Reviews ─────────────────
 
   @Get('reviews')

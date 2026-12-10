@@ -19,7 +19,21 @@ export class VendlyReturnsService {
       headers: this.headers(),
       cache: 'no-store',
     });
-    return unwrap<ReturnListResponse>(res);
+    const raw = await unwrap<ReturnListResponse & { items?: ReturnRequest[] }>(res);
+    const list = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.items)
+          ? raw.items
+          : [];
+    return {
+      data: list,
+      total: typeof raw?.total === 'number' ? raw.total : list.length,
+      page: raw?.page,
+      limit: raw?.limit,
+      counts: raw?.counts,
+    };
   }
 
   static async getById(id: string): Promise<ReturnRequest> {
