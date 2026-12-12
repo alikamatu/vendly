@@ -399,7 +399,12 @@ export class AuthService {
 
       if (!code && !backup) {
         if (method === 'SMS') {
-          await this.dispatchSmsLoginCode(user as any).catch((e) => {
+          await this.dispatchSmsLoginCode(user as any, {
+            reuseActiveIfOnCooldown: true,
+          }).catch((e) => {
+            if (e instanceof HttpException && e.getStatus() === 429) {
+              throw e;
+            }
             // Don't leak provider failures; log and let user request resend.
             console.error('[2fa-sms] send failed:', e?.message || e);
           });
@@ -1280,9 +1285,84 @@ export class AuthService {
 
   // ───────────────── 2FA via SMS ─────────────────
 
+  private static readonly SMS_OTP_COOLDOWN_MS = 45_000;
+  private static readonly SMS_OTP_WINDOW_MS = 15 * 60_000;
+  private static readonly SMS_OTP_DAY_MS = 24 * 60 * 60_000;
+  private static readonly SMS_OTP_MAX_PER_WINDOW = 5;
+  private static readonly SMS_OTP_MAX_PER_DAY = 10;
+  private static readonly SMS_OTP_MAX_VERIFY_ATTEMPTS = 5;
+
+  /**
+   * Shared per-phone SMS OTP rate limit across 2FA setup/login/resend and
+   * phone-OTP endpoints (uses the same cache keys as OtpService so attackers
+   * cannot pump Arkesel SMS credits across endpoints or rotating IPs).
+   */
+  private async assertSmsOtpPhoneAllowed(
+    phoneE164: string,
+    opts?: { allowReuseOnCooldown?: boolean; hasValidActiveCode?: boolean },
+  ): Promise<{ reusedActiveCode: boolean }> {
+    const cooldownKey = `otp:cooldown:phone:${phoneE164}`;
+    const cooldownUntil = await this.cache.get<number>(cooldownKey);
+    if (typeof cooldownUntil === 'number' && cooldownUntil > Date.now()) {
+      if (opts?.allowReuseOnCooldown && opts?.hasValidActiveCode) {
+        return { reusedActiveCode: true };
+      }
+      const waitSeconds = Math.ceil((cooldownUntil - Date.now()) / 1000);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: 'OTP_COOLDOWN_ACTIVE',
+          message: `Please wait ${waitSeconds} seconds before requesting another code.`,
+          retryAfterSeconds: waitSeconds,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const windowKey = `otp:rl:phone:${phoneE164}`;
+    const windowCount = (await this.cache.get<number>(windowKey)) ?? 0;
+    if (windowCount >= AuthService.SMS_OTP_MAX_PER_WINDOW) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: 'OTP_RATE_LIMITED',
+          message:
+            'Too many verification codes requested for this number. Please try again shortly.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const dayKey = `otp:rl:phone:day:${phoneE164}`;
+    const dayCount = (await this.cache.get<number>(dayKey)) ?? 0;
+    if (dayCount >= AuthService.SMS_OTP_MAX_PER_DAY) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: 'OTP_RATE_LIMITED',
+          message:
+            'Daily verification code limit reached for this number. Please try again tomorrow.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    await Promise.all([
+      this.cache.set(windowKey, windowCount + 1, AuthService.SMS_OTP_WINDOW_MS),
+      this.cache.set(dayKey, dayCount + 1, AuthService.SMS_OTP_DAY_MS),
+      this.cache.set(
+        cooldownKey,
+        Date.now() + AuthService.SMS_OTP_COOLDOWN_MS,
+        AuthService.SMS_OTP_COOLDOWN_MS,
+      ),
+    ]);
+
+    return { reusedActiveCode: false };
+  }
+
   /**
    * Begin SMS enrolment. Stores the (pending) phone number, generates a
-   * 6-digit verification code, and texts it via Twilio. The number isn't
+   * 6-digit verification code, and texts it via Arkesel. The number isn't
    * trusted (`phone_verified_at` stays null) until `enable2faSms` succeeds.
    */
   async setup2faSms(userId: string, phoneRaw: string) {
@@ -1303,6 +1383,8 @@ export class AuthService {
       );
     }
 
+    await this.assertSmsOtpPhoneAllowed(phone);
+
     const code = generateSmsCode();
     const hash = await bcrypt.hash(code, 10);
     const expiresAt = new Date(Date.now() + 5 * 60_000); // 5 minutes
@@ -1316,6 +1398,7 @@ export class AuthService {
         sms_code_expires_at: expiresAt,
       },
     });
+    await this.cache.del(`auth:sms2fa:attempts:${userId}`);
 
     const send = await this.twilio.sendSms(
       phone,
@@ -1359,8 +1442,29 @@ export class AuthService {
         'Verification code expired. Request a new one.',
       );
     }
+    const attemptKey = `auth:sms2fa:attempts:${userId}`;
+    const priorAttempts = (await this.cache.get<number>(attemptKey)) ?? 0;
+    if (priorAttempts >= AuthService.SMS_OTP_MAX_VERIFY_ATTEMPTS) {
+      await (this.prisma.user as any).update({
+        where: { id: userId },
+        data: { sms_code_hash: null, sms_code_expires_at: null },
+      });
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: 'OTP_LOCKED_OUT',
+          message:
+            'Too many incorrect verification attempts. Request a new code.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const ok = await bcrypt.compare(code.trim(), user.sms_code_hash);
-    if (!ok) throw new UnauthorizedException('Invalid code');
+    if (!ok) {
+      await this.cache.set(attemptKey, priorAttempts + 1, 5 * 60_000);
+      throw new UnauthorizedException('Invalid code');
+    }
+    await this.cache.del(attemptKey);
 
     const backupCodes = generateBackupCodes(10);
     const hashes = await Promise.all(
@@ -1393,9 +1497,32 @@ export class AuthService {
    * a fresh code to the user's verified phone. Re-keys the stored hash so
    * older codes are invalidated.
    */
-  async dispatchSmsLoginCode(user: { id: string; phone_e164: string | null }) {
+  async dispatchSmsLoginCode(
+    user: {
+      id: string;
+      phone_e164: string | null;
+      sms_code_hash?: string | null;
+      sms_code_expires_at?: Date | null;
+    },
+    opts?: { reuseActiveIfOnCooldown?: boolean },
+  ) {
     if (!user.phone_e164) {
       throw new BadRequestException('No verified phone on file.');
+    }
+    const hasValidActiveCode = Boolean(
+      user.sms_code_hash &&
+      user.sms_code_expires_at &&
+      new Date(user.sms_code_expires_at).getTime() > Date.now(),
+    );
+    const { reusedActiveCode } = await this.assertSmsOtpPhoneAllowed(
+      user.phone_e164,
+      {
+        allowReuseOnCooldown: opts?.reuseActiveIfOnCooldown,
+        hasValidActiveCode,
+      },
+    );
+    if (reusedActiveCode) {
+      return { sent: true, phone_hint: maskPhone(user.phone_e164) };
     }
     const code = generateSmsCode();
     const hash = await bcrypt.hash(code, 10);
@@ -1404,6 +1531,7 @@ export class AuthService {
       where: { id: user.id },
       data: { sms_code_hash: hash, sms_code_expires_at: expiresAt },
     });
+    await this.cache.del(`auth:sms2fa:attempts:${user.id}`);
     await this.twilio.sendSms(
       user.phone_e164,
       `Your Verndly login code is ${code}. It expires in 5 minutes.`,
@@ -1439,13 +1567,28 @@ export class AuthService {
   ): Promise<boolean> {
     if (!user.sms_code_hash || !user.sms_code_expires_at) return false;
     if (user.sms_code_expires_at.getTime() < Date.now()) return false;
+    const attemptKey = `auth:sms2fa:attempts:${user.id}`;
+    const priorAttempts = (await this.cache.get<number>(attemptKey)) ?? 0;
+    if (priorAttempts >= AuthService.SMS_OTP_MAX_VERIFY_ATTEMPTS) {
+      await (this.prisma.user as any).update({
+        where: { id: user.id },
+        data: { sms_code_hash: null, sms_code_expires_at: null },
+      });
+      return false;
+    }
     const ok = await bcrypt.compare(code.trim(), user.sms_code_hash);
-    if (!ok) return false;
+    if (!ok) {
+      await this.cache.set(attemptKey, priorAttempts + 1, 5 * 60_000);
+      return false;
+    }
     // Single-use: clear after success.
-    await (this.prisma.user as any).update({
-      where: { id: user.id },
-      data: { sms_code_hash: null, sms_code_expires_at: null },
-    });
+    await Promise.all([
+      (this.prisma.user as any).update({
+        where: { id: user.id },
+        data: { sms_code_hash: null, sms_code_expires_at: null },
+      }),
+      this.cache.del(attemptKey),
+    ]);
     return true;
   }
 }

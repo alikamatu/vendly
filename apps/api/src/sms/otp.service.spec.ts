@@ -5,6 +5,8 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsGatewayService } from './sms-gateway.service';
 import {
+  MAX_PER_PHONE_DAY,
+  MAX_PER_PHONE_WINDOW,
   OTP_MAX_ATTEMPTS,
   OtpService,
   formatWebOtpMessage,
@@ -237,5 +239,58 @@ describe('OtpService (T4.2)', () => {
     expect(formatWebOtpMessage('123456')).toBe(
       'Your Verndly code is 123456. @verndly.com #123456',
     );
+  });
+
+  it('enforces cross-purpose per-phone cooldown to prevent cycling OTP purposes', async () => {
+    await service.requestOtp({ phone: '0241234567', purpose: 'login' });
+
+    await expect(
+      service.requestOtp({ phone: '0241234567', purpose: 'claim' }),
+    ).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+      response: { code: 'OTP_COOLDOWN_ACTIVE' },
+    });
+    expect(smsSendMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces per-phone 15-minute and 24-hour daily caps even across different IPs', async () => {
+    for (let i = 0; i < MAX_PER_PHONE_WINDOW; i++) {
+      cacheStore.delete('otp:cooldown:login:+233241234567');
+      cacheStore.delete('otp:cooldown:phone:+233241234567');
+      await service.requestOtp({
+        phone: '0241234567',
+        purpose: 'login',
+        ip: `10.0.0.${i + 1}`,
+      });
+    }
+
+    // 6th send within 15-min window is blocked
+    cacheStore.delete('otp:cooldown:login:+233241234567');
+    cacheStore.delete('otp:cooldown:phone:+233241234567');
+    await expect(
+      service.requestOtp({
+        phone: '0241234567',
+        purpose: 'login',
+        ip: '10.0.0.99',
+      }),
+    ).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+      response: { code: 'OTP_RATE_LIMITED' },
+    });
+
+    // Simulate 15-minute window rolling over, leaving daily counter at MAX_PER_PHONE_DAY
+    cacheStore.delete('otp:rl:phone:+233241234567');
+    cacheStore.set('otp:rl:phone:day:+233241234567', MAX_PER_PHONE_DAY);
+    await expect(
+      service.requestOtp({
+        phone: '0241234567',
+        purpose: 'login',
+        ip: '10.0.0.100',
+      }),
+    ).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+      response: { code: 'OTP_RATE_LIMITED' },
+    });
+    expect(smsSendMock).toHaveBeenCalledTimes(MAX_PER_PHONE_WINDOW);
   });
 });

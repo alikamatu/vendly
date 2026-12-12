@@ -34,7 +34,7 @@ import { SubmitVerificationDto } from './dto/submit-verification.dto';
 import { FindAccountDto } from './dto/find-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 
 @Controller('auth')
 export class AuthController {
@@ -45,6 +45,7 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
@@ -66,6 +67,7 @@ export class AuthController {
   }
 
   @Post('verify-email')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async verifyEmail(@Body() dto: VerifyEmailDto) {
     return this.authService.verifyEmail(dto);
@@ -125,12 +127,14 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
 
   @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
@@ -276,6 +280,7 @@ export class AuthController {
 
   @Post('2fa/enable')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async twoFactorEnable(@Req() req, @Body('code') code: string) {
     return this.authService.enable2fa(req.user.id, code);
@@ -283,6 +288,7 @@ export class AuthController {
 
   @Post('2fa/disable')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async twoFactorDisable(
     @Req() req,
@@ -303,6 +309,7 @@ export class AuthController {
 
   @Post('2fa/sms/setup')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async twoFactorSmsSetup(@Req() req, @Body('phone') phone: string) {
     return this.authService.setup2faSms(req.user.id, phone);
@@ -310,6 +317,7 @@ export class AuthController {
 
   @Post('2fa/sms/enable')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async twoFactorSmsEnable(@Req() req, @Body('code') code: string) {
     return this.authService.enable2faSms(req.user.id, code);
@@ -327,6 +335,7 @@ export class AuthController {
   }
 }
 
+@SkipThrottle()
 @Controller('cron')
 export class AccountLifecycleCronController {
   constructor(

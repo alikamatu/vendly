@@ -29,7 +29,9 @@ export const OTP_MAX_ATTEMPTS = 5;
 export const DEFAULT_OTP_COOLDOWN_SECONDS = 45;
 
 const RATE_WINDOW_MS = 15 * 60 * 1000;
-const MAX_PER_PHONE_WINDOW = 5;
+const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const MAX_PER_PHONE_WINDOW = 5;
+export const MAX_PER_PHONE_DAY = 10;
 const MAX_PER_IP_WINDOW = 15;
 const MAX_PER_DEVICE_WINDOW = 8;
 
@@ -102,11 +104,21 @@ export class OtpService {
     const masked = maskGhPhone(phoneE164);
     const cid = input.correlationId || `${input.purpose}:${masked}`;
 
-    // 1. Check resend cooldown (30–60s)
+    // 1. Check resend cooldown (30–60s) both per-purpose and across all OTP
+    //    purposes for this phone so callers cannot bypass cooldown by cycling
+    //    between login / claim / lookup / escrow_action.
     const cooldownKey = `otp:cooldown:${input.purpose}:${phoneE164}`;
-    const cooldownUntil = await this.cache.get<number>(cooldownKey);
-    if (typeof cooldownUntil === 'number' && cooldownUntil > Date.now()) {
-      const waitSeconds = Math.ceil((cooldownUntil - Date.now()) / 1000);
+    const phoneCooldownKey = `otp:cooldown:phone:${phoneE164}`;
+    const [purposeCooldownUntil, phoneCooldownUntil] = await Promise.all([
+      this.cache.get<number>(cooldownKey),
+      this.cache.get<number>(phoneCooldownKey),
+    ]);
+    const activeCooldownUntil = Math.max(
+      typeof purposeCooldownUntil === 'number' ? purposeCooldownUntil : 0,
+      typeof phoneCooldownUntil === 'number' ? phoneCooldownUntil : 0,
+    );
+    if (activeCooldownUntil > Date.now()) {
+      const waitSeconds = Math.ceil((activeCooldownUntil - Date.now()) / 1000);
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
@@ -118,16 +130,24 @@ export class OtpService {
       );
     }
 
-    // 2. Enforce velocity rate limits per phone, IP, and device
+    // 2. Enforce velocity rate limits per phone (15m + 24h daily cap), IP, and device
     await this.assertWithinRateLimit(
       `otp:rl:phone:${phoneE164}`,
       MAX_PER_PHONE_WINDOW,
+      RATE_WINDOW_MS,
       'Too many verification codes requested for this number. Please try again shortly.',
+    );
+    await this.assertWithinRateLimit(
+      `otp:rl:phone:day:${phoneE164}`,
+      MAX_PER_PHONE_DAY,
+      DAY_WINDOW_MS,
+      'Daily verification code limit reached for this number. Please try again tomorrow.',
     );
     if (input.ip && input.ip !== 'unknown') {
       await this.assertWithinRateLimit(
         `otp:rl:ip:${input.ip}`,
         MAX_PER_IP_WINDOW,
+        RATE_WINDOW_MS,
         'Too many verification requests from this connection. Please wait a few minutes.',
       );
     }
@@ -135,6 +155,7 @@ export class OtpService {
       await this.assertWithinRateLimit(
         `otp:rl:device:${input.deviceId}`,
         MAX_PER_DEVICE_WINDOW,
+        RATE_WINDOW_MS,
         'Too many verification requests from this device. Please wait a few minutes.',
       );
     }
@@ -163,11 +184,11 @@ export class OtpService {
     });
 
     const cooldownSec = this.cooldownSeconds;
-    await this.cache.set(
-      cooldownKey,
-      Date.now() + cooldownSec * 1000,
-      cooldownSec * 1000,
-    );
+    const cooldownUntilTs = Date.now() + cooldownSec * 1000;
+    await Promise.all([
+      this.cache.set(cooldownKey, cooldownUntilTs, cooldownSec * 1000),
+      this.cache.set(phoneCooldownKey, cooldownUntilTs, cooldownSec * 1000),
+    ]);
 
     this.logger.log(
       `[cid=${cid}] OTP issued purpose=${input.purpose} phone=${masked} sent=${smsResult.sent}`,
@@ -291,6 +312,7 @@ export class OtpService {
   private async assertWithinRateLimit(
     key: string,
     max: number,
+    ttlMs: number,
     message: string,
   ): Promise<void> {
     const current = (await this.cache.get<number>(key)) ?? 0;
@@ -304,6 +326,6 @@ export class OtpService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    await this.cache.set(key, current + 1, RATE_WINDOW_MS);
+    await this.cache.set(key, current + 1, ttlMs);
   }
 }

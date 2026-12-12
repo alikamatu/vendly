@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import * as Sentry from '@sentry/nestjs';
 import { AppService } from './app.service';
 import { EmailService } from './email/email.service';
@@ -12,6 +13,7 @@ export class AppController {
     private readonly loopsService: LoopsService,
   ) {}
 
+  @SkipThrottle()
   @Get()
   getHello(): string {
     return this.appService.getHello();

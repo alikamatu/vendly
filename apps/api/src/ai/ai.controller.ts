@@ -8,7 +8,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -46,7 +46,6 @@ export class AiController {
    * Rate-limited to protect AI quota while staying open to all shoppers.
    */
   @Post('buyer-search')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 25, ttl: 60000 } })
   async buyerSearch(
     @Body()
@@ -115,7 +114,7 @@ export class AiController {
    * taglines, badges, and micro-descriptions for downloadable share cards.
    */
   @Post('card-copy')
-  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @UseGuards(JwtAuthGuard)
   @Throttle({ default: { limit: 25, ttl: 60000 } })
   async generateCardCopy(@Body() body: AiCardCopyInput) {
     return this.geminiService.generateProductCardCopy(body);
