@@ -819,6 +819,269 @@ export const CATEGORY_PROFILES: CategorySeoProfile[] = [
       'send gifts to ghana online',
     ],
   },
+  {
+    slug: 'computing',
+    apiName: 'Computing',
+    name: 'Computing',
+    metaTitle: 'Desktops, Keyboards, PC Parts & Accessories in Ghana — Verndly',
+    metaDescription:
+      'Shop desktops, monitors, keyboards, mice, laptop bags, GPUs, and computer accessories from verified Ghanaian tech vendors with 3-day Paystack escrow.',
+    headline: 'Computers, peripherals, and workspace gear built to perform.',
+    subheadline:
+      'Upgrade your desk with desktops, keyboards, docks, components, and laptop accessories from verified Ghanaian tech stores.',
+    editorialCopy: [
+      'Whether you are outfitting a developer workstation, gaming rig, or student laptop setup, Verndly connects you with vetted Ghanaian computer merchants backed by 3-day Paystack escrow so every component and peripheral arrives tested and authentic.',
+    ],
+    buyerHighlights: [
+      {
+        title: '3-day hardware testing window',
+        detail: 'Check compatibility, ports, and performance before escrow settles to the seller.',
+      },
+      {
+        title: 'Clear specs upfront',
+        detail: 'RAM, storage, connectivity, and warranty terms listed clearly on every product.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I return a computer accessory or component if it arrives defective?',
+        answer:
+          'Yes. File a return claim within 3 calendar days of delivery for a seller-covered return and full Paystack refund.',
+      },
+    ],
+    keywords: ['computers ghana online', 'pc accessories accra', 'keyboards mice ghana'],
+  },
+  {
+    slug: 'appliances',
+    apiName: 'Appliances',
+    name: 'Appliances',
+    metaTitle: 'Home & Kitchen Appliances in Ghana with Escrow — Verndly',
+    metaDescription:
+      'Buy fridges, freezers, air conditioners, washing machines, cookers, blenders, air fryers, and generators from verified Ghanaian appliance stores.',
+    headline: 'Major and small home appliances backed by 3-day escrow.',
+    subheadline:
+      'Shop refrigerators, washing machines, split ACs, gas cookers, blenders, air fryers, and backup power from vetted merchants across Ghana.',
+    editorialCopy: [
+      'Appliances are big household investments. On Verndly, your Mobile Money or card payment stays protected in Paystack escrow until your refrigerator, air conditioner, gas cooker, or air fryer arrives safely and powers on as advertised.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Protected high-value orders',
+        detail: 'Verify power, cooling, and condition during your 3-day inspection window.',
+      },
+      {
+        title: 'Transparent delivery or pickup',
+        detail:
+          'See upfront delivery fees or free store collection with zero surprise rider charges.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'What if an appliance arrives dented or dead on arrival?',
+        answer:
+          'Document the issue with photos within 3 calendar days of delivery to receive a replacement or full Paystack refund.',
+      },
+    ],
+    keywords: [
+      'home appliances ghana online',
+      'fridges freezers accra',
+      'air conditioners ghana',
+      'blenders air fryers ghana',
+    ],
+  },
+  {
+    slug: 'gaming',
+    apiName: 'Gaming',
+    name: 'Gaming',
+    metaTitle: 'PlayStation, Xbox, Nintendo & PC Gaming in Ghana — Verndly',
+    metaDescription:
+      'Shop PS5, Xbox, Nintendo Switch, controllers, gaming chairs, headsets, and VR gear from verified Ghanaian gaming stores with 3-day Paystack escrow.',
+    headline: 'Consoles, controllers, and pro gaming setups with escrow.',
+    subheadline:
+      'Discover PlayStation, Xbox, Nintendo, gaming laptops, chairs, and headsets from verified local gaming retailers across Ghana.',
+    editorialCopy: [
+      'Avoid counterfeit DualSense controllers and risky pre-payments on social media. Every gaming merchant on Verndly is verified and every console, headset, or game disc is covered by 3-day Paystack escrow.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Authentic consoles & controllers',
+        detail: 'Test sticks, triggers, and disc drives during your 3-day inspection window.',
+      },
+      {
+        title: 'Verified Ghanaian gaming shops',
+        detail: 'Pay safely via MTN MoMo, Telecel Cash, or card through Paystack escrow.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Are PS5 and Xbox orders protected by Verndly escrow?',
+        answer:
+          'Yes. Your payment is held safely in Paystack escrow until your console or accessory is delivered and verified.',
+      },
+    ],
+    keywords: ['ps5 ghana online', 'gaming consoles accra', 'gaming chairs headsets ghana'],
+  },
+  {
+    slug: 'luggage-travel',
+    apiName: 'Luggage & Travel',
+    name: 'Luggage & Travel',
+    metaTitle: 'Suitcases, Trolley Bags & Travel Gear in Ghana — Verndly',
+    metaDescription:
+      'Shop hardshell suitcases, luggage sets, travel backpacks, packing cubes, and travel accessories from verified Ghanaian stores with Paystack escrow.',
+    headline: 'Suitcases, backpacks, and travel gear built for every journey.',
+    subheadline:
+      'Find cabin trolleys, 3-piece luggage sets, duffel bags, and travel organizers from vetted local stores across Ghana.',
+    editorialCopy: [
+      'Prepare for business trips, diaspora travel, or weekend getaways with durable suitcases and organizers delivered straight to your doorstep under 3-day Paystack escrow.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Clear luggage dimensions & sizes',
+        detail: 'Compare cabin, medium, large, and multi-piece sets before checking out.',
+      },
+      {
+        title: 'Damage-free delivery guarantee',
+        detail:
+          'Cracked shells or broken zippers on arrival qualify for free return or full refund.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I order a full 3-piece luggage set for delivery in Accra?',
+        answer:
+          'Yes. Verified luggage sellers offer direct doorstep delivery or free store pickup at checkout.',
+      },
+    ],
+    keywords: ['suitcases ghana online', 'luggage sets accra', 'travel bags ghana'],
+  },
+  {
+    slug: 'garden-outdoor-living',
+    apiName: 'Garden & Outdoor Living',
+    name: 'Garden & Outdoor Living',
+    metaTitle: 'Patio Furniture, Grills, Plants & Solar Lights in Ghana — Verndly',
+    metaDescription:
+      'Shop patio sets, BBQ grills, planters, garden tools, and solar floodlights from verified Ghanaian stores with 3-day Paystack escrow.',
+    headline: 'Patio furniture, grills, plants, and solar outdoor lighting.',
+    subheadline:
+      'Upgrade your compound, balcony, or garden with verified outdoor furniture, BBQ gear, and solar lighting across Ghana.',
+    editorialCopy: [
+      'Transform outdoor spaces with weather-ready patio sets, planters, charcoal grills, and solar security lights sourced from trusted Ghanaian merchants.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Weather-ready outdoor gear',
+        detail: 'Shop solar floodlights, grills, and patio furniture from verified sellers.',
+      },
+      {
+        title: '3-day Paystack escrow',
+        detail: 'Confirm quality and completeness on delivery before funds settle.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Are solar floodlights and garden tools covered by buyer protection?',
+        answer:
+          'Yes. Test outdoor solar lighting and tools within 3 days of delivery under Paystack escrow.',
+      },
+    ],
+    keywords: ['patio furniture ghana', 'bbq grill accra', 'solar outdoor lights ghana'],
+  },
+  {
+    slug: 'musical-instruments',
+    apiName: 'Musical Instruments',
+    name: 'Musical Instruments',
+    metaTitle: 'Guitars, Keyboards, Drums & Studio Gear in Ghana — Verndly',
+    metaDescription:
+      'Buy guitars, digital pianos, drum kits, microphones, audio interfaces, and DJ equipment from verified Ghanaian music shops with Paystack escrow.',
+    headline: 'Instruments, studio monitors, and live sound gear you can trust.',
+    subheadline:
+      'Shop guitars, Yamaha keyboards, drums, DJ controllers, and recording gear from verified music stores across Ghana.',
+    editorialCopy: [
+      'From church PA systems and home recording studios to beginner acoustic guitars and DJ rigs, Verndly connects musicians with verified Ghanaian instrument retailers backed by 3-day Paystack escrow.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Test sound quality on arrival',
+        detail: '3-day inspection window to verify audio interfaces, mics, and instruments.',
+      },
+      {
+        title: 'Verified local music shops',
+        detail: 'Shop genuine gear without risking upfront social-media transfers.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Are studio microphones and keyboards protected by 3-day escrow?',
+        answer:
+          'Yes. If an instrument or audio interface arrives damaged or faulty, you can claim a full Paystack refund within 3 days.',
+      },
+    ],
+    keywords: ['musical instruments ghana', 'keyboards guitars accra', 'studio gear ghana'],
+  },
+  {
+    slug: 'agriculture-farming',
+    apiName: 'Agriculture & Farming',
+    name: 'Agriculture & Farming',
+    metaTitle: 'Farm Tools, Seeds, Poultry & Irrigation Equipment in Ghana — Verndly',
+    metaDescription:
+      'Order knapsack sprayers, seeds, egg incubators, drip irrigation kits, water pumps, and agro-processing equipment from verified Ghanaian suppliers.',
+    headline: 'Farm equipment, irrigation, seeds, and poultry supplies.',
+    subheadline:
+      'Source dependable agricultural tools, poultry incubators, pumps, and farm inputs from verified suppliers across Ghana.',
+    editorialCopy: [
+      'Equip your farm or agribusiness with verified sprayers, water pumps, drip irrigation kits, incubators, and fertilizers — backed by transparent pricing, digital receipts, and 3-day Paystack escrow.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Verified agro-dealers',
+        detail: 'Order genuine pumps, sprayers, and incubators without pre-payment risk.',
+      },
+      {
+        title: 'Digital business receipts',
+        detail: 'Clean order records for farm bookkeeping and bulk procurement.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can farmers pay via Mobile Money for agricultural equipment?',
+        answer:
+          'Yes. MTN MoMo, Telecel Cash, AirtelTigo Money, and cards are all supported through Paystack escrow.',
+      },
+    ],
+    keywords: ['farm equipment ghana', 'poultry supplies accra', 'irrigation kits ghana'],
+  },
+  {
+    slug: 'services',
+    apiName: 'Services',
+    name: 'Services',
+    metaTitle: 'Trusted Local & Digital Services in Ghana — Verndly',
+    metaDescription:
+      'Book verified tech repairs, photography, cleaning, salon services, tailoring, and digital creative work across Ghana on Verndly.',
+    headline: 'Trusted local and creative services from verified pros.',
+    subheadline:
+      'Find vetted device repair technicians, photographers, makeup artists, tailors, cleaners, and designers across Ghana.',
+    editorialCopy: [
+      'Connect with verified independent professionals and studios offering transparent service packages across Greater Accra and beyond.',
+    ],
+    buyerHighlights: [
+      {
+        title: 'Verified service providers',
+        detail: 'Every provider passes identity verification before listing packages.',
+      },
+      {
+        title: 'Upfront pricing & scope',
+        detail: 'Clear turnaround times, locations, and deliverables before you book.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I book both remote and on-site services on Verndly?',
+        answer:
+          'Yes. Each service listing clearly specifies whether it is delivered remotely, on-site at your location, or at the provider’s studio.',
+      },
+    ],
+    keywords: ['local services ghana', 'device repair accra', 'event photography ghana'],
+  },
 ];
 
 export function slugifyCategory(name: string): string {

@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, unwrap, vendlyFetch } from './config';
 import type { Category, CreateCategoryInput, UpdateCategoryInput } from '@/types/operations';
 
 export class VendlyCategoryService {
@@ -7,7 +7,7 @@ export class VendlyCategoryService {
   }
 
   static async list(): Promise<Category[]> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/categories`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/categories`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -15,7 +15,7 @@ export class VendlyCategoryService {
   }
 
   static async create(dto: CreateCategoryInput): Promise<Category> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/categories`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/categories`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(dto),
@@ -24,7 +24,7 @@ export class VendlyCategoryService {
   }
 
   static async update(id: string, dto: UpdateCategoryInput): Promise<Category> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/categories/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/categories/${id}`, {
       method: 'PUT',
       headers: this.headers(),
       body: JSON.stringify(dto),
@@ -33,7 +33,7 @@ export class VendlyCategoryService {
   }
 
   static async delete(id: string): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/categories/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/categories/${id}`, {
       method: 'DELETE',
       headers: this.headers(),
     });

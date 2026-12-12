@@ -125,6 +125,7 @@ export class CategoryService {
   }
 
   async list(rootsOnly = false) {
+    await seedCategoryCatalog(this.prisma);
     const categories = await this.prisma.category.findMany({
       where: rootsOnly
         ? { parent_id: null, is_active: true, slug: { not: null } }

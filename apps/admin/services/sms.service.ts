@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 
 export type SmsRecipientSegment =
   | 'all'
@@ -111,7 +111,7 @@ export class VendlySmsService {
   }
 
   static async getStatus(): Promise<AdminSmsStatus> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/sms/status`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/sms/status`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -125,7 +125,7 @@ export class VendlySmsService {
     page?: number;
     limit?: number;
   }): Promise<AdminSmsRecipientsResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/sms/recipients${qs(params)}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/sms/recipients${qs(params)}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -139,7 +139,7 @@ export class VendlySmsService {
     templateId?: string;
     senderId?: string;
   }): Promise<SendAdminSmsResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/sms/send`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/sms/send`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -148,10 +148,13 @@ export class VendlySmsService {
   }
 
   static async getHistory(page = 1, limit = 25): Promise<AdminSmsHistoryResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/sms/history${qs({ page, limit })}`, {
-      headers: this.headers(),
-      cache: 'no-store',
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/admin/sms/history${qs({ page, limit })}`,
+      {
+        headers: this.headers(),
+        cache: 'no-store',
+      },
+    );
     return unwrap<AdminSmsHistoryResponse>(res);
   }
 }

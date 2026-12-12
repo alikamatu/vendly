@@ -13,35 +13,27 @@ export function getApiUrl(): string {
 }
 
 export function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  for (const key of TOKEN_KEYS) {
-    const token = localStorage.getItem(key);
-    if (token) return token;
-  }
   return null;
 }
 
-export function setToken(token: string): void {
-  if (typeof window === 'undefined') return;
-  for (const key of TOKEN_KEYS) {
-    localStorage.setItem(key, token);
-  }
+export function setToken(_token: string): void {
+  // Sessions are bound via the HttpOnly `verndly_session` cookie; never store JWTs in localStorage.
+  clearToken();
 }
 
 export function clearToken(): void {
   if (typeof window === 'undefined') return;
   for (const key of TOKEN_KEYS) {
-    localStorage.removeItem(key);
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
   }
 }
 
 export function getHeaders(isMultipart = false): Record<string, string> {
   const headers: Record<string, string> = {};
-  const token = getToken();
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
   if (!isMultipart) {
     headers['Content-Type'] = 'application/json';
@@ -69,6 +61,7 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
   const url = `${getApiUrl()}${path}`;
 
   const res = await fetch(url, {
+    credentials: 'include',
     ...options,
     headers: {
       ...getHeaders(),

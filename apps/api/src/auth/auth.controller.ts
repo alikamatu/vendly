@@ -35,6 +35,17 @@ import { FindAccountDto } from './dto/find-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import {
+  AUTH_COOKIE_NAME,
+  OAUTH_NONCE_COOKIE_NAME,
+  extractAuthCookie,
+  getAuthCookieOptions,
+  getClearAuthCookieOptions,
+  getClearOAuthNonceCookieOptions,
+  getOAuthNonceCookieOptions,
+  parseCookieHeader,
+  sanitizeRedirectPath,
+} from './auth-security.util';
 
 @Controller('auth')
 export class AuthController {
@@ -42,6 +53,7 @@ export class AuthController {
     private authService: AuthService,
     private oauthService: OAuthService,
     private lifecycleService: AccountLifecycleService,
+    private configService: ConfigService,
   ) {}
 
   @Post('register')
@@ -53,11 +65,28 @@ export class AuthController {
   @Post('login')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
-  async login(@Body() dto: LoginDto, @Req() req: any) {
-    return this.authService.login(
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.login(
       dto,
       req?.ip || req?.headers?.['x-forwarded-for'] || 'unknown',
     );
+    if (
+      result &&
+      typeof result === 'object' &&
+      'access_token' in result &&
+      result.access_token
+    ) {
+      res.cookie(
+        AUTH_COOKIE_NAME,
+        result.access_token,
+        getAuthCookieOptions(req, this.configService),
+      );
+    }
+    return result;
   }
 
   @Get('me')
@@ -69,8 +98,25 @@ export class AuthController {
   @Post('verify-email')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
-  async verifyEmail(@Body() dto: VerifyEmailDto) {
-    return this.authService.verifyEmail(dto);
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.verifyEmail(dto);
+    if (
+      result &&
+      typeof result === 'object' &&
+      'access_token' in result &&
+      result.access_token
+    ) {
+      res.cookie(
+        AUTH_COOKIE_NAME,
+        result.access_token,
+        getAuthCookieOptions(req, this.configService),
+      );
+    }
+    return result;
   }
 
   @Post('resend-verification')
@@ -94,36 +140,87 @@ export class AuthController {
   // ───────────────── OAuth (Google) ─────────────────
 
   @Get('oauth/google/start')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   startGoogleOAuth(
     @Query('next') next: string | undefined,
+    @Query('portal') portal: string | undefined,
+    @Req() req: any,
     @Res() res: Response,
   ) {
-    const { url } = this.oauthService.getAuthorizationUrl({ next });
+    const safeNext = sanitizeRedirectPath(next, '/');
+    const resolvedPortal = portal === 'admin' ? 'admin' : 'web';
+    const { url, nonce } = this.oauthService.getAuthorizationUrl({
+      next: safeNext,
+      portal: resolvedPortal,
+    });
+    res.cookie(
+      OAUTH_NONCE_COOKIE_NAME,
+      nonce,
+      getOAuthNonceCookieOptions(req, this.configService),
+    );
     res.redirect(url);
   }
 
   @Get('oauth/google/callback')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   async googleOAuthCallback(
     @Query('code') code: string,
     @Query('state') state: string,
+    @Req() req: any,
     @Res() res: Response,
   ) {
+    const cookies = parseCookieHeader(req?.headers?.cookie);
+    const cookieNonce = cookies[OAUTH_NONCE_COOKIE_NAME] || null;
+    res.clearCookie(
+      OAUTH_NONCE_COOKIE_NAME,
+      getClearOAuthNonceCookieOptions(req, this.configService),
+    );
+
     try {
-      const result = await this.oauthService.handleCallback(code, state);
-      // Redirect back to the frontend with a one-time token in the URL hash.
-      // The frontend reads the hash, stores the token, then strips the URL.
+      const result = await this.oauthService.handleCallback(
+        code,
+        state,
+        cookieNonce,
+      );
+      // Deliver only a 60-second single-use exchange code (never the raw JWT)
+      // in the URL hash; the callback page exchanges it via POST /auth/oauth/exchange.
       const dest = new URL(result.frontend_success_url);
       const params = new URLSearchParams();
-      params.set('token', result.access_token);
-      if (result.next) params.set('next', result.next);
+      params.set('code', result.exchange_code);
+      if (result.next)
+        params.set('next', sanitizeRedirectPath(result.next, '/'));
       dest.hash = params.toString();
       return res.redirect(dest.toString());
     } catch (err: any) {
-      const fe = process.env.FRONTEND_URL || 'http://localhost:3000';
+      const fe = (
+        this.configService.get<string>('FRONTEND_URL') ||
+        'http://localhost:3000'
+      ).replace(/\/+$/, '');
       const url = new URL(`${fe}/login`);
       url.searchParams.set('oauth_error', err?.message || 'Sign-in failed.');
       return res.redirect(url.toString());
     }
+  }
+
+  @Post('oauth/exchange')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  async exchangeOAuthCode(
+    @Body('code') code: string,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const exchanged = await this.oauthService.exchangeOAuthCode(code);
+    res.cookie(
+      AUTH_COOKIE_NAME,
+      exchanged.access_token,
+      getAuthCookieOptions(req, this.configService),
+    );
+    return {
+      authenticated: true,
+      user: exchanged.user,
+      next: exchanged.next,
+    };
   }
 
   @Post('forgot-password')
@@ -172,18 +269,43 @@ export class AuthController {
   @Post('start-seller-setup')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async startSellerSetup(@Req() req) {
-    return this.authService.startSellerSetup(req.user.id);
+  async startSellerSetup(
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.startSellerSetup(req.user.id);
+    if (
+      result &&
+      typeof result === 'object' &&
+      'access_token' in result &&
+      result.access_token
+    ) {
+      res.cookie(
+        AUTH_COOKIE_NAME,
+        result.access_token,
+        getAuthCookieOptions(req, this.configService),
+      );
+    }
+    return result;
   }
 
   @Post('logout')
-  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async logout(@Req() req) {
-    const authHeader = req.headers.authorization;
-    const token = authHeader?.split(' ')[1];
-    if (!token) throw new UnauthorizedException();
-    return this.authService.logout(token);
+  async logout(@Req() req: any, @Res({ passthrough: true }) res: Response) {
+    const authHeader = req?.headers?.authorization;
+    const headerToken =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : null;
+    const token = headerToken || extractAuthCookie(req);
+    res.clearCookie(
+      AUTH_COOKIE_NAME,
+      getClearAuthCookieOptions(req, this.configService),
+    );
+    if (token) {
+      return this.authService.logout(token);
+    }
+    return { message: 'Logged out successfully' };
   }
 
   @Patch('profile')
@@ -207,10 +329,18 @@ export class AuthController {
   @Post('account/disable')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async disableAccount(@Req() req, @Body() dto: LifecycleActionDto) {
+  async disableAccount(
+    @Req() req,
+    @Res({ passthrough: true }) res: Response,
+    @Body() dto: LifecycleActionDto,
+  ) {
     const result = await this.lifecycleService.disableAccount(req.user.id, dto);
     const authHeader = req.headers.authorization;
-    const token = authHeader?.split(' ')[1];
+    const token = authHeader?.split(' ')[1] || extractAuthCookie(req);
+    res.clearCookie(
+      AUTH_COOKIE_NAME,
+      getClearAuthCookieOptions(req, this.configService),
+    );
     if (token) {
       await this.authService.logout(token);
     }
@@ -234,13 +364,21 @@ export class AuthController {
   @Post('account/delete')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async deleteAccountPost(@Req() req, @Body() dto?: LifecycleActionDto) {
+  async deleteAccountPost(
+    @Req() req,
+    @Res({ passthrough: true }) res: Response,
+    @Body() dto?: LifecycleActionDto,
+  ) {
     const result = await this.lifecycleService.requestAccountDeletion(
       req.user.id,
       dto,
     );
     const authHeader = req.headers.authorization;
-    const token = authHeader?.split(' ')[1];
+    const token = authHeader?.split(' ')[1] || extractAuthCookie(req);
+    res.clearCookie(
+      AUTH_COOKIE_NAME,
+      getClearAuthCookieOptions(req, this.configService),
+    );
     if (token) {
       await this.authService.logout(token);
     }
@@ -250,13 +388,21 @@ export class AuthController {
   @Delete('account')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async deleteAccount(@Req() req, @Body() dto?: LifecycleActionDto) {
+  async deleteAccount(
+    @Req() req,
+    @Res({ passthrough: true }) res: Response,
+    @Body() dto?: LifecycleActionDto,
+  ) {
     const result = await this.lifecycleService.requestAccountDeletion(
       req.user.id,
       dto,
     );
     const authHeader = req.headers.authorization;
-    const token = authHeader?.split(' ')[1];
+    const token = authHeader?.split(' ')[1] || extractAuthCookie(req);
+    res.clearCookie(
+      AUTH_COOKIE_NAME,
+      getClearAuthCookieOptions(req, this.configService),
+    );
     if (token) {
       await this.authService.logout(token);
     }

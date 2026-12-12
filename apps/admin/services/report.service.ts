@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type {
   AdminReport,
   ReportReason,
@@ -38,7 +38,7 @@ export class VendlyReportService {
   }
 
   static async list(params: ReportListParams = {}): Promise<ReportListResponse> {
-    const res = await fetch(
+    const res = await vendlyFetch(
       `${VENDLY_API_BASE_URL}/admin/reports${qs(params as Record<string, unknown>)}`,
       {
         headers: this.headers(),
@@ -49,7 +49,7 @@ export class VendlyReportService {
   }
 
   static async getById(id: string): Promise<AdminReport> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/reports/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/reports/${id}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -60,7 +60,7 @@ export class VendlyReportService {
     id: string,
     body: ResolveReportInput,
   ): Promise<{ message: string; report: AdminReport }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/reports/${id}/resolve`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/reports/${id}/resolve`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify(body),

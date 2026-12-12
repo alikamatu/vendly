@@ -4,6 +4,7 @@ import {
   Optional,
   Logger,
   BadRequestException,
+  HttpException,
   NotFoundException,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
@@ -1599,9 +1600,16 @@ export class PaymentsService {
       return { status: 'PROCESSING', message: 'Transfer initiated' };
     } catch (error: any) {
       await this.paymentsRepository.updatePayoutStatus(id, 'FAILED', {
-        failure_reason: error.message,
+        failure_reason: error?.message || 'Transfer failed',
       });
-      throw new BadRequestException(error.message);
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      this.logger.error(
+        `Manual payout ${id} failed: ${error?.message || String(error)}`,
+        error?.stack,
+      );
+      throw new BadRequestException('Failed to initiate payout transfer.');
     }
   }
 

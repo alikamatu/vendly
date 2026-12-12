@@ -1,4 +1,5 @@
 import { api, API_URL } from './index';
+import { sanitizeRedirectPath } from '../utils/safe-redirect';
 
 export interface LifecycleBlocker {
   code: string;
@@ -153,16 +154,26 @@ export const authApi = {
 
   /**
    * Returns the URL the browser should be sent to in order to start the
-   * Google OAuth handshake. The API then redirects back to
-   * `/auth/callback#token=...` on success or `/login?oauth_error=...` on
-   * failure.
+   * Google OAuth handshake. The API sets an HttpOnly nonce cookie, redirects
+   * to Google, and returns to `/auth/callback#code=...` on success or
+   * `/login?oauth_error=...` on failure.
    */
   googleStartUrl(next?: string): string {
-    const qs = next ? `?next=${encodeURIComponent(next)}` : '';
+    const safeNext = next ? sanitizeRedirectPath(next, '') : '';
+    const qs = safeNext ? `?next=${encodeURIComponent(safeNext)}` : '';
     return `${API_URL}/auth/oauth/google/start${qs}`;
   },
 
-  async getMe(token: string) {
+  async exchangeOAuthCode(code: string) {
+    const res = await api.post<{
+      authenticated: boolean;
+      user: any;
+      next: string;
+    }>('/auth/oauth/exchange', { code });
+    return res.data;
+  },
+
+  async getMe(token?: string) {
     const res = await api.get<{
       id: string;
       full_name: string;
@@ -214,7 +225,7 @@ export const authApi = {
     return res.data;
   },
 
-  async logout(token: string) {
+  async logout(token?: string) {
     const res = await api.post<{ message: string }>('/auth/logout', undefined, { token });
     return res.data;
   },

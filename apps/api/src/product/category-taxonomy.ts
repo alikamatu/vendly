@@ -259,6 +259,72 @@ export const CATEGORY_SUBCATEGORIES: CategoryTaxonomyEntry[] = [
           /\b(printers?|scanners?|inkjet|laserjet|all-?in-?one\s*printers?|photo\s*printers?)\b/i,
         ],
       },
+      {
+        name: 'Feature Phones',
+        keywords: [
+          'feature phone',
+          'keypad phone',
+          'button phone',
+          'nokia 105',
+          'itel keypad',
+        ],
+        patterns: [
+          /\b(feature\s*phones?|keypad\s*phones?|button\s*phones?|nokia\s*1\d\d|basic\s*phones?)\b/i,
+        ],
+      },
+      {
+        name: 'Phone Cases & Screen Protectors',
+        keywords: [
+          'phone case',
+          'magsafe case',
+          'tempered glass',
+          'screen protector',
+          'pouch',
+        ],
+        patterns: [
+          /\b(phone\s*cases?|iphone\s*cases?|magsafe\s*cases?|tempered\s*glass|screen\s*protectors?|camera\s*lens\s*protectors?)\b/i,
+        ],
+      },
+      {
+        name: 'Power Banks',
+        keywords: [
+          'power bank',
+          'powerbank',
+          'oraimo power bank',
+          'anker powercore',
+          'portable charger',
+        ],
+        patterns: [
+          /\b(power\s*banks?|powerbanks?|portable\s*chargers?|20000\s*mah|30000\s*mah|10000\s*mah)\b/i,
+        ],
+      },
+      {
+        name: 'Home Theater & Soundbars',
+        keywords: [
+          'home theater',
+          'soundbar',
+          'subwoofer',
+          'dolby atmos',
+          'woofer',
+        ],
+        patterns: [
+          /\b(home\s*theat(?:er|re)s?|soundbars?|subwoofers?|dolby\s*atmos|5\.1\s*speakers?)\b/i,
+        ],
+      },
+      {
+        name: 'Projectors & Streaming Devices',
+        keywords: [
+          'projector',
+          'fire tv',
+          'android tv box',
+          'chromecast',
+          'apple tv',
+          'decoder',
+        ],
+        patterns: [
+          /\b(projectors?|fire\s*tv|fire\s*sticks?|android\s*tv\s*box|chromecasts?|apple\s*tv|decoders?|streaming\s*sticks?)\b/i,
+        ],
+      },
     ],
   },
   {
@@ -482,6 +548,45 @@ export const CATEGORY_SUBCATEGORIES: CategoryTaxonomyEntry[] = [
         patterns: [
           /\b(suits?|blazers?|tuxedos?|office\s*wear|corporate\s*wear|formal\s*shirts?|pencil\s*skirts?)\b/i,
         ],
+      },
+      {
+        name: 'Modest & Islamic Wear',
+        keywords: [
+          'abaya',
+          'hijab',
+          'jalabiya',
+          'thobe',
+          'kimono',
+          'modest wear',
+        ],
+        patterns: [
+          /\b(abayas?|hijabs?|jalabiyas?|thobes?|prayer\s*dress(?:es)?|modest\s*wear)\b/i,
+        ],
+      },
+      {
+        name: 'Jumpsuits & Co-ords',
+        keywords: ['jumpsuit', 'romper', 'two piece', 'co-ord', 'matching set'],
+        patterns: [
+          /\b(jumpsuits?|rompers?|co-?ords?|two-?piece\s*sets?|matching\s*sets?)\b/i,
+        ],
+      },
+      {
+        name: 'Swimwear & Beachwear',
+        keywords: [
+          'swimsuit',
+          'bikini',
+          'swim trunks',
+          'beachwear',
+          'cover up',
+        ],
+        patterns: [
+          /\b(swimwear|swimsuits?|bikinis?|swim\s*trunks?|beachwear|sarongs?)\b/i,
+        ],
+      },
+      {
+        name: 'Thrift & Vintage',
+        keywords: ['thrift', 'vintage', 'pre-loved', 'y2k', 'retro'],
+        patterns: [/\b(thrift|vintage|pre-?loved|y2k|second-?hand)\b/i],
       },
     ],
   },
@@ -1832,6 +1937,673 @@ export const CATEGORY_SUBCATEGORIES: CategoryTaxonomyEntry[] = [
         keywords: ['balloon', 'party decor', 'banner', 'candle', 'cake topper'],
         patterns: [
           /\b(balloons?|party\s*decor|birthday\s*banners?|cake\s*toppers?|confetti)\b/i,
+        ],
+      },
+      {
+        name: 'Corporate & Festive Hampers',
+        keywords: [
+          'corporate hamper',
+          'christmas hamper',
+          'eid gift',
+          'holiday hamper',
+        ],
+        patterns: [
+          /\b(corporate\s*hampers?|christmas\s*hampers?|festive\s*hampers?|holiday\s*hampers?)\b/i,
+        ],
+      },
+      {
+        name: 'Wedding Favors & Souvenirs',
+        keywords: [
+          'wedding favor',
+          'souvenir',
+          'engagement souvenir',
+          'party favor',
+        ],
+        patterns: [
+          /\b(wedding\s*favors?|souvenirs?|party\s*favors?|bridesmaid\s*gifts?)\b/i,
+        ],
+      },
+    ],
+  },
+  {
+    bucket: 'shoes & footwear',
+    categoryTokens: ['footwear'],
+    subcategories: [
+      {
+        name: 'Sneakers',
+        keywords: [
+          'sneaker',
+          'trainer',
+          'air force',
+          'jordan',
+          'yeezy',
+          'new balance',
+          'dunk',
+        ],
+        patterns: [
+          /\b(sneakers?|trainers?|air\s*force|jordans?|yeezy|new\s*balance|nike\s*dunk|air\s*max|vans|converse)\b/i,
+        ],
+      },
+      {
+        name: 'Loafers & Formal Shoes',
+        keywords: [
+          'loafer',
+          'oxford',
+          'derby',
+          'brogue',
+          'moccasin',
+          'formal shoe',
+        ],
+        patterns: [
+          /\b(loafers?|oxfords?|derby\s*shoes?|brogues?|moccasins?|monk\s*straps?|formal\s*shoes?|dress\s*shoes?)\b/i,
+        ],
+      },
+      {
+        name: 'Sandals & Slippers',
+        keywords: [
+          'sandal',
+          'slipper',
+          'slide',
+          'crocs',
+          'birkenstock',
+          'flip flop',
+        ],
+        patterns: [
+          /\b(sandals?|slippers?|slides?|flip-?flops?|crocs|birkenstocks?|clogs?)\b/i,
+        ],
+      },
+      {
+        name: 'Heels & Wedges',
+        keywords: ['heel', 'stiletto', 'wedge', 'pump', 'platform heel'],
+        patterns: [
+          /\b(heels?|stilettos?|wedges?|pumps?|kitten\s*heels?|block\s*heels?)\b/i,
+        ],
+      },
+      {
+        name: 'Flats & Ballerinas',
+        keywords: ['flat', 'ballerina', 'mule', 'espadrille', 'mary jane'],
+        patterns: [
+          /\b(ballet\s*flats?|ballerinas?|mules?|espadrilles?|mary\s*janes?|flats?)\b/i,
+        ],
+      },
+      {
+        name: 'Boots',
+        keywords: [
+          'boot',
+          'chelsea boot',
+          'combat boot',
+          'ankle boot',
+          'timberland',
+        ],
+        patterns: [
+          /\b(chelsea\s*boots?|combat\s*boots?|ankle\s*boots?|timberlands?|boots?)\b/i,
+        ],
+      },
+      {
+        name: 'Running & Athletic Shoes',
+        keywords: [
+          'running shoe',
+          'gym shoe',
+          'basketball shoe',
+          'athletic shoe',
+        ],
+        patterns: [
+          /\b(running\s*shoes?|athletic\s*shoes?|basketball\s*shoes?|training\s*shoes?|trail\s*shoes?)\b/i,
+        ],
+      },
+      {
+        name: 'Work & Safety Boots',
+        keywords: ['safety boot', 'steel toe', 'work boot', 'industrial boot'],
+        patterns: [
+          /\b(safety\s*boots?|steel\s*toe|work\s*boots?|industrial\s*boots?)\b/i,
+        ],
+      },
+      {
+        name: "Kids' Shoes",
+        keywords: [
+          'kids shoes',
+          'school shoes',
+          'baby shoes',
+          'toddler sneakers',
+        ],
+        patterns: [
+          /\b(kids?'?\s*shoes?|school\s*shoes?|baby\s*shoes?|toddler\s*sneakers?)\b/i,
+        ],
+      },
+      {
+        name: 'Shoe Care & Insoles',
+        keywords: [
+          'shoe polish',
+          'sneaker cleaner',
+          'insole',
+          'shoelace',
+          'shoe tree',
+        ],
+        patterns: [
+          /\b(shoe\s*polish|sneaker\s*cleaners?|insoles?|shoelaces?|shoe\s*trees?)\b/i,
+        ],
+      },
+    ],
+  },
+  {
+    bucket: 'computing',
+    categoryTokens: ['computing'],
+    subcategories: [
+      {
+        name: 'Desktops & All-in-Ones',
+        keywords: [
+          'desktop',
+          'imac',
+          'mac mini',
+          'all-in-one pc',
+          'workstation',
+        ],
+        patterns: [
+          /\b(desktops?|imacs?|mac\s*mini|all-?in-?one\s*pcs?|workstations?)\b/i,
+        ],
+      },
+      {
+        name: 'Keyboards & Mice',
+        keywords: [
+          'keyboard',
+          'mechanical keyboard',
+          'wireless mouse',
+          'mouse combo',
+        ],
+        patterns: [
+          /\b(keyboards?|mechanical\s*keyboards?|wireless\s*mice|wireless\s*mouse|gaming\s*mouse|mouse\s*combo)\b/i,
+        ],
+      },
+      {
+        name: 'Computer Accessories',
+        keywords: [
+          'usb hub',
+          'docking station',
+          'laptop stand',
+          'mouse pad',
+          'laptop charger',
+        ],
+        patterns: [
+          /\b(usb-?c?\s*hubs?|docking\s*stations?|laptop\s*stands?|mouse\s*pads?|laptop\s*chargers?|hdmi\s*adapters?)\b/i,
+        ],
+      },
+      {
+        name: 'Laptop Bags & Cooling Pads',
+        keywords: [
+          'laptop bag',
+          'laptop sleeve',
+          'laptop backpack',
+          'cooling pad',
+        ],
+        patterns: [
+          /\b(laptop\s*bags?|laptop\s*sleeves?|laptop\s*backpacks?|cooling\s*pads?)\b/i,
+        ],
+      },
+      {
+        name: 'PC Components & GPUs',
+        keywords: [
+          'gpu',
+          'graphics card',
+          'rtx',
+          'motherboard',
+          'cpu',
+          'power supply',
+          'ram',
+        ],
+        patterns: [
+          /\b(graphics\s*cards?|gpus?|rtx\s*\d+|gtx\s*\d+|motherboards?|processors?|power\s*supplies|pc\s*cases?)\b/i,
+        ],
+      },
+      {
+        name: 'Webcams & Conference Gear',
+        keywords: ['webcam', 'conference speaker', 'ring light', 'usb mic'],
+        patterns: [
+          /\b(webcams?|conference\s*cameras?|conference\s*speakers?|usb\s*microphones?)\b/i,
+        ],
+      },
+      {
+        name: 'Software & Antivirus',
+        keywords: [
+          'windows 11',
+          'microsoft office',
+          'antivirus',
+          'kaspersky',
+          'license key',
+        ],
+        patterns: [
+          /\b(antivirus|kaspersky|norton|microsoft\s*office|windows\s*1[01]\s*pro|software\s*licenses?)\b/i,
+        ],
+      },
+    ],
+  },
+  {
+    bucket: 'appliances',
+    categoryTokens: ['appliance'],
+    subcategories: [
+      {
+        name: 'Refrigerators & Freezers',
+        keywords: [
+          'fridge',
+          'refrigerator',
+          'freezer',
+          'chest freezer',
+          'mini fridge',
+          'nasco',
+          'hisense',
+          'binatone',
+        ],
+        patterns: [
+          /\b(refrigerators?|fridges?|freezers?|chest\s*freezers?|mini\s*fridges?|double\s*door\s*fridges?)\b/i,
+        ],
+      },
+      {
+        name: 'Washing Machines & Dryers',
+        keywords: [
+          'washing machine',
+          'washer',
+          'dryer',
+          'twin tub',
+          'front load',
+        ],
+        patterns: [
+          /\b(washing\s*machines?|front\s*load\s*washers?|top\s*load\s*washers?|twin\s*tub|tumble\s*dryers?)\b/i,
+        ],
+      },
+      {
+        name: 'Air Conditioners',
+        keywords: [
+          'air conditioner',
+          'split ac',
+          'inverter ac',
+          '1.5hp ac',
+          '2hp ac',
+        ],
+        patterns: [
+          /\b(air\s*conditioners?|split\s*acs?|inverter\s*acs?|portable\s*acs?|\d(\.\d)?\s*hp\s*ac)\b/i,
+        ],
+      },
+      {
+        name: 'Gas & Electric Cookers',
+        keywords: [
+          'gas cooker',
+          'gas stove',
+          '4 burner',
+          'electric cooker',
+          'induction cooker',
+          'hob',
+        ],
+        patterns: [
+          /\b(gas\s*cookers?|gas\s*stoves?|tabletop\s*cookers?|induction\s*cookers?|electric\s*cookers?|built-?in\s*hobs?)\b/i,
+        ],
+      },
+      {
+        name: 'Microwaves & Ovens',
+        keywords: [
+          'microwave',
+          'electric oven',
+          'toaster oven',
+          'grill microwave',
+        ],
+        patterns: [
+          /\b(microwaves?|electric\s*ovens?|toaster\s*ovens?|convection\s*ovens?)\b/i,
+        ],
+      },
+      {
+        name: 'Water Dispensers',
+        keywords: ['water dispenser', 'hot and cold dispenser', 'water cooler'],
+        patterns: [/\b(water\s*dispensers?|water\s*coolers?)\b/i],
+      },
+      {
+        name: 'Blenders, Mixers & Juicers',
+        keywords: [
+          'blender',
+          'heavy duty blender',
+          'juicer',
+          'stand mixer',
+          'food processor',
+          'yam pounder',
+        ],
+        patterns: [
+          /\b(blenders?|juicers?|stand\s*mixers?|hand\s*mixers?|food\s*processors?|yam\s*pounders?)\b/i,
+        ],
+      },
+      {
+        name: 'Air Fryers & Rice Cookers',
+        keywords: [
+          'air fryer',
+          'rice cooker',
+          'electric kettle',
+          'pressure cooker',
+          'toaster',
+          'coffee maker',
+        ],
+        patterns: [
+          /\b(air\s*fryers?|rice\s*cookers?|electric\s*kettles?|pressure\s*cookers?|toasters?|sandwich\s*makers?|coffee\s*makers?)\b/i,
+        ],
+      },
+      {
+        name: 'Irons & Garment Steamers',
+        keywords: [
+          'steam iron',
+          'dry iron',
+          'pressing iron',
+          'garment steamer',
+        ],
+        patterns: [
+          /\b(steam\s*irons?|dry\s*irons?|pressing\s*irons?|garment\s*steamers?)\b/i,
+        ],
+      },
+      {
+        name: 'Vacuum Cleaners',
+        keywords: [
+          'vacuum cleaner',
+          'robot vacuum',
+          'cordless vacuum',
+          'wet and dry vacuum',
+        ],
+        patterns: [
+          /\b(vacuum\s*cleaners?|robot\s*vacuums?|cordless\s*vacuums?|handheld\s*vacuums?)\b/i,
+        ],
+      },
+      {
+        name: 'Generators & Inverters',
+        keywords: [
+          'generator',
+          'inverter',
+          'petrol generator',
+          'diesel generator',
+          'solar inverter',
+        ],
+        patterns: [
+          /\b(generators?|petrol\s*generators?|diesel\s*generators?|solar\s*inverters?|power\s*inverters?)\b/i,
+        ],
+      },
+    ],
+  },
+  {
+    bucket: 'gaming',
+    categoryTokens: ['gaming'],
+    subcategories: [
+      {
+        name: 'PlayStation Consoles & Games',
+        keywords: ['ps5', 'ps4', 'playstation', 'dualsense', 'fc 25', 'fifa'],
+        patterns: [
+          /\b(playstations?|ps[45]\s*(slim|pro|console|game|controller)?|dualsense)\b/i,
+        ],
+      },
+      {
+        name: 'Xbox Consoles & Games',
+        keywords: ['xbox', 'xbox series x', 'xbox series s', 'xbox controller'],
+        patterns: [/\b(xbox(\s*series\s*[xs]|\s*one)?)\b/i],
+      },
+      {
+        name: 'Nintendo Consoles & Games',
+        keywords: ['nintendo', 'nintendo switch', 'joy-con', 'mario'],
+        patterns: [/\b(nintendo(\s*switch)?|joy-?cons?)\b/i],
+      },
+      {
+        name: 'Gaming PCs & Laptops',
+        keywords: [
+          'gaming laptop',
+          'gaming pc',
+          'asus rog',
+          'acer nitro',
+          'lenovo legion',
+          'msi',
+        ],
+        patterns: [
+          /\b(gaming\s*laptops?|gaming\s*pcs?|asus\s*rog|acer\s*nitro|lenovo\s*legion|alienware|hp\s*victus|hp\s*omen)\b/i,
+        ],
+      },
+      {
+        name: 'Gaming Chairs & Desks',
+        keywords: ['gaming chair', 'gaming desk', 'rgb desk'],
+        patterns: [/\b(gaming\s*chairs?|gaming\s*desks?|rgb\s*desks?)\b/i],
+      },
+      {
+        name: 'Controllers & Gaming Headsets',
+        keywords: [
+          'controller',
+          'gamepad',
+          'gaming headset',
+          'gaming mouse',
+          'mobile trigger',
+        ],
+        patterns: [
+          /\b(controllers?|gamepads?|gaming\s*headsets?|gaming\s*keyboards?|gaming\s*mice|mobile\s*triggers?)\b/i,
+        ],
+      },
+      {
+        name: 'VR Headsets & Simulators',
+        keywords: [
+          'vr headset',
+          'meta quest',
+          'oculus',
+          'racing wheel',
+          'logitech g29',
+        ],
+        patterns: [
+          /\b(vr\s*headsets?|meta\s*quest|oculus|racing\s*wheels?|steering\s*wheel\s*simulators?)\b/i,
+        ],
+      },
+      {
+        name: 'Gift Cards & Digital Codes',
+        keywords: [
+          'psn card',
+          'steam card',
+          'xbox gift card',
+          'roblox',
+          'itunes card',
+        ],
+        patterns: [
+          /\b(psn\s*cards?|steam\s*(gift\s*)?cards?|xbox\s*gift\s*cards?|roblox\s*cards?|gaming\s*gift\s*cards?)\b/i,
+        ],
+      },
+    ],
+  },
+  {
+    bucket: 'luggage & travel',
+    categoryTokens: ['luggage', 'travel', 'suitcase'],
+    subcategories: [
+      {
+        name: 'Suitcases & Trolley Bags',
+        keywords: [
+          'suitcase',
+          'trolley bag',
+          'luggage set',
+          'hardshell luggage',
+          'carry on',
+        ],
+        patterns: [
+          /\b(suitcases?|trolley\s*bags?|luggage\s*sets?|hardshell\s*luggage|carry-?on\s*bags?)\b/i,
+        ],
+      },
+      {
+        name: 'Travel Backpacks & Duffels',
+        keywords: ['travel backpack', 'duffel bag', 'weekender', 'garment bag'],
+        patterns: [
+          /\b(travel\s*backpacks?|duffel\s*bags?|weekender\s*bags?|garment\s*bags?)\b/i,
+        ],
+      },
+      {
+        name: 'Travel Organizers & Packing Cubes',
+        keywords: [
+          'packing cubes',
+          'toiletry bag',
+          'travel organizer',
+          'cosmetic travel bag',
+        ],
+        patterns: [
+          /\b(packing\s*cubes?|toiletry\s*bags?|travel\s*organizers?|cable\s*organizers?)\b/i,
+        ],
+      },
+      {
+        name: 'Travel Accessories & Locks',
+        keywords: [
+          'passport holder',
+          'neck pillow',
+          'luggage scale',
+          'tsa lock',
+          'travel adapter',
+        ],
+        patterns: [
+          /\b(passport\s*holders?|neck\s*pillows?|luggage\s*scales?|tsa\s*locks?|travel\s*adapters?)\b/i,
+        ],
+      },
+    ],
+  },
+  {
+    bucket: 'garden & outdoor living',
+    categoryTokens: ['garden', 'patio', 'lawn'],
+    subcategories: [
+      {
+        name: 'Patio & Outdoor Furniture',
+        keywords: [
+          'patio furniture',
+          'garden chair',
+          'hammock',
+          'swing chair',
+          'gazebo',
+          'umbrella',
+        ],
+        patterns: [
+          /\b(patio\s*furniture|garden\s*chairs?|hammocks?|swing\s*chairs?|gazebos?|patio\s*umbrellas?)\b/i,
+        ],
+      },
+      {
+        name: 'Plants, Seeds & Planters',
+        keywords: [
+          'flower pot',
+          'planter',
+          'indoor plant',
+          'artificial plant',
+          'potting soil',
+        ],
+        patterns: [
+          /\b(flower\s*pots?|planters?|indoor\s*plants?|artificial\s*plants?|potting\s*soil)\b/i,
+        ],
+      },
+      {
+        name: 'Grills & Barbecue',
+        keywords: [
+          'bbq',
+          'barbecue',
+          'charcoal grill',
+          'gas grill',
+          'grill tools',
+        ],
+        patterns: [
+          /\b(bbqs?|barbecues?|charcoal\s*grills?|gas\s*grills?|grill\s*sets?)\b/i,
+        ],
+      },
+      {
+        name: 'Lawn & Garden Tools',
+        keywords: [
+          'lawn mower',
+          'brush cutter',
+          'garden hose',
+          'sprinkler',
+          'pruning shears',
+        ],
+        patterns: [
+          /\b(lawn\s*mowers?|brush\s*cutters?|garden\s*hoses?|sprinklers?|pruning\s*shears?)\b/i,
+        ],
+      },
+      {
+        name: 'Solar Outdoor Lighting',
+        keywords: [
+          'solar floodlight',
+          'solar street light',
+          'garden light',
+          'motion sensor light',
+        ],
+        patterns: [
+          /\b(solar\s*flood\s*lights?|solar\s*street\s*lights?|garden\s*lights?|outdoor\s*solar\s*lights?)\b/i,
+        ],
+      },
+    ],
+  },
+  {
+    bucket: 'agriculture & farming',
+    categoryTokens: ['agriculture', 'farming', 'farm', 'livestock', 'poultry'],
+    subcategories: [
+      {
+        name: 'Farm Tools & Machinery',
+        keywords: [
+          'knapsack sprayer',
+          'cutlass',
+          'chainsaw',
+          'hoe',
+          'farm tool',
+          'tiller',
+        ],
+        patterns: [
+          /\b(knapsack\s*sprayers?|cutlasses?|chainsaws?|farm\s*tools?|tillers?|agro\s*machinery)\b/i,
+        ],
+      },
+      {
+        name: 'Seeds & Seedlings',
+        keywords: [
+          'seeds',
+          'seedlings',
+          'maize seed',
+          'vegetable seed',
+          'cocoa seedling',
+        ],
+        patterns: [
+          /\b(vegetable\s*seeds?|maize\s*seeds?|seedlings?|crop\s*seeds?)\b/i,
+        ],
+      },
+      {
+        name: 'Poultry & Livestock Supplies',
+        keywords: [
+          'incubator',
+          'poultry feeder',
+          'drinker',
+          'animal feed',
+          'poultry',
+        ],
+        patterns: [
+          /\b(egg\s*incubators?|incubators?|poultry\s*feeders?|poultry\s*drinkers?|animal\s*feed|livestock)\b/i,
+        ],
+      },
+      {
+        name: 'Irrigation & Water Pumps',
+        keywords: [
+          'drip irrigation',
+          'water pump',
+          'submersible pump',
+          'sprinkler',
+        ],
+        patterns: [
+          /\b(drip\s*irrigation|water\s*pumps?|submersible\s*pumps?|irrigation\s*kits?)\b/i,
+        ],
+      },
+      {
+        name: 'Fertilizers & Soil Care',
+        keywords: [
+          'fertilizer',
+          'npk',
+          'compost',
+          'organic manure',
+          'herbicide',
+          'pesticide',
+        ],
+        patterns: [
+          /\b(fertilizers?|npk|compost|organic\s*manure|soil\s*testers?)\b/i,
+        ],
+      },
+      {
+        name: 'Agro-Processing Equipment',
+        keywords: [
+          'grinding mill',
+          'dehydrator',
+          'oil press',
+          'sealing machine',
+          'corn mill',
+        ],
+        patterns: [
+          /\b(grinding\s*mills?|corn\s*mills?|food\s*dehydrators?|oil\s*press(?:es)?|sealing\s*machines?)\b/i,
         ],
       },
     ],

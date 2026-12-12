@@ -5,6 +5,10 @@ import {
   UploadApiResponse,
   UploadApiErrorResponse,
 } from 'cloudinary';
+import {
+  assertPublicUrlSyntax,
+  safePublicFetch,
+} from './network/safe-fetch.util';
 
 /** In-memory upload. Matches Multer memory storage without depending on its global types. */
 export interface CloudinaryUpload {
@@ -177,79 +181,54 @@ export class CloudinaryService {
       throw new Error('Only HTTPS image URLs are supported');
     }
 
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    if (
-      !host ||
-      !host.includes('.') ||
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal') ||
-      host.endsWith('.localhost') ||
-      /^127\./.test(host) ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-    ) {
-      throw new Error('Private or local image hosts are not allowed');
+    const safeUrl = assertPublicUrlSyntax(parsed);
+
+    const response = await safePublicFetch(safeUrl, {
+      timeoutMs: 14_000,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept:
+          'image/webp,image/jpeg,image/png,image/avif,image/*;q=0.9,*/*;q=0.5',
+        Referer: `${safeUrl.origin}/`,
+      },
+    });
+
+    if (!response.ok) {
+      // Fallback to Cloudinary remote URL upload when origin blocks server fetch (e.g. 403/406/429)
+      if ([401, 403, 406, 429].includes(response.status)) {
+        return await cloudinary.uploader.upload(safeUrl.toString(), {
+          folder,
+          quality: 'auto',
+          fetch_format: 'auto',
+        });
+      }
+      throw new Error(`Remote image fetch failed (${response.status})`);
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14_000);
-    try {
-      const response = await fetch(parsed.toString(), {
-        signal: controller.signal,
-        redirect: 'follow',
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-          Accept:
-            'image/webp,image/jpeg,image/png,image/avif,image/*;q=0.9,*/*;q=0.5',
-          Referer: `${parsed.origin}/`,
-        },
-      });
-
-      if (!response.ok) {
-        // Fallback to Cloudinary remote URL upload when origin blocks server fetch (e.g. 403/406/429)
-        if ([401, 403, 406, 429].includes(response.status)) {
-          return await cloudinary.uploader.upload(parsed.toString(), {
-            folder,
-            quality: 'auto',
-            fetch_format: 'auto',
-          });
-        }
-        throw new Error(`Remote image fetch failed (${response.status})`);
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      if (arrayBuffer.byteLength === 0) {
-        throw new Error('Remote image is empty');
-      }
-      if (arrayBuffer.byteLength > 15 * 1024 * 1024) {
-        throw new Error('Remote image exceeds 15 MB limit');
-      }
-
-      const buffer = Buffer.from(arrayBuffer);
-      const headerMime = (response.headers.get('content-type') || '')
-        .split(';')[0]
-        .trim()
-        .toLowerCase();
-      const sniffedMime = this.detectImageMimeFromBuffer(buffer);
-      const effectiveMime = headerMime.startsWith('image/')
-        ? headerMime
-        : sniffedMime;
-
-      if (!effectiveMime || effectiveMime === 'image/svg+xml') {
-        throw new Error('Remote URL did not return a valid product photo');
-      }
-
-      return await this.uploadImage({ buffer }, folder);
-    } finally {
-      clearTimeout(timer);
+    const arrayBuffer = await response.arrayBuffer();
+    if (arrayBuffer.byteLength === 0) {
+      throw new Error('Remote image is empty');
     }
+    if (arrayBuffer.byteLength > 15 * 1024 * 1024) {
+      throw new Error('Remote image exceeds 15 MB limit');
+    }
+
+    const buffer = Buffer.from(arrayBuffer);
+    const headerMime = (response.headers.get('content-type') || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    const sniffedMime = this.detectImageMimeFromBuffer(buffer);
+    const effectiveMime = headerMime.startsWith('image/')
+      ? headerMime
+      : sniffedMime;
+
+    if (!effectiveMime || effectiveMime === 'image/svg+xml') {
+      throw new Error('Remote URL did not return a valid product photo');
+    }
+
+    return await this.uploadImage({ buffer }, folder);
   }
 
   async uploadVideo(

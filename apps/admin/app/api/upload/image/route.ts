@@ -21,8 +21,11 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json({ imageUrl: result.secure_url });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Image upload error:', error);
-    return NextResponse.json({ message: error?.message || 'Upload failed' }, { status: 500 });
+    return NextResponse.json(
+      { message: 'Image upload failed. Please try again.' },
+      { status: 500 },
+    );
   }
 }

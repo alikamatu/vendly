@@ -12,6 +12,11 @@ import {
   ALL_SUBCATEGORY_NAMES,
   normalizeProductAttributes,
 } from './category-taxonomy';
+import {
+  assertPublicUrlSyntax,
+  resolveAndValidatePublicHost,
+  safePublicFetch,
+} from '../common/network/safe-fetch.util';
 
 export {
   matchCategoryName,
@@ -84,58 +89,10 @@ const NON_PRODUCT_SLUGS = new Set([
 
 /**
  * Validates that a seller-supplied website URL is a public HTTP(S) host
- * and blocks localhost, loopback, link-local, and RFC-1918 private networks.
+ * and blocks localhost, loopback, link-local, CGNAT, and private IPv4/IPv6 ranges.
  */
 export function validatePublicWebsiteUrl(rawInput: string): URL {
-  const trimmed = (rawInput || '').trim();
-  if (!trimmed) {
-    throw new BadRequestException(
-      'Enter your website or product page URL (e.g. https://mystore.com).',
-    );
-  }
-
-  const withProto = /^https?:\/\//i.test(trimmed)
-    ? trimmed
-    : `https://${trimmed}`;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(withProto);
-  } catch {
-    throw new BadRequestException(
-      'Please enter a valid website URL (e.g. https://mystore.com/products/bag).',
-    );
-  }
-
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new BadRequestException(
-      'Only http:// and https:// URLs are supported.',
-    );
-  }
-
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (
-    !host ||
-    !host.includes('.') ||
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host === '0.0.0.0' ||
-    host === '::1' ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    host.endsWith('.localhost') ||
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-  ) {
-    throw new BadRequestException(
-      'Private, local, or internal network URLs are not allowed.',
-    );
-  }
-
-  return parsed;
+  return assertPublicUrlSyntax(rawInput);
 }
 
 export function parsePublicWebsiteUrls(rawInput: string): URL[] {
@@ -1641,12 +1598,9 @@ export class WebsiteImportService {
     accept = 'application/json, text/html;q=0.9,*/*;q=0.8',
     timeoutMs = FETCH_TIMEOUT_MS,
   ): Promise<Response | null> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, {
-        signal: controller.signal,
-        redirect: 'follow',
+      return await safePublicFetch(url, {
+        timeoutMs,
         headers: {
           'User-Agent': BROWSER_USER_AGENT,
           Accept: accept,
@@ -1655,8 +1609,6 @@ export class WebsiteImportService {
       });
     } catch {
       return null;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -2434,6 +2386,7 @@ export class WebsiteImportService {
     mode: WebsiteImportMode = 'auto',
   ): Promise<WebsitePreviewResponse> {
     const urls = parsePublicWebsiteUrls(rawUrl);
+    await Promise.all(urls.map((u) => resolveAndValidatePublicHost(u)));
     const categories = await this.getCategoryNames();
     const warnings: string[] = [];
 
@@ -2718,12 +2671,9 @@ export class WebsiteImportService {
     );
     parsed.protocol = 'https:';
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SUBPAGE_TIMEOUT_MS);
     try {
-      const res = await fetch(parsed.toString(), {
-        signal: controller.signal,
-        redirect: 'follow',
+      const res = await safePublicFetch(parsed, {
+        timeoutMs: SUBPAGE_TIMEOUT_MS,
         headers: {
           'User-Agent': BROWSER_USER_AGENT,
           Accept:
@@ -2805,8 +2755,6 @@ export class WebsiteImportService {
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException('Unable to load remote product image');
-    } finally {
-      clearTimeout(timer);
     }
   }
 

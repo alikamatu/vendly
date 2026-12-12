@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type { Brand, CreateBrandInput, UpdateBrandInput } from '@/types/operations';
 
 export class VendlyBrandService {
@@ -7,7 +7,7 @@ export class VendlyBrandService {
   }
 
   static async list(params: { category_id?: string; category?: string } = {}): Promise<Brand[]> {
-    const res = await fetch(
+    const res = await vendlyFetch(
       `${VENDLY_API_BASE_URL}/admin/brands${qs(params as Record<string, unknown>)}`,
       {
         headers: this.headers(),
@@ -18,7 +18,7 @@ export class VendlyBrandService {
   }
 
   static async create(dto: CreateBrandInput): Promise<Brand> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/brands`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/brands`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(dto),
@@ -27,7 +27,7 @@ export class VendlyBrandService {
   }
 
   static async update(id: string, dto: UpdateBrandInput): Promise<Brand> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/brands/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/brands/${id}`, {
       method: 'PUT',
       headers: this.headers(),
       body: JSON.stringify(dto),
@@ -36,7 +36,7 @@ export class VendlyBrandService {
   }
 
   static async delete(id: string): Promise<{ message?: string } | Brand> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/brands/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/brands/${id}`, {
       method: 'DELETE',
       headers: this.headers(),
     });

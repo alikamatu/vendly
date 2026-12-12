@@ -39,6 +39,10 @@ import {
   findSubcategoryDefinition,
   normalizeProductAttributes,
 } from '../product/category-taxonomy';
+import {
+  assertPublicUrlSyntax,
+  safePublicFetch,
+} from '../common/network/safe-fetch.util';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
 const FALLBACK_GEMINI_MODELS = [
@@ -1763,18 +1767,7 @@ export class GeminiService {
     whatsappOrPhone: string | null;
     domainLabel: string;
   }> {
-    const candidate = /^https?:\/\//i.test(rawUrl.trim())
-      ? rawUrl.trim()
-      : `https://${rawUrl.trim()}`;
-    let parsed: URL;
-    try {
-      parsed = new URL(candidate);
-    } catch {
-      throw new BadRequestException('Please enter a valid website URL.');
-    }
-    if (!isSafePublicHostname(parsed.hostname)) {
-      throw new BadRequestException('Please enter a public website domain.');
-    }
+    const parsed = assertPublicUrlSyntax(rawUrl);
     parsed.protocol = 'https:';
 
     const domainLabel = parsed.hostname
@@ -1782,12 +1775,9 @@ export class GeminiService {
       .split('.')[0]
       .replace(/[-_]+/g, ' ');
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7_500);
     try {
-      const res = await fetch(parsed.toString(), {
-        signal: controller.signal,
-        redirect: 'follow',
+      const res = await safePublicFetch(parsed, {
+        timeoutMs: 7_500,
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -1842,8 +1832,6 @@ export class GeminiService {
         whatsappOrPhone: null,
         domainLabel,
       };
-    } finally {
-      clearTimeout(timer);
     }
   }
 

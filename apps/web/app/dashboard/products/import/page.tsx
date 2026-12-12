@@ -19,6 +19,7 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Alert from '@/components/ui/Alert';
 import { useAuth } from '@/lib/contexts/auth-context';
+import { COOKIE_SESSION_SENTINEL } from '@/lib/api/index';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:1000';
 
@@ -144,7 +145,9 @@ export default function BulkImportPage() {
       fd.append('file', file);
       const res = await fetch(`${API_URL}/products/bulk-import`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers:
+          token && token !== COOKIE_SESSION_SENTINEL ? { Authorization: `Bearer ${token}` } : {},
         body: fd,
       });
       const json = await res.json();

@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type { Review } from '@/types/operations';
 
 export interface ReviewListResponse {
@@ -14,7 +14,7 @@ export class VendlyReviewsService {
   }
 
   static async list(params: Record<string, unknown> = {}): Promise<ReviewListResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/reviews${qs(params)}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/reviews${qs(params)}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -25,7 +25,7 @@ export class VendlyReviewsService {
     id: string,
     action: ReviewModerationAction,
   ): Promise<{ success: boolean; message?: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/reviews/${id}/moderate`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/reviews/${id}/moderate`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ action }),

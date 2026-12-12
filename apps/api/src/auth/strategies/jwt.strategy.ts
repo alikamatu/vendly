@@ -3,33 +3,42 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthService } from '../auth.service'; // for blacklist check
+import { AuthService } from '../auth.service';
+import { extractAuthCookie } from '../auth-security.util';
+
+function extractJwtFromRequest(req: any): string | null {
+  const fromHeader = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  if (fromHeader) return fromHeader;
+
+  const fromCookie = extractAuthCookie(req);
+  if (fromCookie) return fromCookie;
+
+  // Legacy EventSource fallback strictly limited to SSE order stream
+  const path = String(req?.path || req?.url || '').split('?')[0];
+  if (path === '/orders/stream') {
+    return ExtractJwt.fromUrlQueryParameter('token')(req);
+  }
+
+  return null;
+}
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     private configService: ConfigService,
     private prisma: PrismaService,
-    private authService: AuthService, // optional for blacklist
+    private authService: AuthService,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromExtractors([
-        ExtractJwt.fromAuthHeaderAsBearerToken(),
-        ExtractJwt.fromUrlQueryParameter('token'),
-      ]),
+      jwtFromRequest: extractJwtFromRequest,
       ignoreExpiration: false,
       secretOrKey: configService.get('JWT_SECRET') || '',
-      passReqToCallback: true, // to access token for blacklist check
+      passReqToCallback: true,
     });
   }
 
   async validate(req: any, payload: any) {
-    // Check token blacklist
-    const extractor = ExtractJwt.fromExtractors([
-      ExtractJwt.fromAuthHeaderAsBearerToken(),
-      ExtractJwt.fromUrlQueryParameter('token'),
-    ]);
-    const token = extractor(req);
+    const token = extractJwtFromRequest(req);
     if (token && this.authService.isTokenBlacklisted(token)) {
       throw new UnauthorizedException('Token revoked');
     }

@@ -1,49 +1,68 @@
 'use client';
 
 import React, { Suspense, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import Spinner from '@/components/ui/Spinner';
+import { authApi } from '@/lib/api/auth';
+import { sanitizeRedirectPath } from '@/lib/utils/safe-redirect';
 
 /**
  * Endpoint the API redirects to after a successful Google OAuth handshake.
- * The token is delivered in the URL hash (`#token=...&next=...`) so it never
- * hits server logs. We pull it out, stash it in localStorage, and bounce.
+ * Receives a short-lived single-use exchange code in the URL hash (`#code=...&next=...`),
+ * immediately strips the hash, exchanges the code for an HttpOnly session cookie,
+ * and navigates to the validated relative `next` path.
  */
 function CallbackInner() {
-  const router = useRouter();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const hash = window.location.hash.replace(/^#/, '');
+    // Strip the hash immediately so the one-time code doesn't linger in history.
+    window.history.replaceState(null, '', window.location.pathname);
+
     if (!hash) {
       setStatus('error');
       setError('Missing sign-in details. Please try again from the sign-in page.');
       return;
     }
+
     const params = new URLSearchParams(hash);
-    const token = params.get('token');
-    const next = params.get('next') || '/';
-    if (!token) {
+    const code = params.get('code');
+    const fallbackNext = sanitizeRedirectPath(params.get('next'), '/');
+
+    if (!code) {
       setStatus('error');
-      setError("Couldn't read your sign-in token. Please try again.");
+      setError("Couldn't read your sign-in session. Please try again.");
       return;
     }
 
-    localStorage.setItem('vendly_token', token);
-    // Strip the hash so the token doesn't linger in the address bar.
-    window.history.replaceState(null, '', window.location.pathname);
-    setStatus('success');
-    // A short delay so the user sees confirmation before the redirect.
-    const id = window.setTimeout(() => {
-      // Hard reload so the auth-context picks up the new token cleanly.
-      window.location.href = next;
-    }, 600);
-    return () => window.clearTimeout(id);
-  }, [router]);
+    let redirectTimer: number | undefined;
+    let cancelled = false;
+
+    authApi
+      .exchangeOAuthCode(code)
+      .then((res) => {
+        if (cancelled) return;
+        const safeNext = sanitizeRedirectPath(res?.next || fallbackNext, '/');
+        setStatus('success');
+        redirectTimer = window.setTimeout(() => {
+          window.location.assign(safeNext);
+        }, 600);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setStatus('error');
+        setError(err?.message || 'Sign-in session expired. Please try again.');
+      });
+
+    return () => {
+      cancelled = true;
+      if (redirectTimer) window.clearTimeout(redirectTimer);
+    };
+  }, []);
 
   return (
     <div className="bg-background flex min-h-screen items-center justify-center px-4">

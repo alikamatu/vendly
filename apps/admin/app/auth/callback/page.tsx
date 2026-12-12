@@ -1,17 +1,17 @@
 'use client';
 
 import React, { Suspense, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { authService } from '@/services/auth.service';
-import { setToken, clearToken } from '@/lib/api';
+import { clearToken } from '@/lib/api';
+import { sanitizeRedirectPath } from '@/lib/safe-redirect';
 import { Logo } from '@/components/ui/logo';
 import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
 
 function OAuthCallbackInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [status, setStatus] = useState<'loading' | 'success' | 'unauthorized' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -19,38 +19,37 @@ function OAuthCallbackInner() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    let token: string | null = null;
-    let next: string = '/';
-
-    // 1. Check URL hash (standard OAuth pattern: #token=...&next=...)
     const hash = window.location.hash.replace(/^#/, '');
-    if (hash) {
-      const hashParams = new URLSearchParams(hash);
-      token = hashParams.get('token');
-      if (hashParams.get('next')) next = hashParams.get('next')!;
-    }
+    // Strip URL hash immediately so the single-use exchange code never lingers in history.
+    window.history.replaceState(null, '', window.location.pathname);
 
-    // 2. Fallback to query params (?token=...&next=...)
-    if (!token) {
-      token = searchParams.get('token');
-      if (searchParams.get('next')) next = searchParams.get('next')!;
-    }
+    const hashParams = new URLSearchParams(hash);
+    const code = hashParams.get('code');
+    const fallbackNext = sanitizeRedirectPath(hashParams.get('next'), '/');
 
-    if (!token) {
+    if (!code) {
       const err =
-        searchParams.get('error') || 'No authentication token was returned from Google sign-in.';
+        searchParams.get('error') ||
+        searchParams.get('oauth_error') ||
+        'No authentication session was returned from Google sign-in.';
       setStatus('error');
       setErrorMessage(err);
       return;
     }
 
-    // Verify user role before granting access
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const verifySession = async () => {
       try {
-        setToken(token!);
+        clearToken();
+        const exchanged = await authService.exchangeOAuthCode(code);
         const user = await authService.getMe();
 
+        if (cancelled) return;
+
         if (!user || user.role !== 'ADMIN') {
+          await authService.logout().catch(() => {});
           clearToken();
           setStatus('unauthorized');
           setErrorMessage(
@@ -59,16 +58,14 @@ function OAuthCallbackInner() {
           return;
         }
 
-        // Clean URL hash so token isn't stored in history
-        window.history.replaceState(null, '', window.location.pathname);
+        const safeNext = sanitizeRedirectPath(exchanged?.next || fallbackNext, '/');
         setStatus('success');
 
-        const timer = setTimeout(() => {
-          window.location.href = next;
+        timer = setTimeout(() => {
+          window.location.assign(safeNext);
         }, 600);
-
-        return () => clearTimeout(timer);
       } catch (err: unknown) {
+        if (cancelled) return;
         clearToken();
         setStatus('error');
         setErrorMessage(
@@ -79,8 +76,13 @@ function OAuthCallbackInner() {
       }
     };
 
-    verifySession();
-  }, [searchParams, router]);
+    void verifySession();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [searchParams]);
 
   return (
     <div className="space-y-8">

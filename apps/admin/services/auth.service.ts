@@ -1,4 +1,5 @@
 import { apiFetch, getApiUrl } from '@/lib/api';
+import { sanitizeRedirectPath } from '@/lib/safe-redirect';
 
 export interface AuthUser {
   id: string;
@@ -104,11 +105,24 @@ export const authService = {
     });
   },
 
+  async exchangeOAuthCode(code: string): Promise<{
+    authenticated: boolean;
+    user: AuthUser;
+    next: string;
+  }> {
+    return apiFetch('/auth/oauth/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+  },
+
   getGoogleOAuthUrl(next?: string): string {
     const base = `${getApiUrl()}/auth/oauth/google/start`;
-    if (next) {
-      return `${base}?next=${encodeURIComponent(next)}`;
+    const params = new URLSearchParams({ portal: 'admin' });
+    const safeNext = next ? sanitizeRedirectPath(next, '') : '';
+    if (safeNext) {
+      params.set('next', safeNext);
     }
-    return base;
+    return `${base}?${params.toString()}`;
   },
 };

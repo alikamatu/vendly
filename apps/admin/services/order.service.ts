@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type {
   VendlyOrder,
   OrderStatus,
@@ -19,7 +19,7 @@ export class VendlyOrderService {
   }
 
   static async list(params: OrderListParams = {}): Promise<OrderListResponse> {
-    const res = await fetch(
+    const res = await vendlyFetch(
       `${VENDLY_API_BASE_URL}/admin/orders${qs(params as Record<string, unknown>)}`,
       {
         headers: this.headers(),
@@ -30,7 +30,7 @@ export class VendlyOrderService {
   }
 
   static async setStatus(id: string, status: OrderStatus, reason?: string): Promise<VendlyOrder> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/status`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/status`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ status, reason }),
@@ -39,7 +39,7 @@ export class VendlyOrderService {
   }
 
   static async summary(): Promise<OrderStatsSummary> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/orders/stats/summary`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/orders/stats/summary`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -55,7 +55,7 @@ export class VendlyOrderService {
       merchant_note?: string;
     } = {},
   ): Promise<{ success: boolean; message?: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/refund`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/refund`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(body),
@@ -67,7 +67,7 @@ export class VendlyOrderService {
     id: string,
     reason?: string,
   ): Promise<{ id: string; status: string; message?: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/release-escrow`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/release-escrow`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ reason }),
@@ -80,7 +80,7 @@ export class VendlyOrderService {
     days = 3,
     reason?: string,
   ): Promise<{ id: string; escrow_hold_until: string; message?: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/extend-hold`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/orders/${id}/extend-hold`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ days, reason }),

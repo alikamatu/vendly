@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useAuth } from '@/lib/contexts/auth-context';
+import { resolveApiUrl } from '@/lib/api/index';
 import { toast } from 'sonner';
 
 export interface OrderRealtimeEvent {
@@ -31,16 +32,17 @@ interface UseRealtimeOrdersOptions {
 export function useRealtimeOrders(options: UseRealtimeOrdersOptions = {}) {
   const { user, token } = useAuth();
   const onOrderEventRef = useRef(options.onOrderEvent);
-  onOrderEventRef.current = options.onOrderEvent;
+  useEffect(() => {
+    onOrderEventRef.current = options.onOrderEvent;
+  }, [options.onOrderEvent]);
 
   const showToasts = options.showToasts ?? true;
 
   useEffect(() => {
     if (!token || !user) return;
 
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:1000';
-    const streamUrl = `${apiUrl}/orders/stream?token=${encodeURIComponent(token)}`;
+    const apiUrl = resolveApiUrl();
+    const streamUrl = `${apiUrl}/orders/stream`;
 
     let eventSource: EventSource | null = null;
     let reconnectTimeout: NodeJS.Timeout | null = null;
@@ -49,7 +51,7 @@ export function useRealtimeOrders(options: UseRealtimeOrdersOptions = {}) {
     function connect() {
       if (!isMounted) return;
       try {
-        eventSource = new EventSource(streamUrl);
+        eventSource = new EventSource(streamUrl, { withCredentials: true });
 
         eventSource.onopen = () => {
           // Connected cleanly

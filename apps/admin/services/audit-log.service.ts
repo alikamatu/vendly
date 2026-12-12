@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, vendlyFetch } from './config';
 import type { AuditLogEntry, AuditLogListParams } from '@/types/operations';
 
 export interface AuditLogResponse {
@@ -27,10 +27,13 @@ export class VendlyAuditLogService {
     if (params.page) q.set('page', String(params.page));
     if (params.limit) q.set('limit', String(params.limit));
 
-    const res = await fetch(`${VENDLY_API_BASE_URL}/audit-logs${q.toString() ? `?${q}` : ''}`, {
-      headers: this.headers(),
-      cache: 'no-store',
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/audit-logs${q.toString() ? `?${q}` : ''}`,
+      {
+        headers: this.headers(),
+        cache: 'no-store',
+      },
+    );
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json?.message || 'Failed to load audit logs');
 

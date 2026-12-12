@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type { EnhancedTransaction, VendlyPayout, PromotionPayment } from '@/types/operations';
 
 export interface SellerSubaccountRow {
@@ -155,7 +155,7 @@ export class VendlyPaymentService {
   // ── Live Paystack Balance & Account Lookup ───────────────────────────
 
   static async getPaystackBalance(): Promise<PaystackBalanceInfo> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/paystack-balance`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/paystack-balance`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -173,7 +173,7 @@ export class VendlyPaymentService {
     warning?: string;
   }> {
     const query = qs({ bank_code: bankCode, account_number: accountNumber });
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/resolve-account${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/resolve-account${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -187,7 +187,7 @@ export class VendlyPaymentService {
   ): Promise<ListResponse<EnhancedTransaction>> {
     const query = qs(params as Record<string, unknown>);
 
-    const adminRes = await fetch(`${VENDLY_API_BASE_URL}/admin/transactions${query}`, {
+    const adminRes = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/transactions${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -211,7 +211,7 @@ export class VendlyPaymentService {
       }
     }
 
-    const pmtRes = await fetch(`${VENDLY_API_BASE_URL}/payments/transactions${query}`, {
+    const pmtRes = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/transactions${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -235,7 +235,7 @@ export class VendlyPaymentService {
   }
 
   static async getTransactionById(id: string): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/transactions/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/transactions/${id}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -247,10 +247,13 @@ export class VendlyPaymentService {
     reference: string;
     verification: any;
   }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/transactions/${id}/verify-paystack`, {
-      method: 'POST',
-      headers: this.headers(),
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/payments/transactions/${id}/verify-paystack`,
+      {
+        method: 'POST',
+        headers: this.headers(),
+      },
+    );
     return unwrap(res);
   }
 
@@ -259,15 +262,18 @@ export class VendlyPaymentService {
     message: string;
     order_id: string;
   }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/orders/${orderId}/release-escrow`, {
-      method: 'POST',
-      headers: this.headers(),
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/payments/orders/${orderId}/release-escrow`,
+      {
+        method: 'POST',
+        headers: this.headers(),
+      },
+    );
     return unwrap(res);
   }
 
   static async reconcileTransaction(id: string, status: string): Promise<{ success: boolean }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/transactions/${id}/reconcile`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/transactions/${id}/reconcile`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ status }),
@@ -279,7 +285,7 @@ export class VendlyPaymentService {
     id: string,
     payload: { amount?: number; reason?: string },
   ): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/transactions/${id}/refund`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/transactions/${id}/refund`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -292,7 +298,7 @@ export class VendlyPaymentService {
   static async getPayouts(params: ListParams = {}): Promise<ListResponse<VendlyPayout>> {
     const query = qs(params as Record<string, unknown>);
 
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -315,7 +321,7 @@ export class VendlyPaymentService {
   }
 
   static async runPayoutQueue(): Promise<{ processed: number }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/run`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/run`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -323,7 +329,7 @@ export class VendlyPaymentService {
   }
 
   static async retryPayout(id: string): Promise<{ success: boolean }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/retry`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/retry`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -331,7 +337,7 @@ export class VendlyPaymentService {
   }
 
   static async settlePayout(id: string): Promise<{ success: boolean }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/process`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/process`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -339,7 +345,7 @@ export class VendlyPaymentService {
   }
 
   static async holdPayout(id: string, reason: string): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/hold`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/hold`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ reason }),
@@ -348,7 +354,7 @@ export class VendlyPaymentService {
   }
 
   static async releasePayoutHold(id: string): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/release-hold`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/release-hold`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -356,7 +362,7 @@ export class VendlyPaymentService {
   }
 
   static async cancelPayout(id: string, reason: string): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/cancel`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/cancel`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ reason }),
@@ -368,7 +374,7 @@ export class VendlyPaymentService {
     id: string,
     payload: { external_ref?: string; note?: string },
   ): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/mark-settled`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/mark-settled`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -377,7 +383,7 @@ export class VendlyPaymentService {
   }
 
   static async resendPayoutReceipt(id: string): Promise<{ success: boolean; message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/resend-receipt`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/${id}/resend-receipt`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -390,7 +396,7 @@ export class VendlyPaymentService {
     reason: string;
     execute_now?: boolean;
   }): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/payouts/manual-create`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/payouts/manual-create`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -411,7 +417,7 @@ export class VendlyPaymentService {
     }
   > {
     const query = qs(params as Record<string, unknown>);
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/refunds${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/refunds${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -438,7 +444,7 @@ export class VendlyPaymentService {
     }
   > {
     const query = qs(params as Record<string, unknown>);
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/wallets${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/wallets${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -463,7 +469,7 @@ export class VendlyPaymentService {
       reason: string;
     },
   ): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/wallets/${sellerId}/adjust`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/wallets/${sellerId}/adjust`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -475,17 +481,20 @@ export class VendlyPaymentService {
     sellerId: string,
     payload: { amount?: number; reason?: string },
   ): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/wallets/${sellerId}/release-pending`, {
-      method: 'POST',
-      headers: this.headers(),
-      body: JSON.stringify(payload),
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/payments/wallets/${sellerId}/release-pending`,
+      {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify(payload),
+      },
+    );
     return unwrap<any>(res);
   }
 
   static async getLedger(params: ListParams = {}): Promise<ListResponse<AdminLedgerRow>> {
     const query = qs(params as Record<string, unknown>);
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/ledger${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/ledger${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -504,7 +513,7 @@ export class VendlyPaymentService {
 
   static async getSubaccounts(params: ListParams = {}): Promise<ListResponse<SellerSubaccountRow>> {
     const query = qs(params as Record<string, unknown>);
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/subaccounts${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/subaccounts${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -525,7 +534,7 @@ export class VendlyPaymentService {
     action: string;
     error?: string;
   }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/subaccounts/${sellerId}/sync`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/subaccounts/${sellerId}/sync`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -541,7 +550,7 @@ export class VendlyPaymentService {
       reason?: string;
     },
   ): Promise<any> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/subaccounts/${sellerId}/bank`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/subaccounts/${sellerId}/bank`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -554,7 +563,7 @@ export class VendlyPaymentService {
     synced: number;
     failed: number;
   }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/subaccounts/retry-all`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/subaccounts/retry-all`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -566,7 +575,7 @@ export class VendlyPaymentService {
   static async getPromotions(params: ListParams = {}): Promise<ListResponse<PromotionPayment>> {
     const query = qs(params as Record<string, unknown>);
 
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/promotions${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/promotions${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -587,7 +596,7 @@ export class VendlyPaymentService {
     id: string,
     payload: { status: 'SUCCESS' | 'FAILED'; reason?: string },
   ): Promise<{ success: boolean; message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/promotions/${id}/reconcile`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/promotions/${id}/reconcile`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -597,7 +606,7 @@ export class VendlyPaymentService {
 
   static async getPaymentLogs(params: ListParams = {}): Promise<ListResponse<AdminPaymentLogRow>> {
     const query = qs(params as Record<string, unknown>);
-    const res = await fetch(`${VENDLY_API_BASE_URL}/payments/logs${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/payments/logs${query}`, {
       headers: this.headers(),
       cache: 'no-store',
     });

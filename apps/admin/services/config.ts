@@ -24,13 +24,14 @@ export const VENDLY_API_BASE_URL = getVendlyApiUrl();
 export const TOKEN_KEYS = ['admin_token', 'vendly_admin_token'] as const;
 
 export function getVendlyToken(): string {
-  if (typeof window !== 'undefined') {
-    for (const key of TOKEN_KEYS) {
-      const stored = localStorage.getItem(key);
-      if (stored) return stored;
-    }
-  }
   return process.env.NEXT_PUBLIC_VENDLY_ADMIN_TOKEN || process.env.VENDLY_ADMIN_TOKEN || '';
+}
+
+export function vendlyFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, {
+    credentials: 'include',
+    ...init,
+  });
 }
 
 export function getVendlyHeaders(isMultipart = false): Record<string, string> {

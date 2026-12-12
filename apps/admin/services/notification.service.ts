@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, unwrap, vendlyFetch } from './config';
 import type { AdminNotification, NotificationStats, BroadcastInput } from '@/types/operations';
 
 export class VendlyNotificationService {
@@ -23,7 +23,7 @@ export class VendlyNotificationService {
     if (params.type) q.set('type', params.type);
     if (params.view) q.set('view', params.view);
 
-    const res = await fetch(
+    const res = await vendlyFetch(
       `${VENDLY_API_BASE_URL}/admin/notifications${q.toString() ? `?${q}` : ''}`,
       { headers: this.headers(), cache: 'no-store' },
     );
@@ -37,7 +37,7 @@ export class VendlyNotificationService {
   }
 
   static async stats(): Promise<NotificationStats> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/notifications/stats`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/notifications/stats`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -45,7 +45,7 @@ export class VendlyNotificationService {
   }
 
   static async broadcast(input: BroadcastInput): Promise<{ count: number }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/notifications/broadcast`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/notifications/broadcast`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(input),
@@ -57,7 +57,7 @@ export class VendlyNotificationService {
     id: string,
     input: { archived?: boolean; saved?: boolean; is_read?: boolean },
   ): Promise<AdminNotification> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/notifications/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/notifications/${id}`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify(input),
@@ -71,7 +71,7 @@ export class VendlyNotificationService {
   }
 
   static async remove(id: string): Promise<{ deleted: boolean }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/notifications/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/notifications/${id}`, {
       method: 'DELETE',
       headers: this.headers(),
     });
@@ -79,7 +79,7 @@ export class VendlyNotificationService {
   }
 
   static async markAllRead(): Promise<{ count: number }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/notifications/read-all`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/notifications/read-all`, {
       method: 'PATCH',
       headers: this.headers(),
     });

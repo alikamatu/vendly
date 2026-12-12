@@ -44,6 +44,55 @@ interface SemanticCategoryRule {
 
 const SEMANTIC_CATEGORY_RULES: SemanticCategoryRule[] = [
   {
+    bucket: 'appliances',
+    categoryTokens: ['appliance'],
+    patterns: [
+      /\b(refrigerators?|fridges?|chest\s*freezers?|freezers?|washing\s*machines?|tumble\s*dryers?|split\s*acs?|air\s*conditioners?|gas\s*cookers?|microwaves?|water\s*dispensers?|air\s*fryers?|rice\s*cookers?|steam\s*irons?|vacuum\s*cleaners?|generators?|inverters?)\b/i,
+    ],
+  },
+  {
+    bucket: 'gaming',
+    categoryTokens: ['gaming'],
+    patterns: [
+      /\b(playstations?|ps[45]|dualsense|xbox|nintendo\s*switch|gaming\s*chairs?|gaming\s*desks?|gaming\s*headsets?|meta\s*quest|vr\s*headsets?|psn\s*cards?|steam\s*cards?)\b/i,
+    ],
+  },
+  {
+    bucket: 'computing',
+    categoryTokens: ['computing'],
+    patterns: [
+      /\b(desktops?|all-?in-?one\s*pcs?|mechanical\s*keyboards?|docking\s*stations?|laptop\s*stands?|cooling\s*pads?|graphics\s*cards?|rtx\s*\d+|motherboards?|webcams?|antivirus)\b/i,
+    ],
+  },
+  {
+    bucket: 'luggage & travel',
+    categoryTokens: ['luggage', 'travel'],
+    patterns: [
+      /\b(suitcases?|trolley\s*bags?|luggage\s*sets?|carry-?on\s*bags?|packing\s*cubes?|passport\s*holders?|neck\s*pillows?|luggage\s*scales?|tsa\s*locks?)\b/i,
+    ],
+  },
+  {
+    bucket: 'garden & outdoor living',
+    categoryTokens: ['garden', 'patio'],
+    patterns: [
+      /\b(patio\s*furniture|hammocks?|gazebos?|flower\s*pots?|planters?|charcoal\s*grills?|bbq\s*grills?|lawn\s*mowers?|brush\s*cutters?|garden\s*hoses?|solar\s*flood\s*lights?)\b/i,
+    ],
+  },
+  {
+    bucket: 'musical instruments',
+    categoryTokens: ['music', 'instrument'],
+    patterns: [
+      /\b(acoustic\s*guitars?|electric\s*guitars?|bass\s*guitars?|digital\s*pianos?|midi\s*keyboards?|drum\s*kits?|dj\s*controllers?|audio\s*interfaces?|condenser\s*mics?|saxophones?|violins?)\b/i,
+    ],
+  },
+  {
+    bucket: 'agriculture & farming',
+    categoryTokens: ['agriculture', 'farming'],
+    patterns: [
+      /\b(knapsack\s*sprayers?|egg\s*incubators?|poultry\s*feeders?|drip\s*irrigation|water\s*pumps?|npk\s*fertilizers?|grinding\s*mills?|seedlings?|chainsaws?)\b/i,
+    ],
+  },
+  {
     bucket: 'electronics',
     categoryTokens: ['electronic', 'tech', 'gadget', 'computer', 'phone'],
     patterns: [
@@ -174,6 +223,27 @@ const SEMANTIC_CATEGORY_RULES: SemanticCategoryRule[] = [
     categoryTokens: ['service'],
     patterns: [
       /\b(repair\s*services?|installation\s*services?|consultations?|cleaning\s*services?|photography\s*packages?|videography|web\s*design|tutoring|coaching|catering|event\s*planning|tailoring\s*services?|maintenance\s*plans?)\b/i,
+    ],
+  },
+  {
+    bucket: 'tools & hardware',
+    categoryTokens: ['tool', 'hardware'],
+    patterns: [
+      /\b(cordless\s*drills?|angle\s*grinders?|tool\s*kits?|screwdrivers?|wrenches?|spanners?|circuit\s*breakers?|faucets?|shower\s*heads?|padlocks?|multimeters?|ladders?)\b/i,
+    ],
+  },
+  {
+    bucket: 'pets & animals',
+    categoryTokens: ['pet', 'animal'],
+    patterns: [
+      /\b(dog\s*food|puppy\s*food|cat\s*food|cat\s*litter|dog\s*leash|pet\s*collar|pet\s*beds?|dog\s*crates?|fish\s*tanks?|bird\s*cages?)\b/i,
+    ],
+  },
+  {
+    bucket: 'gifts & hampers',
+    categoryTokens: ['gift', 'hamper'],
+    patterns: [
+      /\b(gift\s*hampers?|gift\s*box(?:es)?|money\s*bouquets?|flower\s*bouquets?|personalized\s*gifts?|birthday\s*banners?|wedding\s*favors?)\b/i,
     ],
   },
 ];

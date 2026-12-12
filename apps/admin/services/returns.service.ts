@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type { ReturnRequest, ReturnStatus } from '@/types/operations';
 
 export interface ReturnListResponse {
@@ -15,7 +15,7 @@ export class VendlyReturnsService {
   }
 
   static async list(params: Record<string, unknown> = {}): Promise<ReturnListResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/returns${qs(params)}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/returns${qs(params)}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -37,7 +37,7 @@ export class VendlyReturnsService {
   }
 
   static async getById(id: string): Promise<ReturnRequest> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -48,7 +48,7 @@ export class VendlyReturnsService {
     id: string,
     body: { status: ReturnStatus; admin_note?: string },
   ): Promise<ReturnRequest> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify(body),
@@ -60,7 +60,7 @@ export class VendlyReturnsService {
     id: string,
     body: { amount?: number; reason?: string; admin_note?: string } = {},
   ): Promise<{ success: boolean; message?: string; returnRequest?: ReturnRequest }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}/refund`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/returns/${id}/refund`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(body),

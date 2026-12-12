@@ -1,4 +1,4 @@
-import { API_URL, api } from './index';
+import { API_URL, COOKIE_SESSION_SENTINEL, api } from './index';
 import type {
   WhatsAppCommitItemInput,
   WhatsAppCommitResult,
@@ -31,9 +31,9 @@ export const websiteImportApi = {
   async fetchProxiedImageBlob(token: string, imageUrl: string): Promise<Blob> {
     const endpoint = `${API_URL}/products/website-import/image-proxy?url=${encodeURIComponent(imageUrl)}`;
     const res = await fetch(endpoint, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      credentials: 'include',
+      headers:
+        token && token !== COOKIE_SESSION_SENTINEL ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
       throw new Error(`Image proxy returned ${res.status}`);

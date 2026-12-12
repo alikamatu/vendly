@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authApi } from '@/lib/api/auth';
+import { COOKIE_SESSION_SENTINEL } from '@/lib/api/index';
 
 export interface User {
   id: string;
@@ -106,24 +107,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isAuthenticated = !!token && !!user;
 
-  // Hydrate on mount
+  // Hydrate from HttpOnly session cookie on mount; scrub any legacy localStorage JWT
   useEffect(() => {
-    const stored = localStorage.getItem('vendly_token');
-    if (stored) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setToken(stored);
-      authApi
-        .getMe(stored)
-        .then((u) => setUser(u as User))
-        .catch(() => {
-          // Token expired or invalid
-          localStorage.removeItem('vendly_token');
-          setToken(null);
-        })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
+    try {
+      localStorage.removeItem('vendly_token');
+    } catch {
+      // ignore storage errors
     }
+    authApi
+      .getMe()
+      .then((u) => {
+        setUser(u as User);
+        setToken(COOKIE_SESSION_SENTINEL);
+      })
+      .catch(() => {
+        setToken(null);
+        setUser(null);
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
   const login = useCallback(
@@ -144,11 +145,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             phone_hint: res.phone_hint ?? null,
           };
         }
-        if (!res.access_token || !res.user) {
+        if (!res.user) {
           throw new Error(res.message || 'Login failed');
         }
-        localStorage.setItem('vendly_token', res.access_token);
-        setToken(res.access_token);
+        try {
+          localStorage.removeItem('vendly_token');
+        } catch {
+          // ignore
+        }
+        setToken(COOKIE_SESSION_SENTINEL);
         setUser(res.user as User);
         return;
       } catch (err: any) {
@@ -186,29 +191,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    if (token) {
-      authApi.logout(token).catch(() => {});
+    authApi.logout().catch(() => {});
+    try {
+      localStorage.removeItem('vendly_token');
+    } catch {
+      // ignore
     }
-    localStorage.removeItem('vendly_token');
     setToken(null);
     setUser(null);
-  }, [token]);
+  }, []);
 
   const clearError = useCallback(() => setError(null), []);
 
   const refreshUser = useCallback(async () => {
-    if (!token) return;
     try {
-      const u = await authApi.getMe(token);
+      const u = await authApi.getMe();
       setUser(u as User);
+      setToken(COOKIE_SESSION_SENTINEL);
     } catch {
       // ignore
     }
-  }, [token]);
+  }, []);
 
-  const setAuthData = useCallback((newToken: string, newUser: User) => {
-    localStorage.setItem('vendly_token', newToken);
-    setToken(newToken);
+  const setAuthData = useCallback((_newToken: string, newUser: User) => {
+    try {
+      localStorage.removeItem('vendly_token');
+    } catch {
+      // ignore
+    }
+    setToken(COOKIE_SESSION_SENTINEL);
     setUser(newUser);
   }, []);
 

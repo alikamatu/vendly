@@ -69,6 +69,13 @@ function friendlyStatusMessage(status: number): string {
   return 'Something went wrong. Please try again.';
 }
 
+/**
+ * Non-secret marker exposed by AuthContext when the user is authenticated via
+ * the HttpOnly `verndly_session` cookie (so legacy components checking `if (token)`
+ * continue working without exposing any JWT to JS or localStorage).
+ */
+export const COOKIE_SESSION_SENTINEL = 'cookie-session';
+
 type RequestOpts = {
   token?: string;
   cache?: RequestCache;
@@ -77,9 +84,8 @@ type RequestOpts = {
 };
 
 function getAuthHeader(token?: string): Record<string, string> {
-  const value =
-    token ?? (typeof window === 'undefined' ? null : localStorage.getItem('vendly_token'));
-  return value ? { Authorization: `Bearer ${value}` } : {};
+  if (!token || token === COOKIE_SESSION_SENTINEL) return {};
+  return { Authorization: `Bearer ${token}` };
 }
 
 function isFormData(body: unknown): body is FormData {
@@ -96,6 +102,7 @@ async function request<T>(
   const jsonMethod = method === 'POST' || method === 'PUT' || method === 'PATCH';
   const response = await fetch(`${resolveApiUrl()}${url}`, {
     ...(method === 'GET' ? {} : { method }),
+    credentials: 'include',
     headers: {
       ...(jsonMethod && !form ? { 'Content-Type': 'application/json' } : {}),
       ...getAuthHeader(opts?.token),

@@ -12,6 +12,7 @@ import { ShieldCheck, KeyRound } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { authApi } from '@/lib/api/auth';
+import { sanitizeRedirectPath } from '@/lib/utils/safe-redirect';
 
 interface LoginFormProps {
   onSuccess?: () => void;
@@ -38,7 +39,8 @@ export default function LoginForm({ onSuccess, onSwitchToRegister }: LoginFormPr
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get('next');
+  const rawNext = searchParams.get('next');
+  const next = rawNext ? sanitizeRedirectPath(rawNext, '/') : null;
   const [code, setCode] = React.useState('');
   const [resendStatus, setResendStatus] = React.useState<null | {
     kind: 'ok' | 'err';

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import * as dns from 'dns';
 import {
   discoverProductLinksFromHtml,
   extractBestImageFromTag,
@@ -17,6 +18,12 @@ import {
 describe('WebsiteImportService & extractors', () => {
   const categories = ['Electronics', 'Fashion', 'Home & Living'];
   const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    jest
+      .spyOn(dns.promises, 'lookup')
+      .mockResolvedValue([{ address: '93.184.216.34', family: 4 }] as never);
+  });
 
   afterEach(() => {
     global.fetch = originalFetch;
@@ -41,12 +48,53 @@ describe('WebsiteImportService & extractors', () => {
         'http://10.0.0.5/products.json',
         'http://192.168.1.10',
         'http://172.16.0.1',
+        'http://100.64.0.1/internal',
+        'http://[::ffff:127.0.0.1]/admin',
+        'https://shop.com:6379/',
         'file:///etc/passwd',
       ]) {
         expect(() => validatePublicWebsiteUrl(bad)).toThrow(
           BadRequestException,
         );
       }
+    });
+
+    it('blocks seller URLs whose DNS resolves to private IPs and blocks proxy redirects to internal hosts', async () => {
+      jest
+        .spyOn(dns.promises, 'lookup')
+        .mockResolvedValue([{ address: '127.0.0.1', family: 4 }] as never);
+
+      const mockFetch = jest.fn();
+      global.fetch = mockFetch;
+
+      const service = new WebsiteImportService(
+        { category: { findMany: jest.fn().mockResolvedValue([]) } } as never,
+        { isConfigured: () => false } as never,
+        {} as never,
+      );
+
+      await expect(
+        service.previewWebsite('https://rebind-attacker.example.com'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      // Now allow initial host DNS but redirect image proxy to cloud metadata IP
+      jest
+        .spyOn(dns.promises, 'lookup')
+        .mockResolvedValue([{ address: '93.184.216.34', family: 4 }] as never);
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        status: 302,
+        headers: new Headers({
+          location: 'http://169.254.169.254/latest/meta-data/',
+        }),
+        body: null,
+      });
+
+      await expect(
+        service.fetchProxiedPreviewImage(
+          'https://attacker.example.com/img.jpg',
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

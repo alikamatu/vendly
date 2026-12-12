@@ -6,8 +6,20 @@
 export function resolveCategoryImage(name: string, customUrl?: string | null): string {
   if (customUrl) return customUrl;
   const n = name.toLowerCase();
-  if (n.match(/electronic|phone|laptop|gadget|tech|computer/))
+  if (n.match(/gaming|playstation|xbox|nintendo|console/))
+    return 'https://images.unsplash.com/photo-1612287230202-1ff1d85d1bdf?w=600&auto=format&fit=crop&q=80';
+  if (n.match(/computing|computer|laptop|desktop/))
+    return 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&auto=format&fit=crop&q=80';
+  if (n.match(/appliance|fridge|washer|cooker/))
+    return 'https://images.unsplash.com/photo-1556911220-bff31c812dba?w=600&auto=format&fit=crop&q=80';
+  if (n.match(/electronic|phone|gadget|tech/))
     return 'https://images.unsplash.com/photo-1498049794561-7780e7231661?w=600&auto=format&fit=crop&q=80';
+  if (n.match(/luggage|travel|suitcase/))
+    return 'https://images.unsplash.com/photo-1565026057447-bc90a3dceb87?w=600&auto=format&fit=crop&q=80';
+  if (n.match(/garden|patio|lawn/))
+    return 'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=600&auto=format&fit=crop&q=80';
+  if (n.match(/agriculture|farming|farm|poultry/))
+    return 'https://images.unsplash.com/photo-1500937386664-56d1dfef3854?w=600&auto=format&fit=crop&q=80';
   if (n.match(/jewelry|jewellery|watch/))
     return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80';
   if (n.match(/cloth|wear|fashion|shoe|bag|apparel/))

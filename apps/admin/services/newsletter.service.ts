@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type { NewsletterSubscriber, NewsletterStats } from '@/types/operations';
 
 export interface NewsletterListResponse {
@@ -21,7 +21,7 @@ export class VendlyNewsletterService {
       status?: 'ALL' | 'ACTIVE' | 'INACTIVE';
     } = {},
   ): Promise<NewsletterListResponse> {
-    const res = await fetch(
+    const res = await vendlyFetch(
       `${VENDLY_API_BASE_URL}/admin/newsletter/subscribers${qs(params as Record<string, unknown>)}`,
       {
         headers: this.headers(),
@@ -32,7 +32,7 @@ export class VendlyNewsletterService {
   }
 
   static async getStats(): Promise<NewsletterStats> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/newsletter/stats`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/newsletter/stats`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -40,7 +40,7 @@ export class VendlyNewsletterService {
   }
 
   static async addSubscriber(email: string): Promise<NewsletterSubscriber> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/newsletter/subscribers`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/newsletter/subscribers`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ email }),
@@ -49,15 +49,18 @@ export class VendlyNewsletterService {
   }
 
   static async toggleStatus(id: string): Promise<NewsletterSubscriber> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/newsletter/subscribers/${id}/toggle`, {
-      method: 'PATCH',
-      headers: this.headers(),
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/admin/newsletter/subscribers/${id}/toggle`,
+      {
+        method: 'PATCH',
+        headers: this.headers(),
+      },
+    );
     return unwrap<NewsletterSubscriber>(res);
   }
 
   static async delete(id: string): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/newsletter/subscribers/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/newsletter/subscribers/${id}`, {
       method: 'DELETE',
       headers: this.headers(),
     });

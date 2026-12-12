@@ -6,12 +6,15 @@ import {
   HttpStatus,
   Post,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { GuestCheckoutEnabledGuard } from '../common/feature-flags/guest-checkout-enabled.guard';
 import { PhoneAuthService } from './phone-auth.service';
+import { AUTH_COOKIE_NAME, getAuthCookieOptions } from './auth-security.util';
 import {
   CheckPhoneDto,
   ClaimGuestAccountDto,
@@ -23,7 +26,10 @@ import {
 @Controller('auth')
 @UseGuards(GuestCheckoutEnabledGuard)
 export class PhoneAuthController {
-  constructor(private readonly phoneAuth: PhoneAuthService) {}
+  constructor(
+    private readonly phoneAuth: PhoneAuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   private extractIp(req: Request): string {
     const forwarded = req.headers['x-forwarded-for'];
@@ -53,8 +59,20 @@ export class PhoneAuthController {
   @Post('claim-guest')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async claimGuestAccount(@Body() dto: ClaimGuestAccountDto) {
-    return this.phoneAuth.claimGuestAccount(dto);
+  async claimGuestAccount(
+    @Body() dto: ClaimGuestAccountDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.phoneAuth.claimGuestAccount(dto);
+    if (result?.access_token) {
+      res.cookie(
+        AUTH_COOKIE_NAME,
+        result.access_token,
+        getAuthCookieOptions(req, this.configService),
+      );
+    }
+    return result;
   }
 
   @Post('phone/check')
@@ -81,7 +99,19 @@ export class PhoneAuthController {
   @Post('phone/verify')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async verifyPhoneLoginOtp(@Body() dto: VerifyPhoneLoginOtpDto) {
-    return this.phoneAuth.verifyPhoneLoginOtp(dto);
+  async verifyPhoneLoginOtp(
+    @Body() dto: VerifyPhoneLoginOtpDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.phoneAuth.verifyPhoneLoginOtp(dto);
+    if (result?.access_token) {
+      res.cookie(
+        AUTH_COOKIE_NAME,
+        result.access_token,
+        getAuthCookieOptions(req, this.configService),
+      );
+    }
+    return result;
   }
 }

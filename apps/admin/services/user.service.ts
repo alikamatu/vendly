@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type {
   AdminStoreSummary,
   AdminUserDetail,
@@ -54,7 +54,7 @@ export class VendlyUserService {
   }
 
   static async getUsers(params: Record<string, unknown> = {}): Promise<AdminUsersListResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users${qs(params)}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users${qs(params)}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -62,7 +62,7 @@ export class VendlyUserService {
   }
 
   static async getStores(params: Record<string, unknown> = {}): Promise<AdminStoresListResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/stores${qs(params)}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/stores${qs(params)}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -70,7 +70,7 @@ export class VendlyUserService {
   }
 
   static async getUserById(userId: string): Promise<AdminUserDetail> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -80,7 +80,7 @@ export class VendlyUserService {
   static async getApprovals(
     params: Record<string, unknown> = {},
   ): Promise<{ data: VerificationRequest[]; total?: number }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/approvals${qs(params)}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/approvals${qs(params)}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -92,7 +92,7 @@ export class VendlyUserService {
     status: VerificationStatus,
     reason?: string,
   ): Promise<VerificationRequest> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/approve/${approvalId}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/approve/${approvalId}`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ status, reason }),
@@ -105,7 +105,7 @@ export class VendlyUserService {
     role: UserRole,
     reason?: string,
   ): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/role`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/role`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ role, reason }),
@@ -117,11 +117,14 @@ export class VendlyUserService {
     userId: string,
     reason?: string,
   ): Promise<{ message: string; is_suspended: boolean }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/toggle-suspension`, {
-      method: 'PATCH',
-      headers: this.headers(),
-      body: JSON.stringify({ reason }),
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/admin/users/${userId}/toggle-suspension`,
+      {
+        method: 'PATCH',
+        headers: this.headers(),
+        body: JSON.stringify({ reason }),
+      },
+    );
     return unwrap<{ message: string; is_suspended: boolean }>(res);
   }
 
@@ -129,7 +132,7 @@ export class VendlyUserService {
     userId: string,
     reason: string = 'Administrative warning',
   ): Promise<{ message: string; warnings: number }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/warn`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/warn`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ reason }),
@@ -141,7 +144,7 @@ export class VendlyUserService {
     userId: string,
     reason?: string,
   ): Promise<{ message: string; warnings: number }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/warnings/reset`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/warnings/reset`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ reason }),
@@ -154,7 +157,7 @@ export class VendlyUserService {
     is_verified: boolean,
     reason?: string,
   ): Promise<{ message: string; is_verified: boolean }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/verify`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/verify`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ is_verified, reason }),
@@ -166,7 +169,7 @@ export class VendlyUserService {
     userId: string,
     payload: AdminUpdateProfilePayload,
   ): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/profile`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/profile`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -178,7 +181,7 @@ export class VendlyUserService {
     userId: string,
     payload: AdminUpdateStorePayload,
   ): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/store`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/store`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -187,7 +190,7 @@ export class VendlyUserService {
   }
 
   static async retryStoreSubaccount(userId: string): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/store/subaccount`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/store/subaccount`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -195,7 +198,7 @@ export class VendlyUserService {
   }
 
   static async reactivateUser(userId: string): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/reactivate`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/reactivate`, {
       method: 'PATCH',
       headers: this.headers(),
     });
@@ -203,7 +206,7 @@ export class VendlyUserService {
   }
 
   static async cancelDeletion(userId: string): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/cancel-deletion`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/cancel-deletion`, {
       method: 'PATCH',
       headers: this.headers(),
     });
@@ -215,7 +218,7 @@ export class VendlyUserService {
     confirmText: string,
     reason?: string,
   ): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/execute-deletion`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/execute-deletion`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ confirmText, reason }),
@@ -224,7 +227,7 @@ export class VendlyUserService {
   }
 
   static async sendPasswordReset(userId: string): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/reset-password`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/reset-password`, {
       method: 'POST',
       headers: this.headers(),
     });
@@ -235,7 +238,7 @@ export class VendlyUserService {
     userId: string,
     body: { title: string; body: string; link?: string },
   ): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/notify`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/notify`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(body),
@@ -244,7 +247,7 @@ export class VendlyUserService {
   }
 
   static async deleteUser(userId: string): Promise<{ message?: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/delete`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/delete`, {
       method: 'PATCH',
       headers: this.headers(),
     });
@@ -252,7 +255,7 @@ export class VendlyUserService {
   }
 
   static async forceDisable2fa(userId: string): Promise<{ message: string }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/disable-2fa`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/disable-2fa`, {
       method: 'PATCH',
       headers: this.headers(),
     });
@@ -263,7 +266,7 @@ export class VendlyUserService {
     userId: string,
     body: { is_pro: boolean; duration_days?: number },
   ): Promise<VendlyUser> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/pro`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/users/${userId}/pro`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify(body),

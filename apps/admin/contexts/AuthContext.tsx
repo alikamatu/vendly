@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { authService, type AuthUser } from '@/services/auth.service';
-import { setToken, clearToken, getToken } from '@/lib/api';
+import { clearToken } from '@/lib/api';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -41,18 +41,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   const fetchUser = useCallback(async () => {
-    const token = getToken();
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
+    // Scrub any legacy localStorage admin tokens; session lives in HttpOnly cookie.
+    clearToken();
 
     try {
       const userData = await authService.getMe();
 
       // Strict Admin-only gate: only users with role === 'ADMIN' are authorized
       if (!userData || userData.role !== 'ADMIN') {
+        await authService.logout().catch(() => {});
         clearToken();
         setUser(null);
         if (!pathname.startsWith('/auth')) {
@@ -100,10 +97,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      // Direct login success
-      if (res.access_token) {
+      // Direct login success (HttpOnly session cookie set by API)
+      if (res.access_token || res.user) {
         // Enforce admin-only verification before committing session
         if (res.user && res.user.role !== 'ADMIN') {
+          await authService.logout().catch(() => {});
           clearToken();
           setUser(null);
           return {
@@ -113,11 +111,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
         }
 
-        setToken(res.access_token);
-
         try {
           const profile = await authService.getMe();
           if (profile.role !== 'ADMIN') {
+            await authService.logout().catch(() => {});
             clearToken();
             setUser(null);
             return {
@@ -153,8 +150,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? rawRes.data
           : rawRes;
 
-      if (res.access_token) {
+      if (res.access_token || res.user) {
         if (res.user && res.user.role !== 'ADMIN') {
+          await authService.logout().catch(() => {});
           clearToken();
           setUser(null);
           return {
@@ -164,11 +162,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
         }
 
-        setToken(res.access_token);
-
         try {
           const profile = await authService.getMe();
           if (profile.role !== 'ADMIN') {
+            await authService.logout().catch(() => {});
             clearToken();
             setUser(null);
             return {

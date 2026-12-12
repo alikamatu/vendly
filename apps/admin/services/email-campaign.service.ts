@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type { AdminEmailTemplate } from '@/lib/admin-email-templates';
 
 export interface SendAdminEmailResponse {
@@ -42,7 +42,7 @@ export class VendlyEmailCampaignService {
   }
 
   static async getStatus(): Promise<AdminEmailStatus> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/email/status`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/email/status`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -65,7 +65,7 @@ export class VendlyEmailCampaignService {
     >,
     userIds: string[],
   ): Promise<SendAdminEmailResponse> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/email/send`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/email/send`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({
@@ -86,10 +86,13 @@ export class VendlyEmailCampaignService {
   }
 
   static async getHistory(page = 1, limit = 25) {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/email/history${qs({ page, limit })}`, {
-      headers: this.headers(),
-      cache: 'no-store',
-    });
+    const res = await vendlyFetch(
+      `${VENDLY_API_BASE_URL}/admin/email/history${qs({ page, limit })}`,
+      {
+        headers: this.headers(),
+        cache: 'no-store',
+      },
+    );
     return unwrap<{
       data: AdminEmailHistoryItem[];
       total: number;

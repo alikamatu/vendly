@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, unwrap, vendlyFetch } from './config';
 
 export type SellerExperienceStatus = 'PENDING' | 'PUBLISHED' | 'REJECTED';
 
@@ -16,7 +16,7 @@ export interface SellerExperienceReview {
 
 export class VendlySellerExperienceService {
   static async list(): Promise<SellerExperienceReview[]> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/seller-experience`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/seller-experience`, {
       headers: getVendlyHeaders(),
       cache: 'no-store',
     });
@@ -25,7 +25,7 @@ export class VendlySellerExperienceService {
   }
 
   static async moderate(id: string, status: 'PUBLISHED' | 'REJECTED') {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/seller-experience/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/seller-experience/${id}`, {
       method: 'PATCH',
       headers: getVendlyHeaders(),
       body: JSON.stringify({ status }),

@@ -1,4 +1,4 @@
-import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap } from './config';
+import { VENDLY_API_BASE_URL, getVendlyHeaders, qs, unwrap, vendlyFetch } from './config';
 import type {
   VendlyProduct,
   ProductStatus,
@@ -36,7 +36,7 @@ export class VendlyProductService {
         cleanParams[k] = v;
       }
     }
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products${qs(cleanParams)}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products${qs(cleanParams)}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -44,7 +44,7 @@ export class VendlyProductService {
   }
 
   static async getById(id: string): Promise<VendlyProduct> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}`, {
       headers: this.headers(),
       cache: 'no-store',
     });
@@ -59,7 +59,7 @@ export class VendlyProductService {
       category: string;
     },
   ): Promise<VendlyProduct> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -68,7 +68,7 @@ export class VendlyProductService {
   }
 
   static async update(id: string, payload: AdminProductWriteInput): Promise<VendlyProduct> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}`, {
       method: 'PUT',
       headers: this.headers(),
       body: JSON.stringify(payload),
@@ -79,7 +79,7 @@ export class VendlyProductService {
   static async uploadMedia(id: string, files: File[]): Promise<VendlyProduct> {
     const formData = new FormData();
     files.forEach((f) => formData.append('images', f));
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/media`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/media`, {
       method: 'POST',
       headers: this.authOnlyHeaders(),
       body: formData,
@@ -88,7 +88,7 @@ export class VendlyProductService {
   }
 
   static async duplicate(id: string, sellerId?: string): Promise<VendlyProduct> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/duplicate`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/duplicate`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(sellerId ? { seller_id: sellerId } : {}),
@@ -101,7 +101,7 @@ export class VendlyProductService {
     quantity_available: number,
     reason?: string,
   ): Promise<VendlyProduct> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/stock`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/stock`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ quantity_available, reason }),
@@ -114,7 +114,7 @@ export class VendlyProductService {
     status: ProductStatus,
     reason?: string,
   ): Promise<VendlyProduct> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/status`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/status`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ status, reason }),
@@ -123,7 +123,7 @@ export class VendlyProductService {
   }
 
   static async toggleFeatured(id: string, nextFeatured?: boolean): Promise<VendlyProduct> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/feature`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}/feature`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify(typeof nextFeatured === 'boolean' ? { is_featured: nextFeatured } : {}),
@@ -133,7 +133,7 @@ export class VendlyProductService {
 
   static async remove(id: string, force = false): Promise<{ message: string }> {
     const query = force ? '?force=true' : '';
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/${id}${query}`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/${id}${query}`, {
       method: 'DELETE',
       headers: this.headers(),
     });
@@ -147,7 +147,7 @@ export class VendlyProductService {
     force?: boolean;
     reason?: string;
   }): Promise<{ updated: number }> {
-    const res = await fetch(`${VENDLY_API_BASE_URL}/admin/products/bulk`, {
+    const res = await vendlyFetch(`${VENDLY_API_BASE_URL}/admin/products/bulk`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(payload),
