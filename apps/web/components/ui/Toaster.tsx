@@ -12,6 +12,7 @@ export default function Toaster() {
       theme="light"
       position="top-center"
       offset={14}
+      mobileOffset={{ top: 'max(14px, env(safe-area-inset-top))', left: 0, right: 0 }}
       gap={8}
       visibleToasts={3}
       duration={4200}
