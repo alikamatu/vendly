@@ -12,6 +12,11 @@ import { NotificationService } from '../notification/notification.service';
 import { Actor, AuditLogService } from '../audit/audit-log.service';
 import { OrderEventsService } from '../events/order-events.service';
 import { PaymentsService } from '../payments/payments.service';
+import {
+  CUSTODY_PLATFORM_ESCROW,
+  assertConfirmedOnlineCollection,
+  isCashTransactionLike,
+} from '../payments/payment-custody.util';
 import { DEFAULT_ESCROW_RELEASE_DAYS, OrderService } from './order.service';
 import {
   ADMIN_ORDER_STATUSES,
@@ -35,8 +40,9 @@ export class AdminOrderService {
     const upper = String(order.status || '').toUpperCase();
     const isEscrowOrder =
       order.transaction?.provider === 'PAYSTACK' &&
+      !isCashTransactionLike(order.transaction) &&
       order.transaction?.status === 'SUCCESS';
-    const hasPayout = Boolean(order.transaction?.payout);
+    const hasPayout = isEscrowOrder && Boolean(order.transaction?.payout);
     const openReturn =
       order.return_request &&
       !['REJECTED'].includes(
@@ -60,18 +66,25 @@ export class AdminOrderService {
       | 'HELD'
       | 'NONE' = 'NONE';
 
-    if (upper === 'DELIVERED' && openReturn) {
+    if (isEscrowOrder && upper === 'DELIVERED' && openReturn) {
       state = 'DISPUTE_HOLD';
-    } else if (upper === 'DELIVERED' && !hasPayout) {
+    } else if (isEscrowOrder && upper === 'DELIVERED' && !hasPayout) {
       state = 'AWAITING_CONFIRMATION';
     } else if (
-      order.escrow_release_reason === 'BUYER_CONFIRMED' ||
-      order.buyer_confirmed_at
+      isEscrowOrder &&
+      (order.escrow_release_reason === 'BUYER_CONFIRMED' ||
+        order.buyer_confirmed_at)
     ) {
       state = 'BUYER_CONFIRMED';
-    } else if (order.escrow_release_reason === 'AUTO_RELEASED_3D') {
+    } else if (
+      isEscrowOrder &&
+      order.escrow_release_reason === 'AUTO_RELEASED_3D'
+    ) {
       state = 'AUTO_RELEASED';
-    } else if (order.escrow_release_reason === 'ADMIN_RELEASED') {
+    } else if (
+      isEscrowOrder &&
+      order.escrow_release_reason === 'ADMIN_RELEASED'
+    ) {
       state = 'ADMIN_RELEASED';
     } else if (
       isEscrowOrder &&
@@ -89,7 +102,11 @@ export class AdminOrderService {
       escrow_released: hasPayout,
       delivered_at: deliveredAt ? deliveredAt.toISOString() : null,
       auto_release_at:
-        upper === 'DELIVERED' && !hasPayout && !openReturn && holdUntil
+        isEscrowOrder &&
+        upper === 'DELIVERED' &&
+        !hasPayout &&
+        !openReturn &&
+        holdUntil
           ? holdUntil.toISOString()
           : null,
       buyer_confirmed_at: order.buyer_confirmed_at
@@ -487,6 +504,10 @@ export class AdminOrderService {
           transaction: {
             is: {
               status: 'SUCCESS',
+              provider: 'PAYSTACK',
+              custody: CUSTODY_PLATFORM_ESCROW,
+              provider_ref: { not: null },
+              verified_at: { not: null },
               payout: { is: null },
             },
           },
@@ -542,15 +563,42 @@ export class AdminOrderService {
         `Cannot release escrow for an order with status ${order.status}`,
       );
     }
+    if (!order.transaction) {
+      throw new BadRequestException('Order has no payment transaction.');
+    }
+    if (isCashTransactionLike(order.transaction)) {
+      throw new BadRequestException(
+        'Cash orders are collected directly by the seller and have no platform escrow to release.',
+      );
+    }
+    assertConfirmedOnlineCollection(
+      order.transaction,
+      order,
+      'Cannot release escrow',
+    );
 
-    await this.paymentsService.releaseEscrowForOrder(id);
-    const updated = await this.prisma.order.update({
-      where: { id },
-      data: {
-        status: 'COMPLETED',
-        escrow_release_reason: 'ADMIN_RELEASED',
-      },
+    const releaseRes = await this.paymentsService.releaseEscrowForOrder(id, {
+      releaseReason: 'ADMIN_RELEASED',
+      completeOrder: true,
     });
+
+    if (releaseRes.outcome === 'ALREADY_RELEASED') {
+      return {
+        message: 'Escrow was already released for this order',
+        id: order.id,
+        status: 'COMPLETED',
+        already_released: true,
+        outcome: releaseRes.outcome,
+        escrow_release_reason: order.escrow_release_reason || 'ADMIN_RELEASED',
+      };
+    }
+
+    if (releaseRes.outcome !== 'RELEASED') {
+      throw new BadRequestException(
+        releaseRes.reason ||
+          `Cannot release escrow for this order (${releaseRes.outcome}).`,
+      );
+    }
 
     this.auditLogs.record({
       actorId: actor.id,
@@ -564,7 +612,11 @@ export class AdminOrderService {
         escrow_release_reason: order.escrow_release_reason,
       },
       after: { status: 'COMPLETED', escrow_release_reason: 'ADMIN_RELEASED' },
-      metadata: { total: order.total_amount.toString() },
+      metadata: {
+        total: order.total_amount.toString(),
+        payout_id: releaseRes.payout?.id,
+        payout_reference: releaseRes.payout?.reference,
+      },
       ip: actor.ip,
       userAgent: actor.userAgent,
     });
@@ -592,8 +644,10 @@ export class AdminOrderService {
 
     return {
       message: 'Escrow released and order marked COMPLETED',
-      id: updated.id,
-      status: updated.status,
+      id: order.id,
+      status: 'COMPLETED',
+      already_released: false,
+      outcome: releaseRes.outcome,
       escrow_release_reason: 'ADMIN_RELEASED',
     };
   }

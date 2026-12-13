@@ -81,8 +81,13 @@ export class PaymentsController {
   async reconcileTransaction(
     @Param('id') id: string,
     @Body('status') status: string,
+    @Req() req: any,
   ) {
-    return this.paymentsService.reconcileTransaction(id, status);
+    return this.paymentsService.reconcileTransaction(
+      id,
+      status,
+      actorFromReq(req),
+    );
   }
 
   @Post('transactions/:id/refund')
@@ -90,7 +95,8 @@ export class PaymentsController {
   @Roles('ADMIN')
   async refundTransactionById(
     @Param('id') id: string,
-    @Body() body: { amount?: number; reason?: string },
+    @Body()
+    body: { amount?: number; reason?: string; idempotencyKey?: string },
     @Req() req: any,
   ) {
     return this.paymentsService.refundByTransactionId(
@@ -98,6 +104,13 @@ export class PaymentsController {
       body || {},
       actorFromReq(req),
     );
+  }
+
+  @Post('refunds/:id/reconcile')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  async reconcileRefund(@Param('id') id: string, @Req() req: any) {
+    return this.paymentsService.reconcilePendingRefund(id, actorFromReq(req));
   }
 
   @Get('payouts')

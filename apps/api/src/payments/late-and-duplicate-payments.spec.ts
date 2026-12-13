@@ -33,9 +33,19 @@ describe('Late Approval & Duplicate Payments Auto-Refund (T3.4)', () => {
     );
     repoMock = {
       updateGuestPayment: jest.fn().mockResolvedValue({}),
-      createRefund: jest.fn().mockResolvedValue({ id: 'refund-row-1' }),
+      findRefundByIdempotencyKey: jest.fn().mockResolvedValue(null),
+      createRefund: jest.fn().mockImplementation(async (data) => ({
+        id: 'refund-row-1',
+        ...data,
+      })),
+      updateRefundProviderState: jest.fn().mockResolvedValue({}),
+      claimRefundFinalization: jest.fn().mockResolvedValue(true),
+      markRefundFailed: jest.fn().mockResolvedValue(true),
       createLedgerEntry: jest.fn().mockResolvedValue({}),
       upsertVendorBalanceSnapshot: jest.fn().mockResolvedValue({}),
+      postLedgerEntriesAndApplyBalance: jest
+        .fn()
+        .mockResolvedValue({ applied: true, snapshot: {} }),
       updateTransactionStatus: jest.fn().mockResolvedValue({}),
       finalizeOrderInventory: jest.fn().mockResolvedValue({}),
       findTransactionByReference: jest.fn().mockResolvedValue(null),
@@ -99,7 +109,7 @@ describe('Late Approval & Duplicate Payments Auto-Refund (T3.4)', () => {
     });
 
     expect(res.outcome).toBe('late_refunded');
-    expect(res.refundRef).toBe('700123');
+    expect(res.refundRef).toMatch(/^AUTOREF_/);
     expect(httpPostMock).toHaveBeenCalledWith(
       '/refund',
       expect.objectContaining({
@@ -111,11 +121,18 @@ describe('Late Approval & Duplicate Payments Auto-Refund (T3.4)', () => {
       expect.objectContaining({
         order_id: 'ord-late-1',
         transaction_id: 'txn-late-1',
+        status: 'PENDING',
+      }),
+    );
+    expect(repoMock.updateRefundProviderState).toHaveBeenCalledWith(
+      'refund-row-1',
+      expect.objectContaining({
+        status: 'PROCESSING',
         provider_ref: '700123',
       }),
     );
     expect(repoMock.updateGuestPayment).toHaveBeenCalledWith('pay-late-1', {
-      refund_ref: '700123',
+      refund_ref: res.refundRef,
     });
     expect(smsMock.sendSms).toHaveBeenCalledWith(
       '+233241234567',
@@ -124,6 +141,7 @@ describe('Late Approval & Duplicate Payments Auto-Refund (T3.4)', () => {
     // Strictly zero escrow ledger records created
     expect(repoMock.createLedgerEntry).not.toHaveBeenCalled();
     expect(repoMock.upsertVendorBalanceSnapshot).not.toHaveBeenCalled();
+    expect(repoMock.postLedgerEntriesAndApplyBalance).not.toHaveBeenCalled();
   });
 
   it('automatically refunds duplicate charge with a different provider_ref on an already-paid payment without creating double escrow', async () => {
@@ -158,7 +176,11 @@ describe('Late Approval & Duplicate Payments Auto-Refund (T3.4)', () => {
     });
 
     expect(res.outcome).toBe('duplicate_refunded');
-    expect(res.refundRef).toBe('700123');
+    expect(res.refundRef).toMatch(/^AUTOREF_/);
+    expect(repoMock.updateRefundProviderState).toHaveBeenCalledWith(
+      'refund-row-1',
+      expect.objectContaining({ provider_ref: '700123', status: 'PROCESSING' }),
+    );
     expect(httpPostMock).toHaveBeenCalledWith(
       '/refund',
       expect.objectContaining({
@@ -206,8 +228,9 @@ describe('Late Approval & Duplicate Payments Auto-Refund (T3.4)', () => {
     });
 
     expect(res.outcome).toBe('duplicate_refunded');
+    expect(res.refundRef).toMatch(/^AUTOREF_/);
     expect(repoMock.updateGuestPayment).toHaveBeenCalledWith('pay-attempt-2', {
-      refund_ref: '700123',
+      refund_ref: res.refundRef,
     });
     expect(repoMock.createLedgerEntry).not.toHaveBeenCalled();
   });

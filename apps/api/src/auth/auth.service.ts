@@ -553,6 +553,14 @@ export class AuthService {
             has_location:
               user.seller_profile.latitude != null &&
               user.seller_profile.longitude != null,
+            latitude:
+              user.seller_profile.latitude != null
+                ? Number(user.seller_profile.latitude)
+                : null,
+            longitude:
+              user.seller_profile.longitude != null
+                ? Number(user.seller_profile.longitude)
+                : null,
             avg_delivery_time: user.seller_profile.avg_delivery_time,
             bank_name: user.seller_profile.bank_name,
             bank_code: user.seller_profile.bank_code,

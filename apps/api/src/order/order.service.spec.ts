@@ -206,7 +206,9 @@ describe('OrderService', () => {
     });
 
     it('releases escrow immediately when buyer confirms delivery or when 3-day sweep matures', async () => {
-      const releaseEscrowForOrder = jest.fn().mockResolvedValue(undefined);
+      const releaseEscrowForOrder = jest
+        .fn()
+        .mockResolvedValue({ outcome: 'RELEASED', payout: { id: 'p-1' } });
       const prismaMock = {
         platformSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         order: {
@@ -261,21 +263,24 @@ describe('OrderService', () => {
         'order-confirm-1',
       );
       expect(confirmRes.status).toBe('COMPLETED');
-      expect(releaseEscrowForOrder).toHaveBeenCalledWith('order-confirm-1');
-      expect(sellerEmailSpy).toHaveBeenCalledWith('order-confirm-1');
-      expect(prismaMock.order.update).toHaveBeenCalledWith(
+      expect(releaseEscrowForOrder).toHaveBeenCalledWith(
+        'order-confirm-1',
         expect.objectContaining({
-          where: { id: 'order-confirm-1' },
-          data: expect.objectContaining({
-            status: 'COMPLETED',
-            escrow_release_reason: 'BUYER_CONFIRMED',
-          }),
+          releaseReason: 'BUYER_CONFIRMED',
+          completeOrder: true,
         }),
       );
+      expect(sellerEmailSpy).toHaveBeenCalledWith('order-confirm-1');
 
       const sweepRes = await service.sweepMaturedEscrowOrders();
       expect(sweepRes).toEqual({ checked: 1, released: 1, releaseDays: 3 });
-      expect(releaseEscrowForOrder).toHaveBeenCalledWith('order-matured-1');
+      expect(releaseEscrowForOrder).toHaveBeenCalledWith(
+        'order-matured-1',
+        expect.objectContaining({
+          releaseReason: 'AUTO_RELEASED_3D',
+          completeOrder: true,
+        }),
+      );
     });
 
     it('sends buyer delivery SMS and Day-2 reminder SMS without duplicates', async () => {

@@ -695,6 +695,71 @@ export class EmailService {
       'payout-change-alert',
     );
   }
+
+  /**
+   * Mandatory admin alert sent to SUPPORT_EMAIL whenever a paid charge is
+   * missing matching ledger entries, order state transitions, inventory
+   * movements, or when a webhook/notification job exhausts retries.
+   */
+  async sendSettlementDriftAlertEmail(args: {
+    severity: 'CRITICAL' | 'WARNING';
+    title: string;
+    summary: string;
+    reference?: string | null;
+    paymentId?: string | null;
+    transactionId?: string | null;
+    orderId?: string | null;
+    amountGhs?: number | string | null;
+    missingArtifacts?: string[];
+    repairOutcome?: string;
+    errorDetail?: string | null;
+  }) {
+    const supportTo = this.replyToAddress;
+    const missingList =
+      args.missingArtifacts && args.missingArtifacts.length > 0
+        ? args.missingArtifacts.map((m) => `<li>${escapeHtml(m)}</li>`).join('')
+        : '<li>See summary below</li>';
+    const amountLine =
+      args.amountGhs != null && args.amountGhs !== ''
+        ? `<div><strong>Amount:</strong> GH₵${escapeHtml(String(args.amountGhs))}</div>`
+        : '';
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; color: #111827; line-height: 1.6;">
+        <div style="background: ${args.severity === 'CRITICAL' ? '#fef2f2' : '#fffbeb'}; border: 1px solid ${args.severity === 'CRITICAL' ? '#fecaca' : '#fde68a'}; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px;">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: ${args.severity === 'CRITICAL' ? '#b91c1c' : '#b45309'};">
+            Verndly Payment Integrity Alert · ${escapeHtml(args.severity)}
+          </div>
+          <h2 style="margin: 6px 0 4px; font-size: 16px; color: #111827;">${escapeHtml(args.title)}</h2>
+          <p style="margin: 0; font-size: 13px; color: #374151;">${escapeHtml(args.summary)}</p>
+        </div>
+        <div style="background: #f9fafb; border-radius: 12px; padding: 14px 16px; margin: 14px 0; font-size: 13px;">
+          ${args.reference ? `<div><strong>Reference:</strong> <code>${escapeHtml(args.reference)}</code></div>` : ''}
+          ${args.paymentId ? `<div><strong>Guest Payment ID:</strong> <code>${escapeHtml(args.paymentId)}</code></div>` : ''}
+          ${args.transactionId ? `<div><strong>Transaction ID:</strong> <code>${escapeHtml(args.transactionId)}</code></div>` : ''}
+          ${args.orderId ? `<div><strong>Order ID:</strong> <code>${escapeHtml(args.orderId)}</code></div>` : ''}
+          ${amountLine}
+          ${args.repairOutcome ? `<div><strong>Auto-repair status:</strong> ${escapeHtml(args.repairOutcome)}</div>` : ''}
+          <div><strong>Detected at:</strong> ${escapeHtml(new Date().toISOString())}</div>
+        </div>
+        <div style="font-size: 13px; margin: 12px 0;">
+          <strong>Detected discrepancies:</strong>
+          <ul style="margin: 6px 0 0; padding-left: 18px;">${missingList}</ul>
+        </div>
+        ${
+          args.errorDetail
+            ? `<pre style="background: #111827; color: #f9fafb; border-radius: 8px; padding: 12px; font-size: 12px; overflow-x: auto; white-space: pre-wrap;">${escapeHtml(args.errorDetail)}</pre>`
+            : ''
+        }
+      </div>
+    `;
+
+    await this.deliver(
+      supportTo,
+      `[${args.severity}] Verndly Settlement Alert: ${args.title}`,
+      html,
+      'settlement-drift-alert',
+    );
+  }
 }
 
 function escapeHtml(s: string) {

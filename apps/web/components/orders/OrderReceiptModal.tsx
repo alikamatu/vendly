@@ -11,20 +11,14 @@ export interface OrderReceiptModalProps {
   order: any;
 }
 
-export default function OrderReceiptModal({
-  isOpen,
-  onClose,
-  order,
-}: OrderReceiptModalProps) {
+export default function OrderReceiptModal({ isOpen, onClose, order }: OrderReceiptModalProps) {
   const receiptRef = useRef<HTMLDivElement>(null);
 
   if (!order) return null;
 
   const orderNumber = `ORD-${order.id?.slice(-6)?.toUpperCase() || 'RECEIPT'}`;
   const storeName =
-    order.items?.[0]?.product?.seller?.store_name ||
-    order.seller?.store_name ||
-    'Verndly Store';
+    order.items?.[0]?.product?.seller?.store_name || order.seller?.store_name || 'Verndly Store';
   const createdDate = order.created_at ? new Date(order.created_at) : new Date();
 
   const handlePrint = () => {
@@ -41,40 +35,33 @@ export default function OrderReceiptModal({
   const isPaid =
     order.status === 'PAID' ||
     order.payment_info?.status === 'SUCCESS' ||
-    order.transaction?.status === 'SUCCESS';
+    order.payment_info?.status === 'CASH_COLLECTED' ||
+    order.transaction?.status === 'SUCCESS' ||
+    order.transaction?.status === 'CASH_COLLECTED';
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Official Payment Receipt"
-      className="max-w-xl"
-    >
+    <Modal isOpen={isOpen} onClose={onClose} title="Official Payment Receipt" className="max-w-xl">
       <div className="space-y-4 pt-1">
         <div
           ref={receiptRef}
           id="official-order-receipt"
-          className="p-6 bg-surface/80 rounded-2xl space-y-6 text-foreground border-0 shadow-none print:p-8 print:border-none print:bg-white print:text-black"
+          className="bg-surface/80 text-foreground space-y-6 rounded-2xl border-0 p-6 shadow-none print:border-none print:bg-white print:p-8 print:text-black"
         >
-          <div className="flex items-start justify-between border-b border-border/30 pb-4">
+          <div className="border-border/30 flex items-start justify-between border-b pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-lg tracking-tight uppercase">
-                  Verndly
-                </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 uppercase tracking-wider">
+                <span className="text-lg font-bold uppercase tracking-tight">Verndly</span>
+                <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-600">
                   Verified Payment
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-muted-foreground mt-0.5 text-xs">
                 Official Marketplace Invoice & Receipt
               </p>
             </div>
             <div className="text-right">
-              <span className="text-xs font-mono font-medium block">
-                #{orderNumber}
-              </span>
-              <span className="text-[11px] text-muted-foreground block">
+              <span className="block font-mono text-xs font-medium">#{orderNumber}</span>
+              <span className="text-muted-foreground block text-[11px]">
                 {createdDate.toLocaleDateString(undefined, {
                   year: 'numeric',
                   month: 'short',
@@ -86,40 +73,36 @@ export default function OrderReceiptModal({
 
           <div className="grid grid-cols-2 gap-4 text-xs">
             <div>
-              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block mb-1">
+              <span className="text-muted-foreground mb-1 block text-[10px] font-semibold uppercase tracking-wider">
                 Merchant / Store
               </span>
-              <p className="font-semibold text-foreground">{storeName}</p>
-              <p className="text-muted-foreground text-[11px]">
-                Verified Verndly Merchant
-              </p>
+              <p className="text-foreground font-semibold">{storeName}</p>
+              <p className="text-muted-foreground text-[11px]">Verified Verndly Merchant</p>
             </div>
             <div>
-              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block mb-1">
+              <span className="text-muted-foreground mb-1 block text-[10px] font-semibold uppercase tracking-wider">
                 Customer Details
               </span>
-              <p className="font-semibold text-foreground">
+              <p className="text-foreground font-semibold">
                 {order.customer_name || order.buyer?.full_name || 'Customer'}
               </p>
               {order.customer_phone && (
-                <p className="text-muted-foreground text-[11px]">
-                  {order.customer_phone}
-                </p>
+                <p className="text-muted-foreground text-[11px]">{order.customer_phone}</p>
               )}
               {order.delivery_location && (
-                <p className="text-muted-foreground text-[11px] truncate">
+                <p className="text-muted-foreground truncate text-[11px]">
                   {order.delivery_location}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="bg-surface/50 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-0 shadow-none">
+          <div className="bg-surface/50 grid grid-cols-2 gap-3 rounded-xl border-0 p-3 text-xs shadow-none sm:grid-cols-4">
             <div>
-              <span className="text-[10px] text-muted-foreground block uppercase tracking-wider font-semibold">
+              <span className="text-muted-foreground block text-[10px] font-semibold uppercase tracking-wider">
                 Payment Channel
               </span>
-              <span className="font-medium text-foreground">
+              <span className="text-foreground font-medium">
                 {(() => {
                   const prov = (
                     order.transaction?.provider ||
@@ -134,7 +117,7 @@ export default function OrderReceiptModal({
               </span>
             </div>
             <div>
-              <span className="text-[10px] text-muted-foreground block uppercase tracking-wider font-semibold">
+              <span className="text-muted-foreground block text-[10px] font-semibold uppercase tracking-wider">
                 Payment Status
               </span>
               <span
@@ -142,18 +125,18 @@ export default function OrderReceiptModal({
                   isPaid
                     ? 'text-emerald-600'
                     : order.status === 'CANCELLED'
-                    ? 'text-neutral-500'
-                    : 'text-amber-600'
+                      ? 'text-neutral-500'
+                      : 'text-amber-600'
                 }`}
               >
                 {isPaid ? 'Paid / Settled' : order.payment_info?.status || order.status}
               </span>
             </div>
             <div>
-              <span className="text-[10px] text-muted-foreground block uppercase tracking-wider font-semibold">
+              <span className="text-muted-foreground block text-[10px] font-semibold uppercase tracking-wider">
                 Paystack Tx ID
               </span>
-              <span className="font-mono text-[11px] truncate block text-foreground">
+              <span className="text-foreground block truncate font-mono text-[11px]">
                 {order.transaction?.provider_ref ||
                   order.payment_info?.provider_ref ||
                   order.provider_ref ||
@@ -161,10 +144,10 @@ export default function OrderReceiptModal({
               </span>
             </div>
             <div>
-              <span className="text-[10px] text-muted-foreground block uppercase tracking-wider font-semibold">
+              <span className="text-muted-foreground block text-[10px] font-semibold uppercase tracking-wider">
                 Reference
               </span>
-              <span className="font-mono text-[10px] truncate block text-muted-foreground">
+              <span className="text-muted-foreground block truncate font-mono text-[10px]">
                 {order.transaction?.reference ||
                   order.payment_info?.reference ||
                   order.reference ||
@@ -174,28 +157,23 @@ export default function OrderReceiptModal({
           </div>
 
           <div>
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block mb-2">
+            <span className="text-muted-foreground mb-2 block text-[10px] font-semibold uppercase tracking-wider">
               Purchased Items
             </span>
-            <div className="rounded-xl overflow-hidden divide-y divide-border/30 text-xs bg-surface/30 border-0 shadow-none">
+            <div className="divide-border/30 bg-surface/30 divide-y overflow-hidden rounded-xl border-0 text-xs shadow-none">
               {order.items?.map((item: any, idx: number) => {
                 const title = item.product?.title || 'Product Item';
                 const qty = item.quantity || 1;
                 const price = Number(item.price || 0);
                 return (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between p-3"
-                  >
+                  <div key={idx} className="flex items-center justify-between p-3">
                     <div className="min-w-0 pr-4">
-                      <p className="font-medium text-foreground truncate">
-                        {title}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-foreground truncate font-medium">{title}</p>
+                      <p className="text-muted-foreground text-[11px]">
                         Qty: {qty} × GH¢ {price.toFixed(2)}
                       </p>
                     </div>
-                    <span className="font-semibold text-foreground shrink-0">
+                    <span className="text-foreground shrink-0 font-semibold">
                       GH¢ {(price * qty).toFixed(2)}
                     </span>
                   </div>
@@ -204,27 +182,23 @@ export default function OrderReceiptModal({
             </div>
           </div>
 
-          <div className="border-t border-border/30 pt-3 space-y-1.5 text-xs">
-            <div className="flex justify-between text-muted-foreground">
+          <div className="border-border/30 space-y-1.5 border-t pt-3 text-xs">
+            <div className="text-muted-foreground flex justify-between">
               <span>Items Subtotal</span>
-              <span className="font-mono">
-                GH¢ {Number(order.total_amount || 0).toFixed(2)}
-              </span>
+              <span className="font-mono">GH¢ {Number(order.total_amount || 0).toFixed(2)}</span>
             </div>
-            <div className="flex justify-between text-muted-foreground">
+            <div className="text-muted-foreground flex justify-between">
               <span>Delivery &amp; Logistics</span>
-              <span className="text-emerald-600 font-medium">Included / Free</span>
+              <span className="font-medium text-emerald-600">Included / Free</span>
             </div>
-            <div className="flex justify-between text-sm font-bold text-foreground pt-2 border-t border-border/40">
+            <div className="text-foreground border-border/40 flex justify-between border-t pt-2 text-sm font-bold">
               <span>Total Settled &amp; Paid</span>
-              <span className="font-mono">
-                GH¢ {Number(order.total_amount || 0).toFixed(2)}
-              </span>
+              <span className="font-mono">GH¢ {Number(order.total_amount || 0).toFixed(2)}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-2 text-[10px] text-muted-foreground border-t border-border/30">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          <div className="text-muted-foreground border-border/30 flex items-center gap-2 border-t pt-2 text-[10px]">
+            <ShieldCheck className="h-4 w-4 text-emerald-600" />
             <span>
               This is an official transaction record authenticated by Verndly and Paystack.
             </span>
@@ -232,31 +206,16 @@ export default function OrderReceiptModal({
         </div>
 
         <div className="flex items-center justify-between gap-3 pt-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onClose}
-            className="text-xs h-9"
-          >
+          <Button variant="secondary" size="sm" onClick={onClose} className="h-9 text-xs">
             Close
           </Button>
           <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handlePrint}
-              className="text-xs h-9"
-            >
-              <Printer className="w-3.5 h-3.5 mr-1.5" />
+            <Button variant="secondary" size="sm" onClick={handlePrint} className="h-9 text-xs">
+              <Printer className="mr-1.5 h-3.5 w-3.5" />
               Print
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleDownloadPdf}
-              className="text-xs h-9"
-            >
-              <Download className="w-3.5 h-3.5 mr-1.5" />
+            <Button variant="primary" size="sm" onClick={handleDownloadPdf} className="h-9 text-xs">
+              <Download className="mr-1.5 h-3.5 w-3.5" />
               Download PDF Receipt
             </Button>
           </div>

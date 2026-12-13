@@ -138,7 +138,6 @@ The project is a pnpm + Turborepo monorepo containing four applications and shar
 - [Payment Implementation](PAYMENT_IMPLEMENTATION.md)
 - [Loops Integration](docs/LOOPS_INTEGRATION.md)
 - [Contribution Guidelines](CONTRIBUTING.md)
-- [AWS Setup Guide](AWS_SETUP.md)
 
 ## License
 

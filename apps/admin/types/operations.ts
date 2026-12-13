@@ -676,6 +676,10 @@ export interface EnhancedTransaction {
   status: string;
   provider: string;
   provider_ref?: string | null;
+  custody?: string | null;
+  verified_at?: string | null;
+  verified_amount?: string | number | null;
+  verified_currency?: string | null;
   payout_status?: string | null;
   escrow_released?: boolean;
   created_at: string;

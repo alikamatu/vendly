@@ -22,7 +22,10 @@ export interface OnboardingStatus {
     delivery_policies: string | null;
     location_id: string | null;
     location: { id: string; region: string; city: string } | null;
+    address?: string | null;
     area: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
     service_area: ServiceArea | null;
     avg_delivery_time: DeliveryTime | null;
     fulfillment_mode: FulfillmentMode | null;
@@ -63,7 +66,10 @@ export const onboardingApi = {
   async completeLocation(
     token: string,
     data: {
-      location_id: string;
+      location_id?: string;
+      region?: string;
+      city?: string;
+      address?: string;
       area?: string;
       latitude?: number;
       longitude?: number;

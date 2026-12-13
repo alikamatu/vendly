@@ -174,7 +174,10 @@ export default function BuyerOrderDetailPage() {
     );
   }
 
-  const isPaid = order.status === 'PAID' || order.payment_info?.status === 'SUCCESS';
+  const isPaid =
+    order.status === 'PAID' ||
+    order.payment_info?.status === 'SUCCESS' ||
+    order.payment_info?.status === 'CASH_COLLECTED';
 
   const canPay =
     order.status === 'AWAITING_PAYMENT' ||
@@ -607,7 +610,9 @@ export default function BuyerOrderDetailPage() {
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-muted font-normal">Status:</span>
                     <span className="text-[10px] font-medium uppercase">
-                      {order.payment_info?.status === 'SUCCESS' || order.status === 'PAID' ? (
+                      {order.payment_info?.status === 'SUCCESS' ||
+                      order.payment_info?.status === 'CASH_COLLECTED' ||
+                      order.status === 'PAID' ? (
                         <span className="flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2.5 py-1 text-emerald-500">
                           <CheckCircle2 className="h-3 w-3" /> Paid
                         </span>

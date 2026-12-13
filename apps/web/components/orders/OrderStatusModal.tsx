@@ -121,7 +121,7 @@ export default function OrderStatusModal({
   // Payment state
   const normalizePaymentStatus = (s?: string): 'PAID' | 'PENDING' | 'FAILED' => {
     const upper = (s || '').toUpperCase();
-    if (upper === 'SUCCESS' || upper === 'PAID') return 'PAID';
+    if (upper === 'SUCCESS' || upper === 'PAID' || upper === 'CASH_COLLECTED') return 'PAID';
     if (upper === 'FAILED') return 'FAILED';
     return 'PENDING';
   };
@@ -192,7 +192,12 @@ export default function OrderStatusModal({
         }
       } else {
         onPaymentUpdated?.({
-          status: paymentStatus === 'PAID' ? 'SUCCESS' : paymentStatus,
+          status:
+            paymentStatus === 'PAID'
+              ? paymentMethod === 'CASH'
+                ? 'CASH_COLLECTED'
+                : 'SUCCESS'
+              : paymentStatus,
           provider: paymentMethod,
           reference: reference || currentReference,
         });

@@ -225,6 +225,7 @@ export interface ResolvedPlace {
   location_id: string | null;
   area: string | null;
   address: string | null;
+  source?: 'maptiler' | 'nominatim' | 'photon' | 'coordinates';
 }
 
 export interface PlaceHit {
@@ -234,6 +235,9 @@ export interface PlaceHit {
   longitude: number;
   city: string | null;
   region: string | null;
+  area?: string | null;
+  address?: string | null;
+  location_id?: string | null;
 }
 
 export interface DeliveryBand {

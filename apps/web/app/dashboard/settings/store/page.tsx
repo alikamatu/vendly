@@ -37,15 +37,15 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
-import Spinner from '@/components/ui/Spinner';
 import Select from '@/components/ui/Select';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { storeApi } from '@/lib/api/store';
 import { aiApi, AiDraftStorefrontResult } from '@/lib/api/ai';
-import { onboardingApi, LocationCity } from '@/lib/api/onboarding';
-import UseCurrentLocation from '@/components/location/UseCurrentLocation';
+import OpenStreetMapLocationPicker, {
+  type SyncedLocationValue,
+} from '@/components/location/OpenStreetMapLocationPicker';
 import FulfillmentSelect, { type FulfillmentMode } from '@/components/onboarding/FulfillmentSelect';
-import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
+import { storeDeliversNearby } from '@/lib/location/device-location';
 import { toast } from 'sonner';
 import { guardPhoneKeyDown, sanitizePhoneNumber } from '@/lib/utils/phone';
 import VerndlyAiIcon from '@/components/ai/VerndlyAiIcon';
@@ -194,7 +194,19 @@ function defaultDeliveryBands(serviceArea: string) {
 export default function StoreSettingsPage() {
   const { user, token, refreshUser } = useAuth();
   const seller = user?.seller_profile;
-  const [sellerPoint, setSellerPoint] = useState<DevicePoint | null>(null);
+  const [syncedLocation, setSyncedLocation] = useState<SyncedLocationValue>({
+    latitude: seller?.latitude ?? null,
+    longitude: seller?.longitude ?? null,
+    location_id: seller?.location_id || '',
+    region: seller?.structured_location?.region || '',
+    city: seller?.structured_location?.city || '',
+    address:
+      seller?.location ||
+      [seller?.structured_location?.city, seller?.structured_location?.region]
+        .filter(Boolean)
+        .join(', '),
+    area: seller?.area || '',
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -231,12 +243,6 @@ export default function StoreSettingsPage() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(seller?.logo_url || null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [regions, setRegions] = useState<string[]>([]);
-  const [cities, setCities] = useState<LocationCity[]>([]);
-  const [selectedRegion, setSelectedRegion] = useState(seller?.structured_location?.region || '');
-  const [loadingRegions, setLoadingRegions] = useState(true);
-  const [loadingCities, setLoadingCities] = useState(false);
 
   // Verndly AI Storefront Setup state
   const [aiStorePrompt, setAiStorePrompt] = useState('');
@@ -389,7 +395,12 @@ export default function StoreSettingsPage() {
       const draft = await aiApi.draftStorefront(token, {
         store_name: formData.store_name,
         what_you_sell: aiStorePrompt || formData.bio,
-        location: [formData.area, selectedRegion].filter(Boolean).join(', ') || formData.location,
+        location:
+          syncedLocation.address ||
+          [syncedLocation.area, syncedLocation.city, syncedLocation.region]
+            .filter(Boolean)
+            .join(', ') ||
+          formData.location,
         service_area: formData.service_area,
         avg_delivery_time: formData.avg_delivery_time,
         business_hours: formData.business_hours,
@@ -452,35 +463,23 @@ export default function StoreSettingsPage() {
       bank_code: seller.bank_code || '',
       account_number: seller.account_number || '',
     });
-    if (seller.structured_location?.region) {
-      setSelectedRegion(seller.structured_location.region);
-    }
+    setSyncedLocation({
+      latitude: seller.latitude ?? null,
+      longitude: seller.longitude ?? null,
+      location_id: seller.location_id || '',
+      region: seller.structured_location?.region || '',
+      city: seller.structured_location?.city || '',
+      address:
+        seller.location ||
+        [seller.structured_location?.city, seller.structured_location?.region]
+          .filter(Boolean)
+          .join(', '),
+      area: seller.area || '',
+    });
     if (seller.logo_url) {
       setLogoPreview(seller.logo_url);
     }
   }, [seller]);
-
-  useEffect(() => {
-    onboardingApi
-      .getRegions()
-      .then(setRegions)
-      .catch(() => toast.error('Failed to load regions'))
-      .finally(() => setLoadingRegions(false));
-  }, []);
-
-  useEffect(() => {
-    if (!selectedRegion) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCities([]);
-      return;
-    }
-    setLoadingCities(true);
-    onboardingApi
-      .getCitiesByRegion(selectedRegion)
-      .then(setCities)
-      .catch(() => toast.error('Failed to load cities'))
-      .finally(() => setLoadingCities(false));
-  }, [selectedRegion]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -518,13 +517,16 @@ export default function StoreSettingsPage() {
     setIsLoading(true);
     setMessage(null);
 
+    const hasPin = syncedLocation.latitude != null && syncedLocation.longitude != null;
     if (
       formData.fulfillment_mode !== 'PICKUP_ONLY' &&
       storeDeliversNearby(formData.service_area) &&
       !seller?.has_location &&
-      !sellerPoint
+      !hasPin
     ) {
-      toast.error('Share your current location. Nearby delivery is matched by distance.');
+      toast.error(
+        'Please pin your store location on the map. Nearby delivery is matched by distance.',
+      );
       setIsLoading(false);
       return;
     }
@@ -532,17 +534,33 @@ export default function StoreSettingsPage() {
     try {
       // Once payout details exist, strip bank fields from generic PATCH /stores —
       // payout destination edits MUST go through the verified OTP / 2FA flow.
-      const payload = hasExistingPayout
+      const basePayload = hasExistingPayout
         ? (() => {
             const { bank_name: _bn, bank_code: _bc, account_number: _an, ...rest } = formData;
             return rest;
           })()
         : formData;
-      await storeApi.updateStore(
-        token,
-        sellerPoint ? { ...payload, ...sellerPoint } : payload,
-        logoFile || undefined,
-      );
+
+      const resolvedAddress =
+        syncedLocation.address ||
+        [syncedLocation.city, syncedLocation.region].filter(Boolean).join(', ');
+
+      const payload = {
+        ...basePayload,
+        location_id: syncedLocation.location_id || undefined,
+        region: syncedLocation.region || undefined,
+        city: syncedLocation.city || undefined,
+        location: resolvedAddress || undefined,
+        area: syncedLocation.area.trim(),
+        ...(hasPin
+          ? {
+              latitude: syncedLocation.latitude,
+              longitude: syncedLocation.longitude,
+            }
+          : {}),
+      };
+
+      await storeApi.updateStore(token, payload, logoFile || undefined);
       await refreshUser();
       setMessage({ type: 'success', text: 'Store updated successfully!' });
       toast.success('Store settings saved');
@@ -856,136 +874,12 @@ export default function StoreSettingsPage() {
               onChange={(mode) => setFormData({ ...formData, fulfillment_mode: mode })}
             />
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
-                  Region
-                </label>
-                {loadingRegions ? (
-                  <div
-                    className="flex h-11 items-center gap-2 rounded-xl border px-4"
-                    style={{
-                      backgroundColor:
-                        'color-mix(in srgb, var(--color-background) 50%, transparent)',
-                      borderColor: 'color-mix(in srgb, var(--color-border) 10%, transparent)',
-                    }}
-                  >
-                    <Spinner size="xs" />
-                    <span
-                      className="text-[10px] font-normal"
-                      style={{ color: 'var(--color-muted)' }}
-                    >
-                      Loading…
-                    </span>
-                  </div>
-                ) : (
-                  <Select
-                    value={selectedRegion}
-                    onChange={(val) => setSelectedRegion(val)}
-                    options={[
-                      { value: '', label: 'Select Region' },
-                      ...regions.map((r) => ({ value: r, label: r })),
-                    ]}
-                    size="sm"
-                  />
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
-                  City / Town
-                </label>
-                {loadingCities ? (
-                  <div
-                    className="flex h-11 items-center gap-2 rounded-xl border px-4"
-                    style={{
-                      backgroundColor:
-                        'color-mix(in srgb, var(--color-background) 50%, transparent)',
-                      borderColor: 'color-mix(in srgb, var(--color-border) 10%, transparent)',
-                    }}
-                  >
-                    <Spinner size="xs" />
-                    <span
-                      className="text-[10px] font-normal"
-                      style={{ color: 'var(--color-muted)' }}
-                    >
-                      Loading…
-                    </span>
-                  </div>
-                ) : (
-                  <Select
-                    value={formData.location_id}
-                    onChange={(val) => setFormData({ ...formData, location_id: val })}
-                    options={[
-                      {
-                        value: '',
-                        label: selectedRegion ? 'Select City' : 'Select Region First',
-                      },
-                      ...cities.map((c) => ({ value: c.id, label: c.city })),
-                    ]}
-                    disabled={!selectedRegion}
-                    size="sm"
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
-                Area / Neighborhood
-              </label>
-              <Input
-                value={formData.area}
-                onChange={(e) => setFormData({ ...formData, area: e.target.value })}
-                placeholder="e.g. East Legon, Osu"
-                className="h-11 rounded-xl text-[11px] font-normal"
-                style={{
-                  backgroundColor: 'color-mix(in srgb, var(--color-background) 50%, transparent)',
-                }}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className={labelCls} style={{ color: 'var(--color-muted)' }}>
-                Physical / Pickup Address
-              </label>
-              <div className="relative">
-                <MapPin
-                  className="absolute left-4 top-1/2 h-3 w-3 -translate-y-1/2"
-                  style={{ color: 'var(--color-muted)' }}
-                />
-                <Input
-                  value={formData.location}
-                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                  placeholder="Ex: No. 24, Silicon Avenue, Accra"
-                  className="h-11 rounded-xl pl-12 text-[11px] font-normal"
-                  style={{
-                    backgroundColor: 'color-mix(in srgb, var(--color-background) 50%, transparent)',
-                  }}
-                />
-              </div>
-            </div>
-
-            <UseCurrentLocation
-              saved={Boolean(seller?.has_location) || sellerPoint != null}
-              onPoint={async (point) => {
-                setSellerPoint(point);
-                const place = await storeApi.reversePlace(point.latitude, point.longitude);
-                if (place.region) setSelectedRegion(place.region);
-                setFormData((current) => ({
-                  ...current,
-                  location_id: place.location_id || (place.region ? '' : current.location_id),
-                  area: place.area || current.area,
-                  location: place.address || current.location,
-                }));
-                if (!place.location_id) {
-                  toast.error('Location saved. Choose the matching city if it was not filled.');
-                }
-              }}
+            <OpenStreetMapLocationPicker
+              value={syncedLocation}
+              onChange={setSyncedLocation}
+              label="Store Location"
+              helperText="Search OpenStreetMap, use your GPS, or tap/drag the pin directly on the map. This pin is your pickup spot and the start of delivery distance."
             />
-            <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
-              This point is your pickup spot and the start of delivery distance.
-            </p>
 
             {formData.fulfillment_mode !== 'PICKUP_ONLY' && (
               <>

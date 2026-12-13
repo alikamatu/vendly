@@ -3,9 +3,11 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PaymentsService } from '../payments/payments.service';
+import { PlacesService } from '../store/places.service';
 import { CompleteStoreProfileDto } from './dto/complete-store-profile.dto';
 import { CompleteLocationDto } from './dto/complete-location.dto';
 import { CompletePaymentDto } from './dto/complete-payment.dto';
@@ -15,6 +17,7 @@ export class OnboardingService {
   constructor(
     private prisma: PrismaService,
     private paymentsService: PaymentsService,
+    @Optional() private placesService?: PlacesService,
   ) {}
 
   async getOnboardingStatus(userId: string) {
@@ -38,7 +41,10 @@ export class OnboardingService {
           delivery_policies: null,
           location_id: null,
           location: null,
+          address: null,
           area: null,
+          latitude: null,
+          longitude: null,
           service_area: null,
           avg_delivery_time: null,
           fulfillment_mode: 'BOTH',
@@ -68,7 +74,10 @@ export class OnboardingService {
               city: store.structured_location.city,
             }
           : null,
+        address: store.location || null,
         area: store.area,
+        latitude: store.latitude != null ? Number(store.latitude) : null,
+        longitude: store.longitude != null ? Number(store.longitude) : null,
         service_area: store.service_area,
         avg_delivery_time: store.avg_delivery_time,
         fulfillment_mode: store.fulfillment_mode,
@@ -121,13 +130,29 @@ export class OnboardingService {
       throw new NotFoundException('Store not found');
     }
 
-    // Validate the location exists
-    const location = await this.prisma.location.findUnique({
-      where: { id: dto.location_id },
-    });
+    // Resolve or safely create the matching structured Location from either
+    // location_id, OSM (region/city), or pinned map coordinates.
+    let location: { id: string; city: string; region: string } | null = null;
+    if (this.placesService) {
+      location = await this.placesService.resolveOrCreateLocation({
+        location_id: dto.location_id,
+        region: dto.region,
+        city: dto.city,
+        area: dto.area,
+        latitude: dto.latitude,
+        longitude: dto.longitude,
+      });
+    } else if (dto.location_id) {
+      location = await this.prisma.location.findUnique({
+        where: { id: dto.location_id },
+        select: { id: true, city: true, region: true },
+      });
+    }
 
     if (!location) {
-      throw new BadRequestException('Invalid location selected');
+      throw new BadRequestException(
+        'Please select your shop location on the map or via OpenStreetMap search.',
+      );
     }
 
     const offersDelivery = dto.fulfillment_mode !== 'PICKUP_ONLY';
@@ -137,16 +162,19 @@ export class OnboardingService {
         dto.service_area === 'NEARBY_STATES');
     if (needsPoint && (dto.latitude == null || dto.longitude == null)) {
       throw new BadRequestException(
-        'Share your current location. Nearby delivery is matched by distance.',
+        'Pin your shop on the map or use current location. Nearby delivery is matched by distance.',
       );
     }
+
+    const displayAddress =
+      dto.address?.trim() || `${location.city}, ${location.region}`;
 
     await this.prisma.sellerProfile.update({
       where: { user_id: userId },
       data: {
-        location_id: dto.location_id,
-        location: `${location.city}, ${location.region}`, // also update legacy field
-        area: dto.area || null,
+        location_id: location.id,
+        location: displayAddress,
+        area: dto.area?.trim() || null,
         latitude: dto.latitude ?? null,
         longitude: dto.longitude ?? null,
         service_area: dto.service_area ?? store.service_area,

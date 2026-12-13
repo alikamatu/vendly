@@ -33,7 +33,9 @@ export default function SellerTransactionsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'SUCCESS' | 'PENDING' | 'FAILED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | 'SUCCESS' | 'CASH_COLLECTED' | 'PENDING' | 'FAILED'
+  >('ALL');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const load = async () => {
@@ -60,6 +62,12 @@ export default function SellerTransactionsPage() {
     setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const isCashTx = (tx: any) =>
+    tx.provider === 'CASH' ||
+    tx.provider === 'CASH_ON_DELIVERY' ||
+    tx.custody === 'SELLER_DIRECT' ||
+    tx.status === 'CASH_COLLECTED';
+
   const filteredItems = items.filter((tx) => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
@@ -72,13 +80,20 @@ export default function SellerTransactionsPage() {
     return matchesSearch && matchesStatus;
   });
 
-  const successful = items.filter((t) => t.status === 'SUCCESS');
-  const totalGross = successful.reduce(
+  const onlineSuccessful = items.filter((t) => t.status === 'SUCCESS' && !isCashTx(t));
+  const cashCollected = items.filter((t) => t.status === 'CASH_COLLECTED');
+  const onlineGross = onlineSuccessful.reduce(
     (sum, t) => sum + (t.gross_amount || Number(t.amount) || 0),
     0,
   );
-  const totalFees = totalGross * 0.04;
-  const totalNet = totalGross * 0.96;
+  const cashGross = cashCollected.reduce(
+    (sum, t) => sum + (t.gross_amount || Number(t.amount) || 0),
+    0,
+  );
+  const totalGross = onlineGross + cashGross;
+  const totalFees = onlineGross * 0.04;
+  const totalNet = onlineGross * 0.96 + cashGross;
+  const completedCount = onlineSuccessful.length + cashCollected.length;
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 pb-20">
@@ -198,7 +213,7 @@ export default function SellerTransactionsPage() {
               <CheckCircle2 className="h-4 w-4" />
             </div>
           </div>
-          <p className="text-foreground font-mono text-xl font-bold">{successful.length}</p>
+          <p className="text-foreground font-mono text-xl font-bold">{completedCount}</p>
           <p className="text-muted-foreground text-[10px]">Successfully processed orders</p>
         </Card>
       </div>
@@ -222,7 +237,8 @@ export default function SellerTransactionsPage() {
             onChange={(val) => setStatusFilter(val as any)}
             options={[
               { value: 'ALL', label: 'All Statuses' },
-              { value: 'SUCCESS', label: 'Success / Paid' },
+              { value: 'SUCCESS', label: 'Paid Online (Escrow)' },
+              { value: 'CASH_COLLECTED', label: 'Cash Collected' },
               { value: 'PENDING', label: 'Pending Settlement' },
               { value: 'FAILED', label: 'Failed' },
             ]}
@@ -262,10 +278,11 @@ export default function SellerTransactionsPage() {
         <div className="space-y-3">
           <AnimatePresence mode="popLayout">
             {filteredItems.map((tx, idx) => {
+              const isCash = isCashTx(tx);
               const gross = Number(tx.gross_amount ?? tx.amount ?? 0);
-              const fee = Number(tx.platform_fee ?? (gross * 0.04).toFixed(2));
-              const net = Number(tx.net_amount ?? (gross - fee).toFixed(2));
-              const isCash = tx.provider === 'CASH' || tx.provider === 'CASH_ON_DELIVERY';
+              const fee = isCash ? 0 : Number(tx.platform_fee ?? (gross * 0.04).toFixed(2));
+              const net = isCash ? gross : Number(tx.net_amount ?? (gross - fee).toFixed(2));
+              const isPaidState = tx.status === 'SUCCESS' || tx.status === 'CASH_COLLECTED';
               const customerName = tx.payer?.name || tx.order?.customer_name || 'Customer';
 
               return (
@@ -283,7 +300,7 @@ export default function SellerTransactionsPage() {
                       <div
                         className={clsx(
                           'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
-                          tx.status === 'SUCCESS'
+                          isPaidState
                             ? 'bg-emerald-500/10 text-emerald-600'
                             : tx.status === 'FAILED'
                               ? 'bg-red-500/10 text-red-600'
@@ -317,14 +334,18 @@ export default function SellerTransactionsPage() {
                           <span
                             className={clsx(
                               'rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider',
-                              tx.status === 'SUCCESS'
+                              isPaidState
                                 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                                 : tx.status === 'FAILED'
                                   ? 'bg-red-500/10 text-red-600 dark:text-red-400'
                                   : 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
                             )}
                           >
-                            {tx.status === 'SUCCESS' ? 'Paid' : tx.status}
+                            {tx.status === 'SUCCESS'
+                              ? 'Paid'
+                              : tx.status === 'CASH_COLLECTED'
+                                ? 'Cash Collected'
+                                : tx.status}
                           </span>
 
                           <span
@@ -374,16 +395,25 @@ export default function SellerTransactionsPage() {
                         </span>
                       </div>
 
-                      <div className="space-y-0.5 rounded-xl bg-purple-500/10 px-3 py-1.5 text-left text-purple-600 lg:text-right dark:text-purple-400">
-                        <span className="block text-[9px] font-bold uppercase tracking-wider">
-                          4% Platform Fee
-                        </span>
-                        <span className="font-mono text-xs font-bold">-GH₵ {fee.toFixed(2)}</span>
-                      </div>
+                      {isCash ? (
+                        <div className="space-y-0.5 rounded-xl bg-amber-500/10 px-3 py-1.5 text-left text-amber-600 lg:text-right dark:text-amber-400">
+                          <span className="block text-[9px] font-bold uppercase tracking-wider">
+                            Custody
+                          </span>
+                          <span className="font-mono text-xs font-bold">Seller Direct</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5 rounded-xl bg-purple-500/10 px-3 py-1.5 text-left text-purple-600 lg:text-right dark:text-purple-400">
+                          <span className="block text-[9px] font-bold uppercase tracking-wider">
+                            4% Platform Fee
+                          </span>
+                          <span className="font-mono text-xs font-bold">-GH₵ {fee.toFixed(2)}</span>
+                        </div>
+                      )}
 
                       <div className="space-y-0.5 text-right">
                         <span className="text-muted-foreground block text-[9px] font-semibold uppercase tracking-wider">
-                          Net Earnings (96%)
+                          {isCash ? 'Direct Cash (100%)' : 'Net Earnings (96%)'}
                         </span>
                         <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
                           +GH₵ {net.toFixed(2)}

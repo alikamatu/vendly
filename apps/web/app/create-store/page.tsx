@@ -39,12 +39,14 @@ import Spinner from '@/components/ui/Spinner';
 import VerndlyAiIcon from '@/components/ai/VerndlyAiIcon';
 import VerndlyAiOverlay from '@/components/ai/VerndlyAiOverlay';
 import VerndlyAiOnboardingBar from '@/components/onboarding/VerndlyAiOnboardingBar';
-import RegionCityPicker from '@/components/onboarding/RegionCityPicker';
+import OpenStreetMapLocationPicker, {
+  EMPTY_SYNCED_LOCATION,
+  type SyncedLocationValue,
+} from '@/components/location/OpenStreetMapLocationPicker';
 import ServiceAreaSelect from '@/components/onboarding/ServiceAreaSelect';
 import FulfillmentSelect from '@/components/onboarding/FulfillmentSelect';
 import type { FulfillmentMode } from '@/lib/api/onboarding';
-import UseCurrentLocation from '@/components/location/UseCurrentLocation';
-import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
+import { storeDeliversNearby } from '@/lib/location/device-location';
 import DeliveryTimeSelect from '@/components/onboarding/DeliveryTimeSelect';
 import { toast } from 'sonner';
 import { guardPhoneKeyDown, sanitizePhoneNumber } from '@/lib/utils/phone';
@@ -392,12 +394,9 @@ export default function CreateStorePage() {
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
   // ───────── Step 2 Form State ─────────
-  const [locationId, setLocationId] = useState('');
-  const [region, setRegion] = useState('');
-  const [area, setArea] = useState('');
+  const [locationState, setLocationState] = useState<SyncedLocationValue>(EMPTY_SYNCED_LOCATION);
   const [serviceArea, setServiceArea] = useState<ServiceArea | null>('SAME_CITY');
   const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>('BOTH');
-  const [sellerPoint, setSellerPoint] = useState<DevicePoint | null>(null);
   const [deliveryTime, setDeliveryTime] = useState<DeliveryTime | null>('SAME_DAY');
 
   // ───────── Step 3 Form State ─────────
@@ -410,7 +409,6 @@ export default function CreateStorePage() {
   const [bankAccountNumber, setBankAccountNumber] = useState<string>('');
 
   // ───────── Verndly AI Onboarding State ─────────
-  const [locationPickerKey, setLocationPickerKey] = useState(0);
   const [aiMatchedCityLabel, setAiMatchedCityLabel] = useState<string | null>(null);
   const [aiOnboardingTip, setAiOnboardingTip] = useState<string | null>(null);
   const [isDraftingBio, setIsDraftingBio] = useState(false);
@@ -430,12 +428,44 @@ export default function CreateStorePage() {
       if (!momoNumber.trim()) setMomoNumber(sanitizePhoneNumber(draft.whatsapp_number));
     }
     if (draft.matched_location) {
-      setRegion(draft.matched_location.region);
-      setLocationId(draft.matched_location.id);
-      setAiMatchedCityLabel(`${draft.matched_location.city}, ${draft.matched_location.region}`);
-      setLocationPickerKey((k) => k + 1);
+      const matched = draft.matched_location;
+      const label = `${matched.city}, ${matched.region}`;
+      setAiMatchedCityLabel(label);
+      setLocationState((prev) => ({
+        ...prev,
+        location_id: matched.id,
+        region: matched.region,
+        city: matched.city,
+        address: prev.address || label,
+        area: draft.area || prev.area,
+      }));
+      // Pin the map cleanly to the AI-matched city so the map stays synced
+      const query = [draft.area, matched.city, matched.region].filter(Boolean).join(', ');
+      storeApi
+        .searchPlaces(query)
+        .then((hits) => {
+          const hit = hits[0];
+          if (!hit) return;
+          setLocationState((prev) =>
+            prev.latitude != null && prev.longitude != null
+              ? prev
+              : {
+                  ...prev,
+                  latitude: hit.latitude,
+                  longitude: hit.longitude,
+                  location_id: hit.location_id || matched.id,
+                  city: hit.city || matched.city,
+                  region: hit.region || matched.region,
+                  address: hit.address || hit.label || label,
+                },
+          );
+        })
+        .catch(() => {
+          // User can still tap or search the map directly
+        });
+    } else if (draft.area) {
+      setLocationState((prev) => ({ ...prev, area: draft.area || prev.area }));
     }
-    if (draft.area) setArea(draft.area);
     if (draft.service_area) setServiceArea(draft.service_area);
     if (draft.avg_delivery_time) setDeliveryTime(draft.avg_delivery_time);
     if (draft.recommended_payment_timing) {
@@ -457,7 +487,11 @@ export default function CreateStorePage() {
       const res = await aiApi.draftStorefront(token, {
         store_name: storeName.trim(),
         what_you_sell: bio.trim() || storeName.trim(),
-        location: region || area || undefined,
+        location:
+          locationState.address ||
+          [locationState.city, locationState.region].filter(Boolean).join(', ') ||
+          locationState.area ||
+          undefined,
         service_area: serviceArea || undefined,
         avg_delivery_time: deliveryTime || undefined,
         business_hours: businessHours || undefined,
@@ -567,9 +601,25 @@ export default function CreateStorePage() {
           }
           if (cd.business_hours) setBusinessHours(cd.business_hours);
           if (cd.delivery_policies) setDeliveryPolicies(cd.delivery_policies);
-          if (cd.location_id) setLocationId(cd.location_id);
-          if (cd.location?.region) setRegion(cd.location.region);
-          if (cd.area) setArea(cd.area);
+          if (
+            cd.location_id ||
+            cd.location ||
+            cd.address ||
+            cd.area ||
+            (cd.latitude != null && cd.longitude != null)
+          ) {
+            setLocationState((prev) => ({
+              latitude: cd.latitude ?? prev.latitude,
+              longitude: cd.longitude ?? prev.longitude,
+              location_id: cd.location_id || prev.location_id,
+              region: cd.location?.region || prev.region,
+              city: cd.location?.city || prev.city,
+              address:
+                cd.address ||
+                (cd.location ? `${cd.location.city}, ${cd.location.region}` : prev.address),
+              area: cd.area || prev.area,
+            }));
+          }
           if (cd.service_area) setServiceArea(cd.service_area);
           if (cd.fulfillment_mode) setFulfillmentMode(cd.fulfillment_mode);
           if (cd.avg_delivery_time) setDeliveryTime(cd.avg_delivery_time);
@@ -705,8 +755,9 @@ export default function CreateStorePage() {
     e.preventDefault();
     if (!token) return;
 
-    if (!locationId) {
-      toast.error('Please select your city in Ghana');
+    const hasPin = locationState.latitude != null && locationState.longitude != null;
+    if (!hasPin && !locationState.location_id) {
+      toast.error('Please pick your store location on the map.');
       return;
     }
     const delivers = fulfillmentMode !== 'PICKUP_ONLY';
@@ -718,21 +769,24 @@ export default function CreateStorePage() {
       toast.error('Please select an average delivery speed');
       return;
     }
-    if (delivers && storeDeliversNearby(serviceArea) && !sellerPoint) {
-      toast.error('Share your current location. Nearby delivery is matched by distance.');
+    if (delivers && storeDeliversNearby(serviceArea) && !hasPin) {
+      toast.error('Please pin your location on the map. Nearby delivery is matched by distance.');
       return;
     }
 
     setIsSaving(true);
     try {
       await onboardingApi.completeLocation(token, {
-        location_id: locationId,
-        area: area.trim() || undefined,
+        location_id: locationState.location_id || undefined,
+        region: locationState.region || undefined,
+        city: locationState.city || undefined,
+        address: locationState.address || undefined,
+        area: locationState.area.trim() || undefined,
         service_area: delivers ? serviceArea || undefined : undefined,
         avg_delivery_time: delivers ? deliveryTime || undefined : undefined,
         fulfillment_mode: fulfillmentMode,
-        latitude: sellerPoint?.latitude,
-        longitude: sellerPoint?.longitude,
+        latitude: locationState.latitude ?? undefined,
+        longitude: locationState.longitude ?? undefined,
       });
 
       toast.success('Location & shipping reach saved!');
@@ -1188,53 +1242,12 @@ export default function CreateStorePage() {
 
                       <FulfillmentSelect value={fulfillmentMode} onChange={setFulfillmentMode} />
 
-                      <RegionCityPicker
-                        key={locationPickerKey}
-                        initialRegion={region}
-                        initialCityId={locationId}
-                        onChange={({ region: r, cityId: c }) => {
-                          setRegion(r);
-                          setLocationId(c);
-                        }}
-                        onError={(msg) => toast.error(msg)}
+                      <OpenStreetMapLocationPicker
+                        value={locationState}
+                        onChange={setLocationState}
+                        label="Store Location"
+                        helperText="Search OpenStreetMap, use your GPS, or tap/drag the pin directly on the map. This pin is your pickup spot and the start of delivery distance."
                       />
-
-                      {/* Specific Neighborhood / Landmark */}
-                      <div className="space-y-1.5">
-                        <Input
-                          label="Neighborhood / Area / Landmark (Optional)"
-                          placeholder="e.g. East Legon, Osu, Adum, Airport Residential"
-                          value={area}
-                          onChange={(e) => setArea(e.target.value)}
-                          hint="Helps nearby buyers easily recognize your base."
-                        />
-                      </div>
-
-                      <UseCurrentLocation
-                        saved={sellerPoint != null}
-                        onPoint={async (point) => {
-                          setSellerPoint(point);
-                          const place = await storeApi.reversePlace(
-                            point.latitude,
-                            point.longitude,
-                          );
-                          if (place.region) setRegion(place.region);
-                          if (place.location_id) setLocationId(place.location_id);
-                          else if (place.region) setLocationId('');
-                          if (place.area) setArea(place.area);
-                          if (place.region || place.location_id) {
-                            setLocationPickerKey((key) => key + 1);
-                          }
-                          if (!place.location_id) {
-                            toast.error(
-                              'Location saved. Choose the matching city if it was not filled.',
-                            );
-                          }
-                        }}
-                      />
-                      <p className="text-muted -mt-3 ml-1 text-xs">
-                        This point is your pickup spot and the start of delivery distance.
-                      </p>
 
                       {fulfillmentMode !== 'PICKUP_ONLY' && (
                         <>

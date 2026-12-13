@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { maskGhPhone } from '../common/gh-phone';
 import { verifyOpaqueToken } from '../common/opaque-token.util';
 import { PaymentsService } from '../payments/payments.service';
+import { isCashTransactionLike } from '../payments/payment-custody.util';
 import { NotificationService } from '../notification/notification.service';
 import { OrderEventsService } from '../events/order-events.service';
 import { OtpService } from '../sms/otp.service';
@@ -152,18 +153,59 @@ export class GuestOrdersService {
       });
     }
 
-    if (upper !== 'COMPLETED') {
+    const isCashOrder = isCashTransactionLike((order as any).transaction);
+    const confirmedAt = new Date();
+
+    if (!isCashOrder) {
+      // Atomically claim the transaction, recheck disputes/refunds, create the
+      // Payout intent, move balances, and mark Order COMPLETED in one DB txn.
+      const releaseRes = await this.paymentsService.releaseEscrowForOrder(
+        order.id,
+        {
+          releaseReason: 'BUYER_CONFIRMED',
+          buyerConfirmedAt: confirmedAt,
+          completeOrder: true,
+        },
+      );
+
+      if (
+        releaseRes.outcome === 'SKIPPED_DISPUTE_HOLD' ||
+        releaseRes.outcome === 'SKIPPED_REFUND_ACTIVE'
+      ) {
+        throw new ConflictException({
+          code: 'ACTIVE_DISPUTE_EXISTS',
+          message:
+            releaseRes.reason ||
+            'Resolve your open dispute before confirming delivery.',
+        });
+      }
+
+      if (releaseRes.outcome === 'ALREADY_RELEASED') {
+        return {
+          orderId: order.id,
+          status: 'COMPLETED',
+          escrow_outcome: releaseRes.outcome,
+          message: 'Delivery already confirmed and escrow already released.',
+        };
+      }
+
+      if (releaseRes.outcome !== 'RELEASED') {
+        throw new BadRequestException({
+          code: 'ESCROW_RELEASE_BLOCKED',
+          message:
+            releaseRes.reason ||
+            `Unable to release escrow (${releaseRes.outcome}).`,
+        });
+      }
+    } else if (upper !== 'COMPLETED') {
       await this.prisma.order.update({
         where: { id: order.id },
         data: {
           status: 'COMPLETED',
-          buyer_confirmed_at: new Date(),
-          escrow_release_reason: 'BUYER_CONFIRMED',
+          buyer_confirmed_at: confirmedAt,
         },
       });
     }
-
-    await this.paymentsService.releaseEscrowForOrder(order.id);
 
     const orderNumber = `ORD-${order.id.slice(-6).toUpperCase()}`;
     const sellerUserIds = Array.from(
@@ -180,7 +222,9 @@ export class GuestOrdersService {
           userId: sellerUserId,
           type: 'ORDER_STATUS_CHANGED',
           title: `Buyer confirmed ${orderNumber}`,
-          body: `The buyer confirmed receipt of ${orderNumber}. Escrow funds have been released for payout.`,
+          body: !isCashOrder
+            ? `The buyer confirmed receipt of ${orderNumber}. Escrow funds have been released for payout.`
+            : `The buyer confirmed receipt of ${orderNumber}.`,
           link: `/dashboard/orders/${order.id}`,
           data: { orderId: order.id, status: 'COMPLETED' },
         })
@@ -206,7 +250,10 @@ export class GuestOrdersService {
     return {
       orderId: order.id,
       status: 'COMPLETED',
-      message: 'Delivery confirmed and escrow released to seller.',
+      escrow_outcome: isCashOrder ? 'SKIPPED_CASH' : 'RELEASED',
+      message: isCashOrder
+        ? 'Delivery confirmed.'
+        : 'Delivery confirmed and escrow released to seller.',
     };
   }
 
@@ -328,6 +375,7 @@ export class GuestOrdersService {
           },
         },
         return_request: true,
+        transaction: true,
         payment: { select: { payment_token_hash: true } },
       },
     });

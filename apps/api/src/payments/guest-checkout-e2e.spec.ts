@@ -387,6 +387,27 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
           ledgerEntries.push(data);
           return { id: nextUuid(), ...data };
         }),
+        createMany: jest.fn(
+          async ({
+            data,
+            skipDuplicates,
+          }: {
+            data: Array<Record<string, unknown>>;
+            skipDuplicates?: boolean;
+          }) => {
+            let count = 0;
+            for (const row of data) {
+              const dup =
+                skipDuplicates &&
+                ledgerEntries.some((e) => e.reference === row.reference);
+              if (!dup) {
+                ledgerEntries.push(row);
+                count += 1;
+              }
+            }
+            return { count };
+          },
+        ),
       },
       vendorBalanceSnapshot: {
         findUnique: jest.fn(async () => null),
@@ -396,16 +417,66 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
         update: jest.fn(
           async ({ data }: { data: Record<string, unknown> }) => data,
         ),
+        upsert: jest.fn(
+          async ({ create }: { create: Record<string, unknown> }) => create,
+        ),
       },
       orderItem: {
         findFirst: jest.fn(async () => ({ seller_id: seller.id })),
         findMany: jest.fn(async () => []),
       },
       refund: {
+        findUnique: jest.fn(
+          async ({ where }: { where: Record<string, unknown> }) => {
+            return (
+              refunds.find(
+                (r) =>
+                  (where.idempotency_key &&
+                    r.idempotency_key === where.idempotency_key) ||
+                  (where.reference && r.reference === where.reference) ||
+                  (where.id && r.id === where.id),
+              ) || null
+            );
+          },
+        ),
         create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
-          refunds.push(data);
-          return { id: nextUuid(), ...data };
+          const row = { id: nextUuid(), ...data };
+          refunds.push(row);
+          return row;
         }),
+        update: jest.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id?: string; reference?: string };
+            data: Record<string, unknown>;
+          }) => {
+            const row = refunds.find(
+              (r) =>
+                (where.id && r.id === where.id) ||
+                (where.reference && r.reference === where.reference),
+            );
+            if (row) Object.assign(row, data);
+            return row || data;
+          },
+        ),
+        updateMany: jest.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id?: string };
+            data: Record<string, unknown>;
+          }) => {
+            const row = refunds.find((r) => where.id && r.id === where.id);
+            if (row) {
+              Object.assign(row, data);
+              return { count: 1 };
+            }
+            return { count: 0 };
+          },
+        ),
       },
       user: {
         findFirst: jest.fn(
@@ -870,8 +941,9 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
     await h.paymentsService.handleWebhook(lateWebhook, sig, raw);
 
     expect(h.refunds).toHaveLength(1);
+    expect(h.refunds[0].provider_ref).toBe('9001');
     expect(h.ledgerEntries).toHaveLength(0);
-    expect(h.payments.get(a.paymentId)!.refund_ref).toBe('9001');
+    expect(h.payments.get(a.paymentId)!.refund_ref).toMatch(/^AUTOREF_/);
 
     // Now test wallet !== contact claim requiring SMS OTP on a fresh paid order
     h.product.quantity_available = 2;

@@ -2,6 +2,7 @@ import {
   Injectable,
   Inject,
   Logger,
+  Optional,
   ConflictException,
   BadRequestException,
   NotFoundException,
@@ -33,6 +34,7 @@ import {
   quoteDeliveryFee,
   toCoord,
 } from '../common/delivery-distance';
+import { PlacesService } from './places.service';
 
 interface PendingPayoutChangeChallenge {
   otpHash: string;
@@ -84,6 +86,7 @@ export class StoreService {
     private notifications: NotificationService,
     private auditLogs: AuditLogService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
+    @Optional() private readonly placesService?: PlacesService,
   ) {}
 
   async createStore(
@@ -243,7 +246,6 @@ export class StoreService {
       'bio',
       'whatsapp_number',
       'location',
-      'area',
       'delivery_policies',
       'business_hours',
       'payment_timing',
@@ -261,6 +263,13 @@ export class StoreService {
       if (dto[key] !== undefined && dto[key] !== '') {
         data[key] = dto[key];
       }
+    }
+    // Optional landmark / directions note: allow explicitly clearing to null
+    if (dto.area !== undefined) {
+      data.area =
+        typeof dto.area === 'string' && dto.area.trim()
+          ? dto.area.trim()
+          : null;
     }
     if (isSettingInitialPayout) {
       data.bank_name = incomingBankName || incomingBankCode;
@@ -287,6 +296,35 @@ export class StoreService {
         throw new BadRequestException('That location is not valid.');
       }
       data.longitude = longitude;
+    }
+
+    const hasIncomingLocationSignal = Boolean(
+      data.location_id ||
+      (data.latitude != null && data.longitude != null) ||
+      (typeof dto.city === 'string' && dto.city.trim()) ||
+      (typeof dto.region === 'string' && dto.region.trim()),
+    );
+    if (hasIncomingLocationSignal && this.placesService) {
+      const resolvedLocation = await this.placesService.resolveOrCreateLocation(
+        {
+          location_id: data.location_id ?? null,
+          region: typeof dto.region === 'string' ? dto.region : null,
+          city: typeof dto.city === 'string' ? dto.city : null,
+          area: typeof dto.area === 'string' ? dto.area : null,
+          latitude:
+            data.latitude ??
+            (store.latitude != null ? Number(store.latitude) : null),
+          longitude:
+            data.longitude ??
+            (store.longitude != null ? Number(store.longitude) : null),
+        },
+      );
+      if (resolvedLocation) {
+        data.location_id = resolvedLocation.id;
+        if (!data.location) {
+          data.location = `${resolvedLocation.city}, ${resolvedLocation.region}`;
+        }
+      }
     }
 
     // Parse social_links (may arrive as JSON string from FormData)

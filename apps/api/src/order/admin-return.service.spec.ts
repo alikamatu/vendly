@@ -206,6 +206,61 @@ describe('AdminReturnService', () => {
     expect(res.returnRequest.status).toBe('REFUNDED');
   });
 
+  it('keeps dispute unresolved when refund is pending provider confirmation and propagates provider rejections', async () => {
+    const pendingRefund = {
+      success: false,
+      status: 'PROCESSING',
+      pendingReconciliation: true,
+      message: 'Awaiting Paystack settlement confirmation',
+      refund: { reference: 'REF_PENDING_1', amount: 350, status: 'PROCESSING' },
+    };
+    const refundTransaction = jest
+      .fn()
+      .mockResolvedValueOnce(pendingRefund)
+      .mockRejectedValueOnce(new BadRequestException('Refund rejected'));
+
+    const approvedRow = makeReturnRow({
+      status: 'APPROVED',
+      admin_notes: 'Approved, waiting for Paystack',
+      refund_ref: 'REF_PENDING_1',
+      refund_amount: 350,
+    });
+
+    const mockPrisma = {
+      returnRequest: {
+        findUnique: jest.fn().mockResolvedValue(makeReturnRow()),
+        update: jest.fn().mockResolvedValue(approvedRow),
+      },
+    };
+
+    const service = new AdminReturnService(
+      mockPrisma as never,
+      { record: jest.fn() } as never,
+      { create: jest.fn() } as never,
+      { refundTransaction } as never,
+    );
+
+    const pendingRes = await service.refund(
+      'ret-1',
+      { admin_note: 'Approved, waiting for Paystack' },
+      actor,
+    );
+
+    expect(pendingRes.success).toBe(false);
+    expect(pendingRes.pendingReconciliation).toBe(true);
+    expect(pendingRes.returnRequest.status).toBe('APPROVED');
+    expect(mockPrisma.returnRequest.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'APPROVED' }),
+      }),
+    );
+
+    await expect(
+      service.refund('ret-1', { admin_note: 'Retry' }, actor),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(mockPrisma.returnRequest.update).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects invalid status updates and double refunds', async () => {
     const mockPrisma = {
       returnRequest: {

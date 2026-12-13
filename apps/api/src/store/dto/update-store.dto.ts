@@ -72,6 +72,14 @@ export class UpdateStoreDto {
   @IsOptional()
   area?: string;
 
+  @IsString()
+  @IsOptional()
+  region?: string;
+
+  @IsString()
+  @IsOptional()
+  city?: string;
+
   @IsOptional()
   accepted_payment_methods?: any;
 

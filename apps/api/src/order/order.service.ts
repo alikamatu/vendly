@@ -30,6 +30,14 @@ import {
   resolveShopAvailability,
 } from '../store/shop-availability';
 import { syncProductQuantity } from '../category/catalog-apply';
+import {
+  CASH_COLLECTED_STATUS,
+  CUSTODY_PLATFORM_ESCROW,
+  CUSTODY_SELLER_DIRECT,
+  assertVerifiedPaystackGatewayPayload,
+  isCashProvider,
+  isCashTransactionLike,
+} from '../payments/payment-custody.util';
 
 export const DEFAULT_ESCROW_RELEASE_DAYS = 3;
 
@@ -67,8 +75,9 @@ export class OrderService {
     const upperStatus = (order.status || '').toUpperCase();
     const isEscrowOrder =
       order.transaction?.provider === 'PAYSTACK' &&
+      !isCashTransactionLike(order.transaction) &&
       order.transaction?.status === 'SUCCESS';
-    const escrowReleased = Boolean(order.transaction?.payout);
+    const escrowReleased = isEscrowOrder && Boolean(order.transaction?.payout);
     const hasOpenReturn = Boolean(
       order.return_request &&
       !['REJECTED'].includes((order.return_request.status || '').toUpperCase()),
@@ -82,6 +91,7 @@ export class OrderService {
         ? new Date(deliveredAt.getTime() + releaseDays * 24 * 60 * 60 * 1000)
         : null);
     const autoReleaseAt =
+      isEscrowOrder &&
       upperStatus === 'DELIVERED' &&
       !escrowReleased &&
       !hasOpenReturn &&
@@ -89,7 +99,10 @@ export class OrderService {
         ? holdUntil.toISOString()
         : null;
     const awaitingBuyerConfirmation =
-      upperStatus === 'DELIVERED' && !escrowReleased && !hasOpenReturn;
+      isEscrowOrder &&
+      upperStatus === 'DELIVERED' &&
+      !escrowReleased &&
+      !hasOpenReturn;
 
     return {
       window_days: releaseDays,
@@ -533,6 +546,7 @@ export class OrderService {
           reference,
           amount: totalAmount,
           provider: 'PAYSTACK',
+          custody: CUSTODY_PLATFORM_ESCROW,
         },
       });
 
@@ -681,13 +695,15 @@ export class OrderService {
         ? {
             status: o.transaction.status,
             provider: o.transaction.provider,
+            custody: (o.transaction as any).custody,
             reference: o.transaction.reference,
             provider_ref: o.transaction.provider_ref,
             amount: o.transaction.amount?.toString(),
           }
         : {
-            status: o.status === 'PAID' ? 'SUCCESS' : 'PENDING',
+            status: o.status === 'PAID' ? CASH_COLLECTED_STATUS : 'PENDING',
             provider: 'CASH_ON_DELIVERY',
+            custody: CUSTODY_SELLER_DIRECT,
           },
     }));
   }
@@ -756,13 +772,15 @@ export class OrderService {
         ? {
             status: o.transaction.status,
             provider: o.transaction.provider,
+            custody: (o.transaction as any).custody,
             reference: o.transaction.reference,
             provider_ref: o.transaction.provider_ref,
             amount: o.transaction.amount?.toString(),
           }
         : {
-            status: o.status === 'PAID' ? 'SUCCESS' : 'PENDING',
+            status: o.status === 'PAID' ? CASH_COLLECTED_STATUS : 'PENDING',
             provider: 'CASH_ON_DELIVERY',
+            custody: CUSTODY_SELLER_DIRECT,
           },
     }));
   }
@@ -825,13 +843,15 @@ export class OrderService {
         ? {
             status: order.transaction.status,
             provider: order.transaction.provider,
+            custody: (order.transaction as any).custody,
             reference: order.transaction.reference,
             provider_ref: order.transaction.provider_ref,
             amount: order.transaction.amount?.toString(),
           }
         : {
-            status: order.status === 'PAID' ? 'SUCCESS' : 'PENDING',
+            status: order.status === 'PAID' ? CASH_COLLECTED_STATUS : 'PENDING',
             provider: 'CASH_ON_DELIVERY',
+            custody: CUSTODY_SELLER_DIRECT,
           },
     };
   }
@@ -874,6 +894,7 @@ export class OrderService {
     const releaseDays = await this.getEscrowReleaseDays();
     const isEscrowHeld =
       order.transaction?.provider === 'PAYSTACK' &&
+      !isCashTransactionLike(order.transaction) &&
       order.transaction?.status === 'SUCCESS' &&
       !order.transaction?.payout;
 
@@ -906,21 +927,43 @@ export class OrderService {
     }
 
     const now = new Date();
-    const updateData: Prisma.OrderUpdateInput = { status };
-    if (status === 'DELIVERED' && order.status !== 'DELIVERED') {
-      updateData.delivered_at = order.delivered_at ?? now;
-      updateData.escrow_hold_until =
-        order.escrow_hold_until ??
-        new Date(now.getTime() + releaseDays * 24 * 60 * 60 * 1000);
-    }
-    if (status === 'COMPLETED' && isEscrowHeld) {
-      updateData.escrow_release_reason = 'AUTO_RELEASED_3D';
-    }
+    let updatedOrderStatus = status;
 
-    const updatedOrder = await this.prisma.order.update({
-      where: { id: orderId },
-      data: updateData,
-    });
+    if (status === 'COMPLETED' && isEscrowHeld) {
+      // Atomically claim the transaction, recheck disputes/refunds, create the
+      // Payout intent, move balances, and mark Order COMPLETED in one DB txn.
+      const releaseRes = await this.paymentsService.releaseEscrowForOrder(
+        orderId,
+        {
+          releaseReason: 'AUTO_RELEASED_3D',
+          completeOrder: true,
+        },
+      );
+      if (
+        releaseRes.outcome !== 'RELEASED' &&
+        releaseRes.outcome !== 'ALREADY_RELEASED'
+      ) {
+        throw new BadRequestException(
+          releaseRes.reason ||
+            `Cannot complete escrow order (${releaseRes.outcome}).`,
+        );
+      }
+      updatedOrderStatus = 'COMPLETED';
+    } else {
+      const updateData: Prisma.OrderUpdateInput = { status };
+      if (status === 'DELIVERED' && order.status !== 'DELIVERED') {
+        updateData.delivered_at = order.delivered_at ?? now;
+        updateData.escrow_hold_until =
+          order.escrow_hold_until ??
+          new Date(now.getTime() + releaseDays * 24 * 60 * 60 * 1000);
+      }
+
+      const updatedOrder = await this.prisma.order.update({
+        where: { id: orderId },
+        data: updateData,
+      });
+      updatedOrderStatus = updatedOrder.status;
+    }
 
     const orderNumber = `ORD-${orderId.slice(-6).toUpperCase()}`;
 
@@ -972,20 +1015,12 @@ export class OrderService {
       console.error(`Failed to send status email for order ${orderId}:`, err),
     );
 
-    if (status === 'COMPLETED' && isEscrowHeld) {
-      this.paymentsService
-        .releaseEscrowForOrder(orderId)
-        .catch((err) =>
-          console.error(`Failed to release escrow for order ${orderId}:`, err),
-        );
-    }
-
     return {
       message:
         status === 'DELIVERED' && isEscrowHeld
           ? `Order marked delivered. Escrow payout will release automatically after the ${releaseDays}-day buyer inspection window or upon buyer confirmation.`
           : 'Order status updated successfully',
-      status: updatedOrder.status,
+      status: updatedOrderStatus,
     };
   }
 
@@ -1033,20 +1068,58 @@ export class OrderService {
       );
     }
 
-    const confirmedAt = new Date();
-    const updatedOrder =
-      upper === 'COMPLETED'
-        ? order
-        : await this.prisma.order.update({
-            where: { id: orderId },
-            data: {
-              status: 'COMPLETED',
-              buyer_confirmed_at: confirmedAt,
-              escrow_release_reason: 'BUYER_CONFIRMED',
-            },
-          });
+    const isOnlineEscrow =
+      order.transaction?.provider === 'PAYSTACK' &&
+      !isCashTransactionLike(order.transaction) &&
+      order.transaction?.status === 'SUCCESS';
 
-    await this.paymentsService.releaseEscrowForOrder(orderId);
+    const confirmedAt = new Date();
+    if (isOnlineEscrow) {
+      // Do NOT mark Order COMPLETED before claiming the transaction and recording
+      // the Payout intent + balance move inside one atomic DB transaction.
+      const releaseRes = await this.paymentsService.releaseEscrowForOrder(
+        orderId,
+        {
+          releaseReason: 'BUYER_CONFIRMED',
+          buyerConfirmedAt: confirmedAt,
+          completeOrder: true,
+        },
+      );
+
+      if (
+        releaseRes.outcome === 'SKIPPED_DISPUTE_HOLD' ||
+        releaseRes.outcome === 'SKIPPED_REFUND_ACTIVE'
+      ) {
+        throw new BadRequestException(
+          releaseRes.reason ||
+            'Cannot confirm delivery while a return request or refund is active.',
+        );
+      }
+
+      if (releaseRes.outcome === 'ALREADY_RELEASED') {
+        return {
+          message: 'Delivery already confirmed and escrow already released.',
+          status: 'COMPLETED',
+          escrow_outcome: releaseRes.outcome,
+          payout_id: releaseRes.payout?.id,
+        };
+      }
+
+      if (releaseRes.outcome !== 'RELEASED') {
+        throw new BadRequestException(
+          releaseRes.reason ||
+            `Cannot release escrow for this order (${releaseRes.outcome}).`,
+        );
+      }
+    } else if (upper !== 'COMPLETED') {
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: 'COMPLETED',
+          buyer_confirmed_at: confirmedAt,
+        },
+      });
+    }
 
     const orderNumber = `ORD-${orderId.slice(-6).toUpperCase()}`;
     const sellerUserIds = Array.from(
@@ -1063,21 +1136,25 @@ export class OrderService {
           userId: sellerUserId,
           type: 'ORDER_STATUS_CHANGED',
           title: `Buyer confirmed ${orderNumber}`,
-          body: `The buyer confirmed receipt of ${orderNumber}. Escrow funds have been released for payout.`,
+          body: isOnlineEscrow
+            ? `The buyer confirmed receipt of ${orderNumber}. Escrow funds have been released for payout.`
+            : `The buyer confirmed receipt of ${orderNumber}.`,
           link: `/dashboard/orders/${orderId}`,
           data: { orderId, status: 'COMPLETED' },
         })
         .catch(() => {});
     }
 
-    // Notify seller by email that buyer confirmed receipt and payment is released
-    this.sendSellerBuyerConfirmedEmail(orderId).catch((err) =>
-      this.logger.warn(
-        `Failed to send buyer-confirmed email to seller for order ${orderId}: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      ),
-    );
+    // Notify seller by email that buyer confirmed receipt (escrow release email only for online escrow orders)
+    if (isOnlineEscrow) {
+      this.sendSellerBuyerConfirmedEmail(orderId).catch((err) =>
+        this.logger.warn(
+          `Failed to send buyer-confirmed email to seller for order ${orderId}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        ),
+      );
+    }
 
     this.orderEvents.emit({
       type: 'order.status_updated',
@@ -1092,8 +1169,11 @@ export class OrderService {
     });
 
     return {
-      message: 'Delivery confirmed and escrow released to seller',
-      status: updatedOrder.status,
+      message: isOnlineEscrow
+        ? 'Delivery confirmed and escrow released to seller'
+        : 'Delivery confirmed',
+      status: 'COMPLETED',
+      escrow_outcome: isOnlineEscrow ? 'RELEASED' : 'SKIPPED_CASH',
     };
   }
 
@@ -1253,6 +1333,10 @@ export class OrderService {
           transaction: {
             is: {
               status: 'SUCCESS',
+              provider: 'PAYSTACK',
+              custody: CUSTODY_PLATFORM_ESCROW,
+              provider_ref: { not: null },
+              verified_at: { not: null },
               payout: { is: null },
             },
           },
@@ -1278,22 +1362,30 @@ export class OrderService {
       );
     }
 
-    // Pass 2: Auto-release matured DELIVERED orders
+    // Pass 2: Auto-release matured DELIVERED orders AND recover any stranded
+    // COMPLETED online escrow orders whose payout intent was never created.
     const maturedOrders = await this.prisma.order.findMany({
       where: {
-        status: 'DELIVERED',
         AND: [
           {
             OR: [
-              { escrow_hold_until: { lte: now } },
               {
-                escrow_hold_until: null,
-                delivered_at: { lte: cutoff },
+                status: 'DELIVERED',
+                OR: [
+                  { escrow_hold_until: { lte: now } },
+                  {
+                    escrow_hold_until: null,
+                    delivered_at: { lte: cutoff },
+                  },
+                  {
+                    escrow_hold_until: null,
+                    delivered_at: null,
+                    updated_at: { lte: cutoff },
+                  },
+                ],
               },
               {
-                escrow_hold_until: null,
-                delivered_at: null,
-                updated_at: { lte: cutoff },
+                status: 'COMPLETED',
               },
             ],
           },
@@ -1307,6 +1399,10 @@ export class OrderService {
         transaction: {
           is: {
             status: 'SUCCESS',
+            provider: 'PAYSTACK',
+            custody: CUSTODY_PLATFORM_ESCROW,
+            provider_ref: { not: null },
+            verified_at: { not: null },
             payout: { is: null },
           },
         },
@@ -1328,14 +1424,27 @@ export class OrderService {
     let released = 0;
     for (const order of maturedOrders) {
       try {
-        await this.paymentsService.releaseEscrowForOrder(order.id);
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: {
-            status: 'COMPLETED',
-            escrow_release_reason: 'AUTO_RELEASED_3D',
+        const releaseReason =
+          (order.escrow_release_reason as
+            | 'BUYER_CONFIRMED'
+            | 'AUTO_RELEASED_3D'
+            | 'ADMIN_RELEASED'
+            | null) ||
+          (order.buyer_confirmed_at ? 'BUYER_CONFIRMED' : 'AUTO_RELEASED_3D');
+
+        const releaseRes = await this.paymentsService.releaseEscrowForOrder(
+          order.id,
+          {
+            releaseReason,
+            completeOrder: true,
           },
-        });
+        );
+        if (releaseRes.outcome !== 'RELEASED') {
+          this.logger.log(
+            `Scheduled escrow sweep skipped order ${order.id}: outcome=${releaseRes.outcome}`,
+          );
+          continue;
+        }
         released++;
 
         const orderNumber = `ORD-${order.id.slice(-6).toUpperCase()}`;
@@ -1422,41 +1531,147 @@ export class OrderService {
         throw new BadRequestException('Unauthorized access to this order');
     }
 
-    let providerRef: string | null = order.transaction?.provider_ref || null;
-    let finalReference =
-      dto.reference?.trim() ||
-      order.transaction?.reference ||
-      `ORD_${orderId}_${Date.now()}`;
+    const isCashMethod = isCashProvider(dto.payment_method);
 
-    // If Online / Paystack and reference is supplied, query / verify Paystack to get the real Paystack Transaction ID
-    if (dto.payment_method === 'PAYSTACK') {
-      if (dto.reference?.trim()) {
-        try {
-          const paystackVerify = await this.paymentsService.verifyTransaction(
-            dto.reference.trim(),
-          );
-          if (paystackVerify?.data?.id) {
-            providerRef = paystackVerify.data.id.toString();
-          }
-        } catch (err) {
-          this.logger.warn(
-            `Could not verify Paystack reference ${dto.reference}: ${err}`,
+    if (
+      order.transaction &&
+      !isCashTransactionLike(order.transaction) &&
+      order.transaction.status === 'SUCCESS' &&
+      (order.transaction as any).verified_at &&
+      (isCashMethod || dto.payment_status !== 'PAID')
+    ) {
+      throw new BadRequestException(
+        'This order already has a verified online Paystack payment and cannot be overwritten manually.',
+      );
+    }
+
+    let finalReference: string;
+    let providerRef: string | null = null;
+    let txStatus: string;
+    let txCustody:
+      | typeof CUSTODY_PLATFORM_ESCROW
+      | typeof CUSTODY_SELLER_DIRECT;
+    let verifiedAt: Date | null = null;
+    let verifiedAmount: Prisma.Decimal | null = null;
+    let verifiedCurrency: string | null = null;
+
+    if (isCashMethod) {
+      const existingCashRef =
+        order.transaction && isCashTransactionLike(order.transaction)
+          ? order.transaction.reference?.trim()
+          : undefined;
+      finalReference =
+        dto.reference?.trim() ||
+        existingCashRef ||
+        `CASH_${orderId}_${Date.now()}`;
+
+      if (dto.reference?.trim() && this.prisma.transaction?.findUnique) {
+        const collision = await this.prisma.transaction.findUnique({
+          where: { reference: finalReference },
+        });
+        if (collision && collision.order_id !== orderId) {
+          throw new BadRequestException(
+            'This payment reference is already attached to another order.',
           );
         }
       }
-    } else if (
-      dto.payment_method === 'CASH' ||
-      dto.payment_method === 'CASH_ON_DELIVERY'
-    ) {
-      if (!dto.reference?.trim()) {
-        finalReference = `CASH_${orderId}_${Date.now()}`;
+
+      // Cash receipts are held directly by the seller — never mark as platform SUCCESS or fund escrow.
+      txStatus =
+        dto.payment_status === 'PAID'
+          ? CASH_COLLECTED_STATUS
+          : dto.payment_status;
+      txCustody = CUSTODY_SELLER_DIRECT;
+      providerRef = null;
+    } else if (dto.payment_method === 'PAYSTACK') {
+      txCustody = CUSTODY_PLATFORM_ESCROW;
+      const existingOnlineRef =
+        order.transaction && !isCashTransactionLike(order.transaction)
+          ? order.transaction.reference?.trim()
+          : undefined;
+
+      if (dto.payment_status === 'PAID') {
+        const candidateRef = dto.reference?.trim() || existingOnlineRef;
+        if (!candidateRef || /^CASH_/i.test(candidateRef)) {
+          throw new BadRequestException(
+            'A confirmed Paystack payment reference is required to mark an online payment as paid.',
+          );
+        }
+
+        if (this.prisma.transaction?.findUnique) {
+          const refCollision = await this.prisma.transaction.findUnique({
+            where: { reference: candidateRef },
+          });
+          if (refCollision && refCollision.order_id !== orderId) {
+            throw new BadRequestException(
+              'This Paystack reference is already linked to a different order.',
+            );
+          }
+        }
+
+        let paystackVerify: any;
+        try {
+          paystackVerify = await this.paymentsService.verifyTransaction(
+            candidateRef,
+            'PAYSTACK',
+          );
+        } catch (err) {
+          if (err instanceof BadRequestException) {
+            throw err;
+          }
+          this.logger.warn(
+            `Paystack verification failed for order ${orderId} ref=${candidateRef}: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+          throw new BadRequestException(
+            'Could not verify this payment with Paystack. Online orders cannot be marked paid without gateway confirmation.',
+          );
+        }
+
+        const verified = assertVerifiedPaystackGatewayPayload({
+          gatewayResponse: paystackVerify,
+          expectedReference: candidateRef,
+          expectedAmountGhs: order.total_amount,
+          expectedCurrency: 'GHS',
+          expectedOrderId: orderId,
+        });
+
+        if (this.prisma.transaction?.findFirst) {
+          const providerRefCollision = await this.prisma.transaction.findFirst({
+            where: {
+              provider_ref: verified.providerRef,
+              order_id: { not: orderId },
+            },
+          });
+          if (providerRefCollision) {
+            throw new BadRequestException(
+              'This Paystack gateway transaction is already bound to another order.',
+            );
+          }
+        }
+
+        finalReference = candidateRef;
+        providerRef = verified.providerRef;
+        txStatus = 'SUCCESS';
+        verifiedAt = verified.verifiedAt;
+        verifiedAmount = verified.verifiedAmountGhs;
+        verifiedCurrency = verified.verifiedCurrency;
+      } else {
+        finalReference =
+          dto.reference?.trim() ||
+          existingOnlineRef ||
+          `ORD_${orderId}_${Date.now()}`;
+        txStatus = dto.payment_status;
+        providerRef = order.transaction?.provider_ref || null;
       }
+    } else {
+      throw new BadRequestException(
+        `Unsupported payment method: ${String(dto.payment_method)}`,
+      );
     }
 
-    const txStatus =
-      dto.payment_status === 'PAID' ? 'SUCCESS' : dto.payment_status;
-
-    // Upsert transaction
+    // Upsert transaction with explicit custody & verification fields
     const transaction = await this.prisma.transaction.upsert({
       where: { order_id: orderId },
       create: {
@@ -1466,12 +1681,20 @@ export class OrderService {
         status: txStatus,
         provider: dto.payment_method,
         provider_ref: providerRef,
+        custody: txCustody,
+        verified_at: verifiedAt,
+        verified_amount: verifiedAmount,
+        verified_currency: verifiedCurrency,
       },
       update: {
         status: txStatus,
         provider: dto.payment_method,
         reference: finalReference,
-        ...(providerRef ? { provider_ref: providerRef } : {}),
+        provider_ref: providerRef,
+        custody: txCustody,
+        verified_at: verifiedAt,
+        verified_amount: verifiedAmount,
+        verified_currency: verifiedCurrency,
       },
     });
 
@@ -1532,14 +1755,14 @@ export class OrderService {
         });
       }
 
-      // Settle ledger, 4% platform fee and vendor balance records
-      await this.paymentsService
-        .createOrderSettlementRecords(transaction.id, finalReference)
-        .catch((err) => {
-          this.logger.error(
-            `Failed to create settlement records for order ${orderId}: ${err}`,
-          );
-        });
+      // Fund platform escrow ledger + seller pending balance ONLY for confirmed online Paystack collections.
+      // Cash receipts are collected directly by the seller and must NEVER credit platform-held balances.
+      if (!isCashMethod && dto.payment_method === 'PAYSTACK') {
+        await this.paymentsService.createOrderSettlementRecords(
+          transaction.id,
+          finalReference,
+        );
+      }
 
       // In-app notification for buyer
       if (order.buyer_id) {
@@ -1622,6 +1845,7 @@ export class OrderService {
         payment_info: {
           status: transaction.status,
           provider: transaction.provider,
+          custody: (transaction as any).custody,
           reference: transaction.reference,
           provider_ref: transaction.provider_ref,
           amount: transaction.amount?.toString(),
@@ -1666,8 +1890,11 @@ export class OrderService {
       );
     }
 
-    // Don't allow cancel if payment already succeeded.
-    if (order.transaction?.status === 'SUCCESS') {
+    // Don't allow cancel if payment already succeeded or cash was collected.
+    if (
+      order.transaction?.status === 'SUCCESS' ||
+      order.transaction?.status === CASH_COLLECTED_STATUS
+    ) {
       throw new BadRequestException(
         'Payment has already been processed. Please open a return request.',
       );
@@ -1675,7 +1902,8 @@ export class OrderService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // Restore stock only for COD orders where it was decremented.
-      const isCOD = !order.transaction;
+      const isCOD =
+        !order.transaction || isCashTransactionLike(order.transaction);
       if (isCOD && order.status === 'PENDING') {
         for (const item of order.items) {
           if (item.product_id) {
@@ -2113,13 +2341,15 @@ export class OrderService {
         ? {
             status: order.transaction.status,
             provider: order.transaction.provider,
+            custody: (order.transaction as any).custody,
             reference: order.transaction.reference,
             provider_ref: order.transaction.provider_ref,
             amount: order.transaction.amount?.toString(),
           }
         : {
-            status: order.status === 'PAID' ? 'SUCCESS' : 'PENDING',
+            status: order.status === 'PAID' ? CASH_COLLECTED_STATUS : 'PENDING',
             provider: 'CASH_ON_DELIVERY',
+            custody: CUSTODY_SELLER_DIRECT,
           },
     };
   }
@@ -2258,23 +2488,35 @@ export class OrderService {
       throw new BadRequestException('No return request exists for this order');
     }
 
-    const effectiveStatus =
-      status === 'REFUNDED' || refundNow ? 'REFUNDED' : status;
+    const wantsRefund = refundNow || status === 'REFUNDED';
+    const preRefundStatus = wantsRefund ? 'APPROVED' : status;
 
-    const returnRequest = await this.prisma.returnRequest.update({
+    let returnRequest = await this.prisma.returnRequest.update({
       where: { id: order.return_request.id },
       data: {
-        status: effectiveStatus,
+        status: preRefundStatus,
         seller_response: sellerResponse,
       },
     });
 
-    if (refundNow || status === 'REFUNDED') {
-      await this.paymentsService.refundTransaction({
+    if (wantsRefund) {
+      const refundResult = await this.paymentsService.refundTransaction({
         orderId,
         reason: sellerResponse || 'Seller approved return and refund',
         actor: { id: userId, role: 'SELLER' },
       });
+      const refreshed = await this.prisma.returnRequest.findUnique({
+        where: { id: order.return_request.id },
+      });
+      if (refreshed) returnRequest = refreshed;
+      return {
+        message: refundResult.success
+          ? 'Return request refunded'
+          : refundResult.message ||
+            'Return approved; refund is awaiting provider confirmation',
+        pendingReconciliation: Boolean(refundResult.pendingReconciliation),
+        returnRequest,
+      };
     } else if (order.buyer_id) {
       const orderNumber = `ORD-${orderId.slice(-6).toUpperCase()}`;
       await this.notifications
@@ -2292,7 +2534,7 @@ export class OrderService {
     }
 
     return {
-      message: `Return request ${effectiveStatus.toLowerCase()}`,
+      message: `Return request ${preRefundStatus.toLowerCase()}`,
       returnRequest,
     };
   }

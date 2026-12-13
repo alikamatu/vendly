@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsEnum,
   ValidateIf,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -30,11 +31,27 @@ export enum DeliveryTimeDto {
 
 export class CompleteLocationDto {
   @IsString()
-  @IsNotEmpty({ message: 'Location is required' })
-  location_id: string;
+  @IsOptional()
+  location_id?: string;
 
   @IsString()
   @IsOptional()
+  @MaxLength(120)
+  region?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  city?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(250)
+  address?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(160)
   area?: string;
 
   @Type(() => Number)

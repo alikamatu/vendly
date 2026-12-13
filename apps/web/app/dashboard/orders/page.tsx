@@ -204,7 +204,11 @@ export default function StoreOrdersPage() {
       .filter((o) => {
         if (!group.match(o.status)) return false;
         if (rangeStart && new Date(o.created_at) < rangeStart) return false;
-        if (unpaidOnly && o.payment_info?.status === 'SUCCESS') return false;
+        if (
+          unpaidOnly &&
+          (o.payment_info?.status === 'SUCCESS' || o.payment_info?.status === 'CASH_COLLECTED')
+        )
+          return false;
         if (q) {
           const hay =
             `${o.id} ${o.buyer?.full_name || ''} ${o.buyer?.email || ''} ${o.customer_name || ''} ${o.customer_phone || ''}`.toLowerCase();
@@ -506,7 +510,8 @@ function OrderRow({
   const firstThree = items.slice(0, 3);
   const extra = Math.max(0, items.length - firstThree.length);
   const created = new Date(order.created_at);
-  const paid = order.payment_info?.status === 'SUCCESS';
+  const paid =
+    order.payment_info?.status === 'SUCCESS' || order.payment_info?.status === 'CASH_COLLECTED';
   const isNew = ['PENDING', 'AWAITING_PAYMENT', 'CONFIRMED'].includes(order.status);
   const tint = STATUS_TINT[order.status] || 'bg-muted/20 text-muted';
 

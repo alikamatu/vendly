@@ -359,34 +359,63 @@ model SmsDeliveryLog {
 }
 
 model Transaction {
-  id             String               @id @default(uuid()) @db.Uuid
-  order_id       String               @unique @db.Uuid
-  reference      String               @unique
-  amount         Decimal              @db.Decimal(10, 2)
-  status         String               @default("PENDING")
-  provider       String               @default("PAYSTACK")
-  provider_ref   String?
-  metadata       Json?                @default("{}")
-  payout_status  PayoutStatus         @default(PENDING)
-  reconciled_at  DateTime?
-  created_at     DateTime             @default(now())
-  updated_at     DateTime             @updatedAt
-  order          Order                @relation(fields: [order_id], references: [id])
-  payout         Payout?
-  ledger_entries PaymentLedgerEntry[]
-  refunds        Refund[]
+  id                String               @id @default(uuid()) @db.Uuid
+  order_id          String               @unique @db.Uuid
+  reference         String               @unique
+  amount            Decimal              @db.Decimal(10, 2)
+  status            String               @default("PENDING")
+  provider          String               @default("PAYSTACK")
+  provider_ref      String?
+  custody           String               @default("PLATFORM_ESCROW") @db.VarChar(24)
+  verified_at       DateTime?
+  verified_amount   Decimal?             @db.Decimal(10, 2)
+  verified_currency String?              @db.VarChar(3)
+  metadata          Json?                @default("{}")
+  payout_status     PayoutStatus         @default(PENDING)
+  reconciled_at     DateTime?
+  created_at        DateTime             @default(now())
+  updated_at        DateTime             @updatedAt
+  order             Order                @relation(fields: [order_id], references: [id])
+  payout            Payout?
+  ledger_entries    PaymentLedgerEntry[]
+  refunds           Refund[]
 
+  @@index([custody, status])
   @@map("transactions")
 }
 
 model PaymentLog {
-  id         String   @id @default(uuid()) @db.Uuid
-  event      String
-  event_id   String?  @unique
-  payload    Json
-  created_at DateTime @default(now())
+  id           String    @id @default(uuid()) @db.Uuid
+  event        String
+  event_id     String?   @unique
+  payload      Json
+  status       String    @default("RECEIVED") @db.VarChar(24)
+  attempts     Int       @default(1)
+  locked_at    DateTime?
+  processed_at DateTime?
+  last_error   String?
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @default(now()) @updatedAt
 
+  @@index([status, updated_at])
   @@map("payment_logs")
+}
+
+model PaymentNotificationOutbox {
+  id           String    @id @default(uuid()) @db.Uuid
+  job_type     String    @db.VarChar(64)
+  dedupe_key   String    @unique
+  payload      Json
+  status       String    @default("PENDING") @db.VarChar(24)
+  attempts     Int       @default(0)
+  enqueued_at  DateTime?
+  completed_at DateTime?
+  last_error   String?
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @default(now()) @updatedAt
+
+  @@index([status, created_at])
+  @@map("payment_notification_outbox")
 }
 
 model Payout {
@@ -930,12 +959,16 @@ model Refund {
   order_id          String       @db.Uuid
   transaction_id    String       @db.Uuid
   reference         String       @unique
+  idempotency_key   String?      @unique
   amount            Decimal      @db.Decimal(10, 2)
   currency          String       @default("GHS") @db.VarChar(3)
   status            RefundStatus @default(PENDING)
   reason            String?
   provider          String       @default("PAYSTACK")
   provider_ref      String?
+  provider_status   String?
+  failure_reason    String?
+  finalized_at      DateTime?
   customer_note     String?
   merchant_note     String?
   created_at        DateTime     @default(now())
@@ -945,6 +978,7 @@ model Refund {
 
   @@index([order_id])
   @@index([transaction_id])
+  @@index([provider_ref])
   @@map("refunds")
 }
 

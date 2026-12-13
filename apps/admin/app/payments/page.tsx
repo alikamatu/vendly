@@ -280,7 +280,7 @@ function TransactionsTab() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<
-    'ALL' | 'SUCCESS' | 'PENDING' | 'FAILED' | 'REFUNDED'
+    'ALL' | 'SUCCESS' | 'CASH_COLLECTED' | 'PENDING' | 'FAILED' | 'REFUNDED'
   >('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -476,8 +476,14 @@ function TransactionsTab() {
     );
   });
 
-  const successTxs = transactions.filter((t) => t.status === 'SUCCESS');
-  const pendingTxs = transactions.filter((t) => t.status === 'PENDING');
+  const isCashTx = (t: EnhancedTransaction) =>
+    t.provider === 'CASH' ||
+    t.provider === 'CASH_ON_DELIVERY' ||
+    t.custody === 'SELLER_DIRECT' ||
+    t.status === 'CASH_COLLECTED';
+
+  const successTxs = transactions.filter((t) => t.status === 'SUCCESS' && !isCashTx(t));
+  const pendingTxs = transactions.filter((t) => t.status === 'PENDING' && !isCashTx(t));
   const totalGross = successTxs.reduce((a, t) => a + Number(t.gross_amount ?? t.amount ?? 0), 0);
   const platformFees = totalGross * 0.04;
   const netVendor = totalGross * 0.96;
@@ -550,7 +556,8 @@ function TransactionsTab() {
           className="bg-muted border-border h-9 cursor-pointer rounded-[var(--radius-md)] border px-3 text-xs font-medium focus:outline-none"
         >
           <option value="ALL">All Statuses</option>
-          <option value="SUCCESS">Success</option>
+          <option value="SUCCESS">Success (Escrow)</option>
+          <option value="CASH_COLLECTED">Cash Collected</option>
           <option value="PENDING">Pending</option>
           <option value="FAILED">Failed</option>
           <option value="REFUNDED">Refunded</option>
@@ -617,10 +624,11 @@ function TransactionsTab() {
       ) : (
         <div className="space-y-3">
           {filtered.map((tx) => {
+            const isCash = isCashTx(tx);
             const gross = Number(tx.gross_amount ?? tx.amount ?? 0);
-            const fee = Number(tx.platform_fee ?? (gross * 0.04).toFixed(2));
-            const net = Number(tx.net_amount ?? (gross - fee).toFixed(2));
-            const isCash = tx.provider === 'CASH' || tx.provider === 'CASH_ON_DELIVERY';
+            const fee = isCash ? 0 : Number(tx.platform_fee ?? (gross * 0.04).toFixed(2));
+            const net = isCash ? gross : Number(tx.net_amount ?? (gross - fee).toFixed(2));
+            const isPaidState = tx.status === 'SUCCESS' || tx.status === 'CASH_COLLECTED';
             const isBusy = busyId === tx.id;
 
             return (
@@ -628,7 +636,7 @@ function TransactionsTab() {
                 key={tx.id}
                 className={cn(
                   'bg-card hover:bg-muted/30 space-y-3 rounded-xl border p-4 transition-all',
-                  tx.status === 'SUCCESS'
+                  isPaidState
                     ? 'border-emerald-500/20'
                     : tx.status === 'FAILED'
                       ? 'border-rose-500/20'
@@ -643,7 +651,7 @@ function TransactionsTab() {
                     <div
                       className={cn(
                         'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border',
-                        tx.status === 'SUCCESS'
+                        isPaidState
                           ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-500'
                           : tx.status === 'FAILED'
                             ? 'border-rose-500/20 bg-rose-500/10 text-rose-500'
@@ -676,7 +684,7 @@ function TransactionsTab() {
                         </button>
                         <Badge
                           variant={
-                            tx.status === 'SUCCESS'
+                            isPaidState
                               ? 'success'
                               : tx.status === 'FAILED'
                                 ? 'danger'
@@ -686,12 +694,12 @@ function TransactionsTab() {
                           }
                           dot
                         >
-                          {tx.status}
+                          {tx.status === 'CASH_COLLECTED' ? 'CASH COLLECTED' : tx.status}
                         </Badge>
                         <Badge variant={isCash ? 'warning' : 'info'}>
-                          {isCash ? 'Cash on Delivery' : 'Paystack'}
+                          {isCash ? 'Cash (Seller Direct)' : 'Paystack Escrow'}
                         </Badge>
-                        {(tx.escrow_released || tx.payout) && (
+                        {!isCash && (tx.escrow_released || tx.payout) && (
                           <Badge variant="success">Escrow paid</Badge>
                         )}
                       </div>
@@ -746,13 +754,20 @@ function TransactionsTab() {
                         {formatCurrency(gross)}
                       </p>
                     </div>
-                    <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-emerald-600 dark:text-emerald-400">
-                      <p className="text-[9px] font-bold uppercase tracking-wider">4% Fee</p>
-                      <p className="font-mono text-xs font-bold">+{formatCurrency(fee)}</p>
-                    </div>
+                    {isCash ? (
+                      <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-2 py-1 text-amber-600 dark:text-amber-400">
+                        <p className="text-[9px] font-bold uppercase tracking-wider">Custody</p>
+                        <p className="font-mono text-xs font-bold">Seller Direct</p>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-emerald-600 dark:text-emerald-400">
+                        <p className="text-[9px] font-bold uppercase tracking-wider">4% Fee</p>
+                        <p className="font-mono text-xs font-bold">+{formatCurrency(fee)}</p>
+                      </div>
+                    )}
                     <div>
                       <p className="text-muted-foreground text-[9px] font-semibold uppercase tracking-wider">
-                        Net
+                        {isCash ? 'Seller Direct' : 'Net'}
                       </p>
                       <p className="text-primary font-mono text-sm font-bold">
                         {formatCurrency(net)}
@@ -804,7 +819,8 @@ function TransactionsTab() {
                         Verify Paystack
                       </Button>
                     )}
-                    {tx.status === 'SUCCESS' &&
+                    {!isCash &&
+                      tx.status === 'SUCCESS' &&
                       tx.order_id &&
                       !tx.escrow_released &&
                       !tx.payout && (
@@ -830,19 +846,24 @@ function TransactionsTab() {
                         Refund
                       </Button>
                     )}
-                    {tx.status !== 'SUCCESS' && tx.status !== 'REFUNDED' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void handleReconcile(tx.id, 'SUCCESS')}
-                        disabled={isBusy}
-                        className="h-7 border-emerald-500/30 px-2 text-[10px] text-emerald-600 hover:bg-emerald-500/10"
-                      >
-                        Mark Succeeded
-                      </Button>
-                    )}
-                    {tx.status !== 'FAILED' &&
+                    {!isCash &&
                       tx.status !== 'SUCCESS' &&
+                      tx.status !== 'CASH_COLLECTED' &&
+                      tx.status !== 'REFUNDED' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleReconcile(tx.id, 'SUCCESS')}
+                          disabled={isBusy}
+                          className="h-7 border-emerald-500/30 px-2 text-[10px] text-emerald-600 hover:bg-emerald-500/10"
+                        >
+                          Verify &amp; Settle
+                        </Button>
+                      )}
+                    {!isCash &&
+                      tx.status !== 'FAILED' &&
+                      tx.status !== 'SUCCESS' &&
+                      tx.status !== 'CASH_COLLECTED' &&
                       tx.status !== 'REFUNDED' && (
                         <Button
                           variant="outline"

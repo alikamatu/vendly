@@ -514,7 +514,8 @@ export default function BuyerOrdersPage() {
                           <p className="flex items-center gap-2 text-xs">
                             <span className="text-muted font-normal">Status:</span>
                             <span className="text-[10px] font-normal uppercase">
-                              {order.payment_info?.status === 'SUCCESS' ? (
+                              {order.payment_info?.status === 'SUCCESS' ||
+                              order.payment_info?.status === 'CASH_COLLECTED' ? (
                                 <span className="flex items-center gap-1 text-emerald-500">
                                   <CheckCircle2 className="h-3 w-3" /> Paid
                                 </span>
@@ -582,7 +583,9 @@ export default function BuyerOrdersPage() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        {(order.status === 'PAID' || order.payment_info?.status === 'SUCCESS') && (
+                        {(order.status === 'PAID' ||
+                          order.payment_info?.status === 'SUCCESS' ||
+                          order.payment_info?.status === 'CASH_COLLECTED') && (
                           <Button
                             variant="secondary"
                             size="sm"

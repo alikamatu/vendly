@@ -43,6 +43,8 @@ export interface User {
     delivery_free?: boolean;
     delivery_bands?: { up_to_km: number; fee: number }[];
     has_location?: boolean;
+    latitude?: number | null;
+    longitude?: number | null;
     avg_delivery_time: string | null;
     bank_name: string | null;
     bank_code: string | null;

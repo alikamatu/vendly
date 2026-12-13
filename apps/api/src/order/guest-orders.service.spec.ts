@@ -65,7 +65,11 @@ describe('GuestOrdersService — Tracking & OTP-Gated Escrow Actions (T5.3)', ()
       },
     };
     paymentsMock = {
-      releaseEscrowForOrder: jest.fn().mockResolvedValue(undefined),
+      releaseEscrowForOrder: jest.fn().mockResolvedValue({
+        outcome: 'RELEASED',
+        orderId,
+        payout: { id: 'payout-1', reference: 'PAYOUT_TXN_1' },
+      }),
     };
     notificationsMock = { create: jest.fn().mockResolvedValue({}) };
     eventsMock = { emit: jest.fn() };
@@ -151,7 +155,13 @@ describe('GuestOrdersService — Tracking & OTP-Gated Escrow Actions (T5.3)', ()
       code: '123456',
       correlationId: orderId,
     });
-    expect(paymentsMock.releaseEscrowForOrder).toHaveBeenCalledWith(orderId);
+    expect(paymentsMock.releaseEscrowForOrder).toHaveBeenCalledWith(
+      orderId,
+      expect.objectContaining({
+        releaseReason: 'BUYER_CONFIRMED',
+        completeOrder: true,
+      }),
+    );
     expect(res.status).toBe('COMPLETED');
   });
 

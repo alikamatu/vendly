@@ -381,6 +381,7 @@ export class AdminReturnService {
       reason?: string;
       admin_note?: string;
       admin_notes?: string;
+      idempotencyKey?: string;
     },
     actor: Actor,
   ) {
@@ -404,27 +405,63 @@ export class AdminReturnService {
       'Dispute resolved in favor of buyer'
     ).trim();
 
-    await this.paymentsService.refundTransaction({
+    const refundResult = await this.paymentsService.refundTransaction({
       orderId: existing.order_id,
       amount: body.amount,
       reason: body.reason || note,
       customerNote: note,
       merchantNote: note,
+      idempotencyKey: body.idempotencyKey,
       actor,
     });
 
+    if (refundResult.success) {
+      const updated = await this.prisma.returnRequest.update({
+        where: { id },
+        data: {
+          status: 'REFUNDED',
+          admin_notes: note,
+        },
+        include: RETURN_INCLUDE,
+      });
+
+      return {
+        success: true,
+        status: 'REFUNDED',
+        pendingReconciliation: false,
+        message: 'Buyer refunded and dispute resolved',
+        refund: refundResult.refund,
+        returnRequest: this.serialize(updated),
+      };
+    }
+
+    // Refund is PENDING or PROCESSING (awaiting Paystack settlement/reconciliation).
+    // Keep the dispute open in APPROVED state; finalization will mark it REFUNDED once confirmed.
+    const pendingStatus =
+      existing.status === 'ESCALATED' ? 'ESCALATED' : 'APPROVED';
     const updated = await this.prisma.returnRequest.update({
       where: { id },
       data: {
-        status: 'REFUNDED',
+        status: pendingStatus,
         admin_notes: note,
+        ...(refundResult.refund?.reference
+          ? { refund_ref: refundResult.refund.reference }
+          : {}),
+        ...(refundResult.refund?.amount != null
+          ? { refund_amount: refundResult.refund.amount }
+          : {}),
       },
       include: RETURN_INCLUDE,
     });
 
     return {
-      success: true,
-      message: 'Buyer refunded and dispute resolved',
+      success: false,
+      status: refundResult.status,
+      pendingReconciliation: true,
+      message:
+        refundResult.message ||
+        'Refund is awaiting payment provider confirmation before the dispute is resolved.',
+      refund: refundResult.refund,
       returnRequest: this.serialize(updated),
     };
   }

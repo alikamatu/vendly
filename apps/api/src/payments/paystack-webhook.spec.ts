@@ -62,24 +62,50 @@ describe('Paystack Webhook Handler (T3.1)', () => {
   };
 
   beforeEach(() => {
+    const txRow: Record<string, unknown> = {
+      id: 'txn-guest-1',
+      order_id: 'order-guest-1',
+      reference: 'GPAY_REF_1',
+      amount: new Prisma.Decimal('150.00'),
+      status: 'PENDING',
+      provider: 'PAYSTACK',
+      custody: 'PLATFORM_ESCROW',
+      provider_ref: null,
+      verified_at: null,
+      verified_amount: null,
+      verified_currency: null,
+    };
     repoMock = {
       createPaymentLog: jest.fn().mockResolvedValue({ id: 'log-1' }),
       findGuestPaymentByReference: jest.fn().mockResolvedValue(null),
       updateGuestPayment: jest.fn().mockResolvedValue({}),
-      findTransactionByReference: jest.fn().mockResolvedValue({
-        id: 'txn-guest-1',
-        order_id: 'order-guest-1',
-        reference: 'GPAY_REF_1',
-        amount: new Prisma.Decimal('150.00'),
-        status: 'PENDING',
-      }),
+      findTransactionByReference: jest
+        .fn()
+        .mockImplementation(async () => ({ ...txRow })),
       findPromotionPaymentByReference: jest.fn().mockResolvedValue(null),
-      updateTransactionStatus: jest.fn().mockResolvedValue({}),
+      updateTransactionStatus: jest
+        .fn()
+        .mockImplementation(
+          async (
+            _id: string,
+            status: string,
+            providerRef?: string,
+            verification?: Record<string, unknown>,
+          ) => {
+            txRow.status = status;
+            if (providerRef) txRow.provider_ref = providerRef;
+            if (verification) Object.assign(txRow, verification);
+            return { ...txRow };
+          },
+        ),
       updateOrderStatus: jest.fn().mockResolvedValue({}),
       finalizeOrderInventory: jest.fn().mockResolvedValue({}),
       findSellerByOrder: jest.fn().mockResolvedValue('seller-1'),
       createLedgerEntry: jest.fn().mockResolvedValue({}),
       upsertVendorBalanceSnapshot: jest.fn().mockResolvedValue({}),
+      postLedgerEntriesAndApplyBalance: jest
+        .fn()
+        .mockResolvedValue({ applied: true, snapshot: {} }),
       findOrderWithDetails: jest.fn().mockResolvedValue({
         id: 'order-guest-1',
         buyer_id: null,
@@ -165,6 +191,7 @@ describe('Paystack Webhook Handler (T3.1)', () => {
     expect(res).toEqual({ received: true, duplicate: true });
     expect(repoMock.updateGuestPayment).not.toHaveBeenCalled();
     expect(repoMock.createLedgerEntry).not.toHaveBeenCalled();
+    expect(repoMock.postLedgerEntriesAndApplyBalance).not.toHaveBeenCalled();
   });
 
   it('rejects amount mismatch without marking paid or creating escrow', async () => {
@@ -181,6 +208,7 @@ describe('Paystack Webhook Handler (T3.1)', () => {
 
     expect(repoMock.updateGuestPayment).not.toHaveBeenCalled();
     expect(repoMock.createLedgerEntry).not.toHaveBeenCalled();
+    expect(repoMock.postLedgerEntriesAndApplyBalance).not.toHaveBeenCalled();
     expect(stockHoldsMock.convertForOrder).not.toHaveBeenCalled();
   });
 
@@ -212,10 +240,23 @@ describe('Paystack Webhook Handler (T3.1)', () => {
     expect(stockHoldsMock.convertForOrder).toHaveBeenCalledWith(
       'order-guest-1',
     );
-    // Escrow ledger + pending balance updated identically to signed-in orders
-    expect(repoMock.createLedgerEntry).toHaveBeenCalledTimes(2);
-    expect(repoMock.upsertVendorBalanceSnapshot).toHaveBeenCalledWith(
-      expect.objectContaining({ sellerId: 'seller-1' }),
+    // Escrow ledger + pending balance updated atomically identically to signed-in orders
+    expect(repoMock.postLedgerEntriesAndApplyBalance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entries: expect.arrayContaining([
+          expect.objectContaining({
+            seller_id: 'seller-1',
+            type: 'CREDIT',
+            source_type: 'ORDER',
+          }),
+          expect.objectContaining({
+            seller_id: 'seller-1',
+            type: 'DEBIT',
+            source_type: 'FEE',
+          }),
+        ]),
+        balanceDelta: expect.objectContaining({ sellerId: 'seller-1' }),
+      }),
     );
     // Receipt SMS sent to buyer
     expect(smsMock.sendSms).toHaveBeenCalledWith(
@@ -243,6 +284,7 @@ describe('Paystack Webhook Handler (T3.1)', () => {
     const res = await service.handleWebhook(payload, signature, raw);
     expect(res).toEqual({ received: true });
     expect(repoMock.createLedgerEntry).not.toHaveBeenCalled();
+    expect(repoMock.postLedgerEntriesAndApplyBalance).not.toHaveBeenCalled();
   });
 
   it('handles charge.failed by marking payment failed, cancelling order, and releasing stock holds', async () => {

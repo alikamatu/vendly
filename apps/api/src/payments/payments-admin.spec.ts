@@ -36,6 +36,26 @@ describe('PaymentsService Super Admin Financial Controls', () => {
         total_earned: 600,
         total_withdrawn: 0,
       })),
+      postLedgerEntriesAndApplyBalance: jest.fn(async () => ({
+        applied: true,
+        snapshot: {
+          available_balance: 500,
+          pending_balance: 100,
+          total_earned: 600,
+          total_withdrawn: 0,
+        },
+      })),
+      releasePendingBalanceAtomically: jest.fn(
+        async (input: { requestedAmount?: number }) => ({
+          releasedAmount: input.requestedAmount ?? 150,
+          snapshot: {
+            available_balance: 300,
+            pending_balance: 50,
+            total_earned: 600,
+            total_withdrawn: 0,
+          },
+        }),
+      ),
       listVendorWallets: jest.fn(async () => ({
         items: [
           {
@@ -118,14 +138,20 @@ describe('PaymentsService Super Admin Financial Controls', () => {
     );
 
     expect(res.success).toBe(true);
-    expect(paymentsRepository.createLedgerEntry).toHaveBeenCalledWith(
+    expect(
+      paymentsRepository.postLedgerEntriesAndApplyBalance,
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
-        seller_id: 'seller-1',
-        type: 'CREDIT',
-        source_type: 'ADJUSTMENT',
+        entries: [
+          expect.objectContaining({
+            seller_id: 'seller-1',
+            type: 'CREDIT',
+            source_type: 'ADJUSTMENT',
+          }),
+        ],
+        balanceDelta: expect.objectContaining({ sellerId: 'seller-1' }),
       }),
     );
-    expect(paymentsRepository.upsertVendorBalanceSnapshot).toHaveBeenCalled();
     expect(notifications.create).toHaveBeenCalledTimes(1);
     expect(auditLogs.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'wallet.admin_adjust' }),
@@ -142,7 +168,14 @@ describe('PaymentsService Super Admin Financial Controls', () => {
 
     expect(res.success).toBe(true);
     expect(res.released_amount).toBe(100);
-    expect(paymentsRepository.upsertVendorBalanceSnapshot).toHaveBeenCalled();
+    expect(
+      paymentsRepository.releasePendingBalanceAtomically,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sellerId: 'seller-1',
+        requestedAmount: 100,
+      }),
+    );
     expect(auditLogs.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'wallet.admin_release_pending' }),
     );
