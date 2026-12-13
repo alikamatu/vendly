@@ -8,11 +8,11 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
 import Alert from '@/components/ui/Alert';
-import UseCurrentLocation from '@/components/location/UseCurrentLocation';
-import AddressAutocomplete, {
-  DeliveryReachNote,
-  useDeliveryReach,
-} from '@/components/location/AddressAutocomplete';
+import { DeliveryReachNote, useDeliveryReach } from '@/components/location/AddressAutocomplete';
+import OpenStreetMapLocationPicker, {
+  EMPTY_SYNCED_LOCATION,
+  type SyncedLocationValue,
+} from '@/components/location/OpenStreetMapLocationPicker';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
 import type { DeliveryBand } from '@/lib/api/store';
 import { detectNetworkDefault, normalizeGhPhone, type GhMobileNetwork } from '@/lib/utils/gh-phone';
@@ -40,6 +40,10 @@ interface GuestDraft {
   name: string;
   deliveryMethod: 'PICKUP' | 'DELIVERY';
   deliveryLocation: string;
+  deliveryCity?: string;
+  deliveryRegion?: string;
+  buyerLatitude?: number | null;
+  buyerLongitude?: number | null;
   deliveryNotes: string;
   email: string;
 }
@@ -141,6 +145,8 @@ export default function GuestCheckoutForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => makeIdempotencyKey());
   const [buyerPoint, setBuyerPoint] = useState<DevicePoint | null>(null);
+  const [deliveryMapLocation, setDeliveryMapLocation] =
+    useState<SyncedLocationValue>(EMPTY_SYNCED_LOCATION);
 
   const { reach, checking } = useDeliveryReach(
     draft.deliveryMethod === 'DELIVERY' ? group.storeLink : null,
@@ -168,17 +174,40 @@ export default function GuestCheckoutForm({
             : fulfillmentMode === 'DELIVERY_ONLY'
               ? 'DELIVERY'
               : parsed.deliveryMethod || defaultDeliveryMethod;
+        const nextLocation =
+          nextMethod === 'PICKUP'
+            ? 'Store Pickup'
+            : (parsed.deliveryLocation ?? '') === 'Store Pickup'
+              ? ''
+              : (parsed.deliveryLocation ?? '');
         setDraft((prev) => ({
           ...prev,
           ...parsed,
           deliveryMethod: nextMethod,
-          deliveryLocation:
-            nextMethod === 'PICKUP'
-              ? 'Store Pickup'
-              : (parsed.deliveryLocation ?? prev.deliveryLocation) === 'Store Pickup'
-                ? ''
-                : (parsed.deliveryLocation ?? prev.deliveryLocation),
+          deliveryLocation: nextLocation,
         }));
+        const lat =
+          typeof parsed.buyerLatitude === 'number' && Number.isFinite(parsed.buyerLatitude)
+            ? parsed.buyerLatitude
+            : null;
+        const lng =
+          typeof parsed.buyerLongitude === 'number' && Number.isFinite(parsed.buyerLongitude)
+            ? parsed.buyerLongitude
+            : null;
+        if (lat != null && lng != null) {
+          setBuyerPoint({ latitude: lat, longitude: lng });
+        }
+        if (lat != null || lng != null || nextLocation) {
+          setDeliveryMapLocation({
+            latitude: lat,
+            longitude: lng,
+            location_id: '',
+            region: parsed.deliveryRegion || '',
+            city: parsed.deliveryCity || '',
+            address: nextMethod === 'PICKUP' ? '' : nextLocation,
+            area: '',
+          });
+        }
       } else {
         setDraft((prev) => {
           const nextMethod: 'PICKUP' | 'DELIVERY' =
@@ -713,43 +742,41 @@ export default function GuestCheckoutForm({
             </div>
           )}
 
-          {draft.deliveryMethod === 'DELIVERY' && storeDeliversNearby(serviceArea) && (
-            <div className="space-y-1.5">
-              <UseCurrentLocation saved={buyerPoint != null} onPoint={setBuyerPoint} />
-              <p className="text-muted-foreground text-[11px]">
-                Or search the address below. Pickup does not need a location.
-              </p>
-            </div>
-          )}
-
           {draft.deliveryMethod === 'DELIVERY' && (
-            <>
-              <AddressAutocomplete
-                label="Delivery Address / Landmark"
-                placeholder="Start typing a street, area, or landmark"
-                value={draft.deliveryLocation}
-                onValueChange={(text) => {
-                  setBuyerPoint(null);
+            <div className="space-y-2">
+              <OpenStreetMapLocationPicker
+                value={deliveryMapLocation}
+                onChange={(next) => {
+                  setDeliveryMapLocation(next);
+                  const hasPin = next.latitude != null && next.longitude != null;
+                  setBuyerPoint(
+                    hasPin ? { latitude: next.latitude!, longitude: next.longitude! } : null,
+                  );
+                  const label = (
+                    next.address || [next.city, next.region].filter(Boolean).join(', ')
+                  ).slice(0, 200);
                   setDraft((prev) => ({
                     ...prev,
-                    deliveryLocation: text.slice(0, 200),
+                    deliveryLocation: label,
+                    deliveryCity: next.city,
+                    deliveryRegion: next.region,
+                    buyerLatitude: next.latitude,
+                    buyerLongitude: next.longitude,
                   }));
                 }}
-                onPlace={(place) => {
-                  setBuyerPoint({ latitude: place.latitude, longitude: place.longitude });
-                  setDraft((prev) => ({
-                    ...prev,
-                    deliveryLocation: place.label.slice(0, 200),
-                  }));
-                }}
+                disabled={submitting}
+                label="Delivery Location"
+                helperText="Search places in Ghana, use your GPS, or tap/drag the pin on the map (switch to Satellite to pinpoint your exact building)."
+                mapHeightClassName="h-56 sm:h-60"
+                showLandmarkOption={false}
                 error={
                   draft.deliveryLocation.trim().length > 0 && !locationValid
-                    ? 'Please enter a delivery address or landmark'
+                    ? 'Please pick a delivery location on the map'
                     : undefined
                 }
               />
               <DeliveryReachNote reach={reach} checking={checking} />
-            </>
+            </div>
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

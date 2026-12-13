@@ -37,11 +37,11 @@ import {
 import { toast } from 'sonner';
 import Alert from '@/components/ui/Alert';
 import { isOwnStore } from '@/lib/utils/ownership';
-import UseCurrentLocation from '@/components/location/UseCurrentLocation';
-import AddressAutocomplete, {
-  DeliveryReachNote,
-  useDeliveryReach,
-} from '@/components/location/AddressAutocomplete';
+import { DeliveryReachNote, useDeliveryReach } from '@/components/location/AddressAutocomplete';
+import OpenStreetMapLocationPicker, {
+  EMPTY_SYNCED_LOCATION,
+  type SyncedLocationValue,
+} from '@/components/location/OpenStreetMapLocationPicker';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 
@@ -222,6 +222,8 @@ export default function QuickCheckoutModal({
 
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [buyerPoint, setBuyerPoint] = useState<DevicePoint | null>(null);
+  const [deliveryMapLocation, setDeliveryMapLocation] =
+    useState<SyncedLocationValue>(EMPTY_SYNCED_LOCATION);
   const { reach, checking } = useDeliveryReach(
     deliveryMethod === 'DELIVERY' ? product.seller?.store_link : null,
     buyerPoint,
@@ -306,12 +308,25 @@ export default function QuickCheckoutModal({
         setSavedAddresses(addresses);
         if (addresses.length > 0) {
           const defaultAddr = addresses.find((a) => a.is_default) || addresses[0];
+          const lat = defaultAddr.latitude != null ? Number(defaultAddr.latitude) : null;
+          const lng = defaultAddr.longitude != null ? Number(defaultAddr.longitude) : null;
+          const formatted = `${defaultAddr.street}, ${defaultAddr.city}${defaultAddr.region ? `, ${defaultAddr.region}` : ''}`;
           setSelectedAddressId(defaultAddr.id);
           setCustomerName(defaultAddr.name);
           setCustomerPhone(sanitizePhoneNumber(defaultAddr.phone));
-          setDeliveryLocation(
-            `${defaultAddr.street}, ${defaultAddr.city}${defaultAddr.region ? `, ${defaultAddr.region}` : ''}`,
-          );
+          setDeliveryLocation(formatted);
+          if (lat != null && lng != null) {
+            setBuyerPoint({ latitude: lat, longitude: lng });
+          }
+          setDeliveryMapLocation({
+            latitude: lat,
+            longitude: lng,
+            location_id: '',
+            region: defaultAddr.region || '',
+            city: defaultAddr.city || '',
+            address: formatted,
+            area: '',
+          });
         }
       })
       .catch(() => {});
@@ -322,19 +337,40 @@ export default function QuickCheckoutModal({
     if (addrId === 'new') {
       setBuyerPoint(null);
       setDeliveryLocation('');
+      setDeliveryMapLocation(EMPTY_SYNCED_LOCATION);
     } else {
       const addr = savedAddresses.find((a) => a.id === addrId);
       if (addr) {
-        if (addr.latitude != null && addr.longitude != null) {
-          setBuyerPoint({ latitude: Number(addr.latitude), longitude: Number(addr.longitude) });
+        const lat = addr.latitude != null ? Number(addr.latitude) : null;
+        const lng = addr.longitude != null ? Number(addr.longitude) : null;
+        const formatted = `${addr.street}, ${addr.city}${addr.region ? `, ${addr.region}` : ''}`;
+        if (lat != null && lng != null) {
+          setBuyerPoint({ latitude: lat, longitude: lng });
         } else {
           setBuyerPoint(null);
         }
+        setDeliveryMapLocation({
+          latitude: lat,
+          longitude: lng,
+          location_id: '',
+          region: addr.region || '',
+          city: addr.city || '',
+          address: formatted,
+          area: '',
+        });
         setCustomerName(addr.name);
         setCustomerPhone(sanitizePhoneNumber(addr.phone));
-        setDeliveryLocation(`${addr.street}, ${addr.city}${addr.region ? `, ${addr.region}` : ''}`);
+        setDeliveryLocation(formatted);
       }
     }
+  };
+
+  const handleMapLocationChange = (next: SyncedLocationValue) => {
+    setDeliveryMapLocation(next);
+    const hasPin = next.latitude != null && next.longitude != null;
+    setBuyerPoint(hasPin ? { latitude: next.latitude!, longitude: next.longitude! } : null);
+    setSelectedAddressId('new');
+    setDeliveryLocation(next.address || [next.city, next.region].filter(Boolean).join(', '));
   };
 
   useEffect(() => {
@@ -441,7 +477,7 @@ export default function QuickCheckoutModal({
       !buyerPoint &&
       !selectedAddress?.has_location
     ) {
-      setError('Choose a delivery address from the suggestions, or share your current location.');
+      setError('Please pin your delivery location on the map or use your current location.');
       return;
     }
     if (deliveryMethod === 'DELIVERY' && reach && !reach.covers) {
@@ -1023,18 +1059,6 @@ export default function QuickCheckoutModal({
 
                 {deliveryMethod === 'DELIVERY' && (
                   <div className="space-y-2.5 pt-1">
-                    {storeDeliversNearby(product.seller?.service_area) && (
-                      <UseCurrentLocation
-                        saved={
-                          buyerPoint != null ||
-                          Boolean(
-                            savedAddresses.find((addr) => addr.id === selectedAddressId)
-                              ?.has_location,
-                          )
-                        }
-                        onPoint={setBuyerPoint}
-                      />
-                    )}
                     {savedAddresses.length > 0 && (
                       <Select
                         label="Saved Address"
@@ -1051,20 +1075,14 @@ export default function QuickCheckoutModal({
                       />
                     )}
 
-                    <AddressAutocomplete
-                      appearance="modal"
-                      label="Delivery Address / Landmark"
-                      value={deliveryLocation}
+                    <OpenStreetMapLocationPicker
+                      value={deliveryMapLocation}
+                      onChange={handleMapLocationChange}
                       disabled={isSubmitting}
-                      placeholder="Start typing a street, area, or landmark"
-                      onValueChange={(text) => {
-                        setBuyerPoint(null);
-                        setDeliveryLocation(text);
-                      }}
-                      onPlace={(place) => {
-                        setBuyerPoint({ latitude: place.latitude, longitude: place.longitude });
-                        setDeliveryLocation(place.label);
-                      }}
+                      compact
+                      showLandmarkOption={false}
+                      label="Delivery Location"
+                      helperText="Search places, use GPS, or tap/drag the pin on the map (Map or Satellite)."
                     />
                     <DeliveryReachNote reach={reach} checking={checking} />
 

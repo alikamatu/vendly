@@ -28,11 +28,11 @@ import { launchPaystackInline } from '@/lib/paystack';
 import PaymentProcessingModal from '@/components/orders/PaymentProcessingModal';
 import { guardPhoneKeyDown, sanitizePhoneNumber, validatePhoneNumber } from '@/lib/utils/phone';
 import clsx from '@/utils/clsx';
-import UseCurrentLocation from '@/components/location/UseCurrentLocation';
-import AddressAutocomplete, {
-  DeliveryReachNote,
-  useDeliveryReach,
-} from '@/components/location/AddressAutocomplete';
+import { DeliveryReachNote, useDeliveryReach } from '@/components/location/AddressAutocomplete';
+import OpenStreetMapLocationPicker, {
+  EMPTY_SYNCED_LOCATION,
+  type SyncedLocationValue,
+} from '@/components/location/OpenStreetMapLocationPicker';
 import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-location';
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 import { isGuestCheckoutEnabled } from '@/lib/feature-flags';
@@ -87,6 +87,8 @@ export default function CheckoutPage() {
     bands: DeliveryBand[];
   }>({ free: false, bands: [] });
   const [buyerPoint, setBuyerPoint] = useState<DevicePoint | null>(null);
+  const [deliveryMapLocation, setDeliveryMapLocation] =
+    useState<SyncedLocationValue>(EMPTY_SYNCED_LOCATION);
   const { reach, checking } = useDeliveryReach(
     formData.deliveryMethod === 'DELIVERY' ? storeLink : null,
     buyerPoint,
@@ -262,6 +264,7 @@ export default function CheckoutPage() {
       setSelectedAddressId(id);
       if (id === 'new') {
         setBuyerPoint(null);
+        setDeliveryMapLocation(EMPTY_SYNCED_LOCATION);
         setFormData((prev) => ({
           ...prev,
           deliveryLocation: '',
@@ -271,24 +274,49 @@ export default function CheckoutPage() {
       } else {
         const addr = addressesList.find((a) => a.id === id);
         if (addr) {
-          if (addr.latitude != null && addr.longitude != null) {
-            setBuyerPoint({ latitude: Number(addr.latitude), longitude: Number(addr.longitude) });
+          const lat = addr.latitude != null ? Number(addr.latitude) : null;
+          const lng = addr.longitude != null ? Number(addr.longitude) : null;
+          const formatted = `${addr.street}, ${addr.city}${addr.region ? `, ${addr.region}` : ''}`;
+          if (lat != null && lng != null) {
+            setBuyerPoint({ latitude: lat, longitude: lng });
           } else {
             setBuyerPoint(null);
           }
+          setDeliveryMapLocation({
+            latitude: lat,
+            longitude: lng,
+            location_id: '',
+            region: addr.region || '',
+            city: addr.city || '',
+            address: formatted,
+            area: '',
+          });
           setFormData((prev) => ({
             ...prev,
             customerName: addr.name,
             customerPhone: sanitizePhoneNumber(addr.phone),
-            deliveryLocation: `${addr.street}, ${addr.city}${
-              addr.region ? `, ${addr.region}` : ''
-            }`,
+            deliveryLocation: formatted,
           }));
         }
       }
     },
     [savedAddresses, user],
   );
+
+  const handleMapLocationChange = React.useCallback((next: SyncedLocationValue) => {
+    setDeliveryMapLocation(next);
+    const hasPin = next.latitude != null && next.longitude != null;
+    setBuyerPoint(hasPin ? { latitude: next.latitude!, longitude: next.longitude! } : null);
+    const label = sanitizeFreeText(
+      next.address || [next.city, next.region].filter(Boolean).join(', '),
+      180,
+    );
+    setSelectedAddressId('new');
+    setFormData((prev) => ({
+      ...prev,
+      deliveryLocation: label,
+    }));
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -305,12 +333,23 @@ export default function CheckoutPage() {
           if (addresses.length > 0) {
             const defaultAddr = addresses.find((a) => a.is_default) || addresses[0];
             setSelectedAddressId(defaultAddr.id);
-            if (defaultAddr.latitude != null && defaultAddr.longitude != null) {
-              setBuyerPoint({
-                latitude: Number(defaultAddr.latitude),
-                longitude: Number(defaultAddr.longitude),
-              });
+            const lat = defaultAddr.latitude != null ? Number(defaultAddr.latitude) : null;
+            const lng = defaultAddr.longitude != null ? Number(defaultAddr.longitude) : null;
+            const formatted = `${defaultAddr.street}, ${defaultAddr.city}${
+              defaultAddr.region ? `, ${defaultAddr.region}` : ''
+            }`;
+            if (lat != null && lng != null) {
+              setBuyerPoint({ latitude: lat, longitude: lng });
             }
+            setDeliveryMapLocation({
+              latitude: lat,
+              longitude: lng,
+              location_id: '',
+              region: defaultAddr.region || '',
+              city: defaultAddr.city || '',
+              address: formatted,
+              area: '',
+            });
             setFormData((prev) => ({
               ...prev,
               customerName: prev.customerName || defaultAddr.name || '',
@@ -318,9 +357,7 @@ export default function CheckoutPage() {
               deliveryLocation:
                 prev.deliveryLocation && prev.deliveryLocation !== 'Store Pickup'
                   ? prev.deliveryLocation
-                  : `${defaultAddr.street}, ${defaultAddr.city}${
-                      defaultAddr.region ? `, ${defaultAddr.region}` : ''
-                    }`,
+                  : formatted,
             }));
           } else if (user?.full_name) {
             setFormData((prev) => ({
@@ -375,7 +412,7 @@ export default function CheckoutPage() {
       formData.deliveryMethod === 'DELIVERY' && storeDeliversNearby(serviceArea);
     const selectedAddress = savedAddresses.find((addr) => addr.id === selectedAddressId);
     if (nearbyDelivery && !buyerPoint && !selectedAddress?.has_location) {
-      setError('Choose a delivery address from the suggestions, or share your current location.');
+      setError('Please pin your delivery location on the map or use your current location.');
       return;
     }
     if (formData.deliveryMethod === 'DELIVERY' && reach && !reach.covers) {
@@ -810,49 +847,24 @@ export default function CheckoutPage() {
               />
             </div>
 
-            {formData.deliveryMethod === 'DELIVERY' && storeDeliversNearby(serviceArea) && (
-              <div className="space-y-1.5">
-                <UseCurrentLocation
-                  saved={
-                    buyerPoint != null ||
-                    Boolean(
-                      savedAddresses.find((addr) => addr.id === selectedAddressId)?.has_location,
-                    )
-                  }
-                  onPoint={setBuyerPoint}
-                />
-                <p className="text-muted-foreground text-[11px]">
-                  Or search the address below. Pickup does not need a location.
-                </p>
-              </div>
-            )}
-
-            {formData.deliveryMethod === 'DELIVERY' && selectedAddressId === 'new' && (
-              <AddressAutocomplete
-                label="Delivery Address / Landmark"
-                placeholder="Start typing a street, area, or landmark"
-                value={formData.deliveryLocation}
-                onValueChange={(text) => {
-                  setBuyerPoint(null);
-                  setFormData((prev) => ({
-                    ...prev,
-                    deliveryLocation: sanitizeFreeText(text, 180),
-                  }));
-                }}
-                onPlace={(place) => {
-                  setBuyerPoint({ latitude: place.latitude, longitude: place.longitude });
-                  setFormData((prev) => ({
-                    ...prev,
-                    deliveryLocation: sanitizeFreeText(place.label, 180),
-                  }));
-                }}
-                error={
-                  formData.deliveryLocation ? fieldErrors.deliveryLocation || undefined : undefined
-                }
-              />
-            )}
             {formData.deliveryMethod === 'DELIVERY' && (
-              <DeliveryReachNote reach={reach} checking={checking} />
+              <div className="space-y-2">
+                <OpenStreetMapLocationPicker
+                  value={deliveryMapLocation}
+                  onChange={handleMapLocationChange}
+                  disabled={isSubmitting}
+                  label="Delivery Location"
+                  helperText="Search places in Ghana, use your GPS, or tap/drag the pin on the map (switch to Satellite to pinpoint your exact building)."
+                  mapHeightClassName="h-56 sm:h-60"
+                  showLandmarkOption={false}
+                  error={
+                    formData.deliveryLocation
+                      ? fieldErrors.deliveryLocation || undefined
+                      : undefined
+                  }
+                />
+                <DeliveryReachNote reach={reach} checking={checking} />
+              </div>
             )}
 
             <Textarea

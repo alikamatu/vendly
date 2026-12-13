@@ -54,7 +54,11 @@ interface OpenStreetMapLocationPickerProps {
   disabled?: boolean;
   label?: string;
   helperText?: string;
+  searchPlaceholder?: string;
   mapHeightClassName?: string;
+  showLandmarkOption?: boolean;
+  compact?: boolean;
+  error?: string;
 }
 
 export default function OpenStreetMapLocationPicker({
@@ -62,9 +66,14 @@ export default function OpenStreetMapLocationPicker({
   onChange,
   disabled = false,
   label = 'Store Location',
-  helperText = 'Search OpenStreetMap, use your GPS, or tap/drag the pin directly on the map. Your city, region, and coordinates stay automatically synced.',
-  mapHeightClassName = 'h-60 sm:h-64',
+  helperText = 'Search places, use your GPS, or tap/drag the pin directly on the map. Your city, region, and coordinates stay automatically synced.',
+  searchPlaceholder = 'Search street, estate, area, or city in Ghana (e.g. East Legon, Spintex, Adum)',
+  mapHeightClassName,
+  showLandmarkOption = true,
+  compact = false,
+  error,
 }: OpenStreetMapLocationPickerProps) {
+  const resolvedMapHeight = mapHeightClassName ?? (compact ? 'h-44 sm:h-48' : 'h-60 sm:h-64');
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<PlaceHit[]>([]);
@@ -277,18 +286,40 @@ export default function OpenStreetMapLocationPicker({
   };
 
   return (
-    <div className="space-y-3">
-      <div>
-        <label className="text-foreground block text-sm font-medium">{label}</label>
-        {helperText && (
-          <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-muted)]">{helperText}</p>
-        )}
-      </div>
+    <div className={compact ? 'space-y-2.5' : 'space-y-3'}>
+      {(label || helperText) && (
+        <div>
+          {label && (
+            <label
+              className={
+                compact
+                  ? 'text-muted block text-[10px] font-medium uppercase tracking-wider'
+                  : 'text-foreground block text-sm font-medium'
+              }
+            >
+              {label}
+            </label>
+          )}
+          {helperText && (
+            <p
+              className={`mt-0.5 leading-relaxed text-[var(--color-muted)] ${
+                compact ? 'text-[11px]' : 'text-xs'
+              }`}
+            >
+              {helperText}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Unified Search Bar + GPS Button */}
       <div className="flex flex-col gap-2 sm:flex-row">
         <div ref={searchContainerRef} className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]" />
+          <Search
+            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-[var(--color-muted)] ${
+              compact ? 'left-3 h-3.5 w-3.5' : 'left-3.5 h-4 w-4'
+            }`}
+          />
           <input
             type="text"
             value={searchQuery}
@@ -300,8 +331,12 @@ export default function OpenStreetMapLocationPicker({
             onKeyDown={(e) => {
               if (e.key === 'Escape') setDropdownOpen(false);
             }}
-            placeholder="Search street, estate, area, or city in Ghana (e.g. East Legon, Spintex, Adum)"
-            className="bg-[var(--color-foreground)]/[0.03] text-foreground w-full rounded-xl border border-[var(--color-border)] py-2.5 pl-10 pr-9 text-sm transition-colors placeholder:text-[var(--color-muted)] focus:border-[var(--color-foreground)] focus:outline-none disabled:opacity-60"
+            placeholder={searchPlaceholder}
+            className={`text-foreground w-full rounded-xl border border-[var(--color-border)] transition-colors placeholder:text-[var(--color-muted)] focus:border-[var(--color-foreground)] focus:outline-none disabled:opacity-60 ${
+              compact
+                ? 'bg-[var(--color-background)] py-2 pl-9 pr-8 text-xs'
+                : 'bg-[var(--color-foreground)]/[0.03] py-2.5 pl-10 pr-9 text-sm'
+            }`}
           />
           {searching ? (
             <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--color-muted)]" />
@@ -369,24 +404,28 @@ export default function OpenStreetMapLocationPicker({
           type="button"
           disabled={disabled || locatingGps}
           onClick={() => void handleUseCurrentLocation()}
-          className="bg-[var(--color-foreground)]/[0.04] hover:bg-[var(--color-foreground)]/[0.08] text-foreground inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[var(--color-border)] px-4 py-2.5 text-xs font-semibold transition-colors disabled:opacity-50"
+          className={`bg-[var(--color-foreground)]/[0.04] hover:bg-[var(--color-foreground)]/[0.08] text-foreground inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--color-border)] font-semibold transition-colors disabled:opacity-50 ${
+            compact ? 'px-3 py-2 text-[11px]' : 'px-4 py-2.5 text-xs'
+          }`}
         >
           {locatingGps ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <LocateFixed className="h-3.5 w-3.5" />
           )}
-          <span>{locatingGps ? 'Locating...' : 'Use current location'}</span>
+          <span>
+            {locatingGps ? 'Locating...' : compact ? 'My location' : 'Use current location'}
+          </span>
         </button>
       </div>
 
-      {/* Integrated Interactive OpenStreetMap */}
+      {/* Integrated Interactive Map (OpenMapTiles / Satellite) */}
       <div className="relative overflow-hidden rounded-2xl border border-[var(--color-border)]">
         <LeafletMapCanvas
           point={pinPoint}
           onPinChange={handleMapPinChange}
           disabled={disabled}
-          heightClassName={mapHeightClassName}
+          heightClassName={resolvedMapHeight}
         />
 
         {/* Subtle instructional / resolving overlay */}
@@ -420,7 +459,7 @@ export default function OpenStreetMapLocationPicker({
               <p className="text-foreground break-words text-xs font-semibold">
                 {value.address ||
                   [value.city, value.region].filter(Boolean).join(', ') ||
-                  'Pinned on OpenStreetMap'}
+                  'Pinned on map'}
               </p>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-muted)]">
                 {(value.city || value.region) && (
@@ -457,53 +496,57 @@ export default function OpenStreetMapLocationPicker({
         </div>
       )}
 
+      {error && <p className="text-[11px] font-medium text-red-500">{error}</p>}
+
       {/* Optional Landmark / Directions Note (User Chooses to Display & Use) */}
-      <div>
-        {!showLandmarkInput ? (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => setShowLandmarkInput(true)}
-            className="hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-muted)] transition-colors disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add landmark or directions (optional)</span>
-          </button>
-        ) : (
-          <div className="bg-[var(--color-foreground)]/[0.02] space-y-2 rounded-xl border border-[var(--color-border)] p-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-foreground text-xs font-medium">
-                Landmark or directions{' '}
-                <span className="font-normal text-[var(--color-muted)]">(optional)</span>
-              </label>
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => {
-                  onChange({ ...value, area: '' });
-                  setShowLandmarkInput(false);
-                }}
-                className="hover:text-foreground text-[11px] text-[var(--color-muted)] transition-colors"
-              >
-                Remove
-              </button>
-            </div>
-            <input
-              type="text"
-              value={value.area}
+      {showLandmarkOption && (
+        <div>
+          {!showLandmarkInput ? (
+            <button
+              type="button"
               disabled={disabled}
-              maxLength={160}
-              onChange={(e) => onChange({ ...value, area: e.target.value })}
-              placeholder="e.g. Blue kiosk opposite Shell station, East Legon"
-              className="text-foreground w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3.5 py-2 text-sm transition-colors placeholder:text-[var(--color-muted)] focus:border-[var(--color-foreground)] focus:outline-none disabled:opacity-60"
-            />
-            <p className="text-[11px] text-[var(--color-muted)]">
-              Helpful for buyers and riders finding your exact entrance. Does not change your map
-              pin.
-            </p>
-          </div>
-        )}
-      </div>
+              onClick={() => setShowLandmarkInput(true)}
+              className="hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-muted)] transition-colors disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add landmark or directions (optional)</span>
+            </button>
+          ) : (
+            <div className="bg-[var(--color-foreground)]/[0.02] space-y-2 rounded-xl border border-[var(--color-border)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-foreground text-xs font-medium">
+                  Landmark or directions{' '}
+                  <span className="font-normal text-[var(--color-muted)]">(optional)</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    onChange({ ...value, area: '' });
+                    setShowLandmarkInput(false);
+                  }}
+                  className="hover:text-foreground text-[11px] text-[var(--color-muted)] transition-colors"
+                >
+                  Remove
+                </button>
+              </div>
+              <input
+                type="text"
+                value={value.area}
+                disabled={disabled}
+                maxLength={160}
+                onChange={(e) => onChange({ ...value, area: e.target.value })}
+                placeholder="e.g. Blue kiosk opposite Shell station, East Legon"
+                className="text-foreground w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3.5 py-2 text-sm transition-colors placeholder:text-[var(--color-muted)] focus:border-[var(--color-foreground)] focus:outline-none disabled:opacity-60"
+              />
+              <p className="text-[11px] text-[var(--color-muted)]">
+                Helpful for buyers and riders finding your exact entrance. Does not change your map
+                pin.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
