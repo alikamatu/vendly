@@ -22,13 +22,28 @@ export interface SellerProfileSummary {
   whatsapp_number?: string | null;
   location?: string | null;
   area?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  structured_location?: {
+    id: string;
+    region: string;
+    city: string;
+  } | null;
   business_hours?: string | null;
   delivery_policies?: string | null;
+  social_links?: Record<string, string> | null;
+  accepted_payment_methods?: string[];
+  fulfillment_mode?: 'PICKUP_ONLY' | 'DELIVERY_ONLY' | 'BOTH' | null;
+  delivery_free?: boolean;
+  delivery_bands?: Array<{ up_to_km: number; fee: number }>;
   bank_name?: string | null;
   bank_code?: string | null;
   account_number?: string | null;
   paystack_subaccount_code?: string | null;
   onboarding_completed?: boolean;
+  store_profile_completed?: boolean;
+  location_set?: boolean;
+  payment_setup_completed?: boolean;
   is_seller_verified?: boolean;
   is_shop_open?: boolean;
   shop_closed_message?: string | null;
@@ -41,6 +56,8 @@ export interface SellerProfileSummary {
   rating_count?: number;
   products_count?: number;
   reports_count?: number;
+  created_at?: string;
+  updated_at?: string;
   balance_snapshot?: VendorBalanceInfo | null;
 }
 
@@ -81,6 +98,8 @@ export interface VendlyUser {
     street: string;
     city: string;
     region?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
     is_default: boolean;
   }>;
   admin_approvals?: Array<{
@@ -119,6 +138,10 @@ export interface AdminStoreSummary {
   account_number?: string | null;
   paystack_subaccount_code?: string | null;
   onboarding_completed: boolean;
+  is_seller_verified?: boolean;
+  is_shop_open?: boolean;
+  shop_closed_message?: string | null;
+  shop_reopens_at?: string | null;
   payment_timing?: string | null;
   service_area?: string | null;
   avg_delivery_time?: string | null;
@@ -142,23 +165,67 @@ export interface AdminUserDetail {
     recentOrders: Array<{
       id: string;
       product: string;
+      thumbnail?: string | null;
+      quantity?: number;
       amount: number;
       date: string;
       status: string;
+      delivery_method?: string | null;
+      delivery_location?: string | null;
+      payment_status?: string | null;
+      payment_provider?: string | null;
+      buyer_id?: string | null;
+      buyer_name?: string | null;
+      buyer_avatar_url?: string | null;
     }>;
   } | null;
   buyerStats: {
     totalOrders: number;
     totalSpent: number;
+    favoritesCount?: number;
+    reviewsWrittenCount?: number;
+    returnRequestsCount?: number;
     recentOrders: Array<{
       id: string;
       total_amount: number;
+      delivery_fee?: number;
       status: string;
       delivery_method?: string | null;
+      delivery_location?: string | null;
+      payment_status?: string | null;
+      payment_provider?: string | null;
       created_at: string;
+      thumbnail?: string | null;
+      seller_user_id?: string | null;
+      seller_store_name?: string | null;
+      seller_store_link?: string | null;
+      seller_logo_url?: string | null;
       items_summary: string;
     }>;
   };
+  reviewsWritten?: Array<{
+    id: string;
+    rating: number;
+    title?: string | null;
+    body?: string | null;
+    status: string;
+    created_at: string;
+    product_title: string;
+    product_image?: string | null;
+    seller_user_id?: string | null;
+    store_name?: string | null;
+    store_link?: string | null;
+    store_logo_url?: string | null;
+  }>;
+  returnRequests?: Array<{
+    id: string;
+    order_id: string;
+    reason: string;
+    description: string;
+    status: string;
+    refund_amount?: number | null;
+    created_at: string;
+  }>;
   products: Array<{
     id: string;
     title: string;
@@ -170,6 +237,54 @@ export interface AdminUserDetail {
     views_count: number;
     image_urls: string[];
     created_at: string;
+  }>;
+  payouts?: Array<{
+    id: string;
+    reference: string;
+    amount: number;
+    currency: string;
+    mode: string;
+    status: string;
+    provider: string;
+    provider_ref?: string | null;
+    failure_reason?: string | null;
+    processed_at?: string | null;
+    created_at: string;
+  }>;
+  ledgerEntries?: Array<{
+    id: string;
+    reference: string;
+    type: string;
+    source_type: string;
+    amount: number;
+    currency: string;
+    description?: string | null;
+    created_at: string;
+  }>;
+  reviewsReceived?: Array<{
+    id: string;
+    rating: number;
+    title?: string | null;
+    body?: string | null;
+    status: string;
+    seller_reply?: string | null;
+    created_at: string;
+    product_title: string;
+    buyer_id?: string | null;
+    buyer_name: string;
+    buyer_avatar_url?: string | null;
+  }>;
+  sellerReturns?: Array<{
+    id: string;
+    order_id: string;
+    reason: string;
+    description: string;
+    status: string;
+    refund_amount?: number | null;
+    created_at: string;
+    buyer_id?: string | null;
+    buyer_name: string;
+    buyer_avatar_url?: string | null;
   }>;
   reportsFiled: Array<{
     id: string;

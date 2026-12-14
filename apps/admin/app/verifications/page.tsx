@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   ShieldCheck,
   Search,
@@ -173,10 +174,21 @@ export default function VerificationsPage() {
               {filteredRequests.map((req) => (
                 <TableRow key={req.id}>
                   <TableCell>
-                    <p className="text-foreground font-medium">
-                      {req.user?.full_name || 'Anonymous'}
-                    </p>
-                    <p className="text-muted-foreground text-[11px]">{req.user?.email}</p>
+                    {req.user?.id ? (
+                      <Link href={`/users/${req.user.id}`} className="group block">
+                        <p className="text-foreground group-hover:text-brand font-medium transition-colors">
+                          {req.user?.full_name || 'Anonymous'}
+                        </p>
+                        <p className="text-muted-foreground text-[11px]">{req.user?.email}</p>
+                      </Link>
+                    ) : (
+                      <>
+                        <p className="text-foreground font-medium">
+                          {req.user?.full_name || 'Anonymous'}
+                        </p>
+                        <p className="text-muted-foreground text-[11px]">{req.user?.email}</p>
+                      </>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="text-foreground flex items-center gap-1.5 text-xs">

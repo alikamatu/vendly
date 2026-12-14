@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Users,
   Store,
@@ -36,7 +37,6 @@ import { dateShort, formatCurrency } from '@/lib/format';
 import { ROLE_BADGE_COLORS } from '@/lib/constants';
 import { useVendlyUsers } from '@/hooks/use-users';
 import { useToast } from '@/contexts/ToastContext';
-import { UserControlModal } from '@/components/users/UserControlModal';
 
 const STOREFRONT_BASE_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://verndly.com';
 
@@ -73,9 +73,6 @@ export default function UsersManagementPage() {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [page, setPage] = useState(1);
 
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-
   const refreshActiveView = useCallback(async () => {
     if (view === 'users') {
       await fetchUsers({
@@ -108,11 +105,6 @@ export default function UsersManagementPage() {
       void fetchUsers({ page: 1, limit: 1 });
     }
   }, [summary, fetchUsers]);
-
-  const handleOpenControl = (userId: string) => {
-    setSelectedUserId(userId);
-    setModalOpen(true);
-  };
 
   const handleExportCsv = () => {
     let header: string[] = [];
@@ -450,13 +442,22 @@ export default function UsersManagementPage() {
                   return (
                     <TableRow key={u.id}>
                       <TableCell>
-                        <div className="flex items-center gap-2.5">
-                          <div className="bg-muted text-muted-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold uppercase">
-                            {u.full_name?.charAt(0) || u.email?.charAt(0) || 'U'}
-                          </div>
+                        <Link href={`/users/${u.id}`} className="group flex items-center gap-2.5">
+                          {u.avatar_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={u.avatar_url}
+                              alt={u.full_name || u.email}
+                              className="border-border h-9 w-9 shrink-0 rounded-full border object-cover"
+                            />
+                          ) : (
+                            <div className="bg-muted text-muted-foreground border-border flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-semibold uppercase">
+                              {u.full_name?.charAt(0) || u.email?.charAt(0) || 'U'}
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <p className="text-foreground truncate font-semibold">
+                              <p className="text-foreground group-hover:text-brand truncate font-semibold transition-colors">
                                 {u.full_name || 'Anonymous'}
                               </p>
                               {u.is_verified && (
@@ -471,7 +472,7 @@ export default function UsersManagementPage() {
                               </p>
                             )}
                           </div>
-                        </div>
+                        </Link>
                       </TableCell>
                       <TableCell>
                         <span
@@ -482,28 +483,45 @@ export default function UsersManagementPage() {
                       </TableCell>
                       <TableCell>
                         {u.seller_profile ? (
-                          <div className="min-w-0 max-w-[180px]">
-                            <div className="flex items-center gap-1.5">
-                              <p className="text-foreground truncate text-xs font-semibold">
-                                {u.seller_profile.store_name}
-                              </p>
-                              {u.seller_profile.is_shop_open === false && (
-                                <span
-                                  title={
-                                    u.seller_profile.shop_closed_message ||
-                                    'Seller temporarily closed their shop'
-                                  }
-                                  className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300"
-                                >
-                                  Closed
-                                </span>
+                          <Link
+                            href={`/users/${u.id}?tab=store`}
+                            className="group flex max-w-[200px] items-center gap-2"
+                          >
+                            <div className="bg-muted border-border flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
+                              {u.seller_profile.logo_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={u.seller_profile.logo_url}
+                                  alt={u.seller_profile.store_name}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <Store className="text-muted-foreground h-3.5 w-3.5" />
                               )}
                             </div>
-                            <p className="text-muted-foreground truncate text-[10px]">
-                              @{u.seller_profile.store_link} •{' '}
-                              {u.seller_profile.products_count ?? 0} items
-                            </p>
-                          </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <p className="text-foreground group-hover:text-brand truncate text-xs font-semibold transition-colors">
+                                  {u.seller_profile.store_name}
+                                </p>
+                                {u.seller_profile.is_shop_open === false && (
+                                  <span
+                                    title={
+                                      u.seller_profile.shop_closed_message ||
+                                      'Seller temporarily closed their shop'
+                                    }
+                                    className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300"
+                                  >
+                                    Closed
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-muted-foreground truncate text-[10px]">
+                                @{u.seller_profile.store_link} •{' '}
+                                {u.seller_profile.products_count ?? 0} items
+                              </p>
+                            </div>
+                          </Link>
                         ) : (
                           <span className="text-muted-foreground text-xs">—</span>
                         )}
@@ -547,15 +565,13 @@ export default function UsersManagementPage() {
                         {dateShort(u.created_at)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenControl(u.id)}
-                          className="h-7 gap-1 px-2.5 text-xs"
+                        <Link
+                          href={`/users/${u.id}`}
+                          className="border-border bg-card text-foreground hover:bg-muted/60 inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors"
                         >
                           <Eye className="h-3 w-3" />
-                          Manage
-                        </Button>
+                          View Profile
+                        </Link>
                       </TableCell>
                     </TableRow>
                   );
@@ -600,9 +616,12 @@ export default function UsersManagementPage() {
                       </div>
                       <div className="min-w-0 max-w-[200px]">
                         <div className="flex items-center gap-1.5">
-                          <p className="text-foreground truncate text-xs font-semibold">
+                          <Link
+                            href={`/users/${s.user_id}?tab=store`}
+                            className="text-foreground hover:text-brand truncate text-xs font-semibold transition-colors"
+                          >
                             {s.store_name}
-                          </p>
+                          </Link>
                           <a
                             href={`${STOREFRONT_BASE_URL}/s/${s.store_link}`}
                             target="_blank"
@@ -623,11 +642,33 @@ export default function UsersManagementPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <p className="text-foreground text-xs font-medium">{s.owner?.full_name}</p>
-                    <p className="text-muted-foreground text-[11px]">{s.owner?.email}</p>
-                    {s.whatsapp_number && (
-                      <p className="text-muted-foreground text-[10px]">WA: {s.whatsapp_number}</p>
-                    )}
+                    <Link href={`/users/${s.user_id}`} className="group flex items-center gap-2">
+                      {s.owner?.avatar_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={s.owner.avatar_url}
+                          alt={s.owner.full_name || s.owner.email}
+                          className="border-border h-7 w-7 shrink-0 rounded-full border object-cover"
+                        />
+                      ) : (
+                        <div className="bg-muted text-muted-foreground border-border flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold uppercase">
+                          {s.owner?.full_name?.charAt(0) || s.owner?.email?.charAt(0) || 'S'}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-foreground group-hover:text-brand truncate text-xs font-medium transition-colors">
+                          {s.owner?.full_name}
+                        </p>
+                        <p className="text-muted-foreground truncate text-[11px]">
+                          {s.owner?.email}
+                        </p>
+                        {s.whatsapp_number && (
+                          <p className="text-muted-foreground text-[10px]">
+                            WA: {s.whatsapp_number}
+                          </p>
+                        )}
+                      </div>
+                    </Link>
                   </TableCell>
                   <TableCell className="text-xs">
                     <p className="text-foreground font-semibold">{s.products_count} products</p>
@@ -676,15 +717,13 @@ export default function UsersManagementPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenControl(s.user_id)}
-                      className="h-7 gap-1 px-2.5 text-xs"
+                    <Link
+                      href={`/users/${s.user_id}?tab=store`}
+                      className="border-border bg-card text-foreground hover:bg-muted/60 inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors"
                     >
                       <Eye className="h-3 w-3" />
-                      Manage
-                    </Button>
+                      View Store
+                    </Link>
                   </TableCell>
                 </TableRow>
               ))}
@@ -724,14 +763,6 @@ export default function UsersManagementPage() {
           </div>
         )}
       </div>
-
-      {/* Complete 360° Super Admin User & Store Control Modal */}
-      <UserControlModal
-        userId={selectedUserId}
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onMutated={refreshActiveView}
-      />
     </AdminShell>
   );
 }

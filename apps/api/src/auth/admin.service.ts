@@ -284,6 +284,10 @@ export class AdminService {
               bank_name: true,
               paystack_subaccount_code: true,
               onboarding_completed: true,
+              is_seller_verified: true,
+              is_shop_open: true,
+              shop_closed_message: true,
+              shop_reopens_at: true,
               payment_timing: true,
               service_area: true,
               rating_avg: true,
@@ -439,6 +443,8 @@ export class AdminService {
               email: true,
               role: true,
               phone_e164: true,
+              avatar_url: true,
+              school: true,
               is_verified: true,
               is_suspended: true,
               disabled_at: true,
@@ -478,6 +484,10 @@ export class AdminService {
         account_number: s.account_number,
         paystack_subaccount_code: s.paystack_subaccount_code,
         onboarding_completed: s.onboarding_completed,
+        is_seller_verified: s.is_seller_verified,
+        is_shop_open: s.is_shop_open,
+        shop_closed_message: s.shop_closed_message,
+        shop_reopens_at: s.shop_reopens_at,
         payment_timing: s.payment_timing,
         service_area: s.service_area,
         avg_delivery_time: s.avg_delivery_time,
@@ -1587,27 +1597,56 @@ export class AdminService {
     const [
       buyerOrders,
       buyerOrderTotal,
+      buyerFavoritesCount,
+      buyerReviewsWritten,
+      buyerReturnRequests,
       reportsFiled,
       sellerProducts,
       sellerOrderItems,
       sellerReports,
+      sellerPayouts,
+      sellerLedgerEntries,
+      sellerReviewsReceived,
+      sellerReturnRequests,
     ] = await Promise.all([
       this.prisma.order.findMany({
         where: { buyer_id: id },
         orderBy: { created_at: 'desc' },
-        take: 15,
+        take: 25,
         select: {
           id: true,
           total_amount: true,
+          delivery_fee: true,
           status: true,
           delivery_method: true,
+          delivery_location: true,
           created_at: true,
+          transaction: {
+            select: {
+              status: true,
+              provider: true,
+              custody: true,
+            },
+          },
           items: {
-            take: 3,
+            take: 4,
             select: {
               quantity: true,
               product_title: true,
-              product: { select: { title: true } },
+              product: {
+                select: {
+                  title: true,
+                  image_urls: true,
+                  seller: {
+                    select: {
+                      user_id: true,
+                      store_name: true,
+                      store_link: true,
+                      logo_url: true,
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -1617,10 +1656,53 @@ export class AdminService {
         _sum: { total_amount: true },
         _count: { _all: true },
       }),
+      this.prisma.favorite.count({ where: { user_id: id } }),
+      this.prisma.review.findMany({
+        where: { buyer_id: id },
+        orderBy: { created_at: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          rating: true,
+          title: true,
+          body: true,
+          status: true,
+          created_at: true,
+          product: {
+            select: {
+              id: true,
+              title: true,
+              image_urls: true,
+            },
+          },
+          seller: {
+            select: {
+              user_id: true,
+              store_name: true,
+              store_link: true,
+              logo_url: true,
+            },
+          },
+        },
+      }),
+      this.prisma.returnRequest.findMany({
+        where: { buyer_id: id },
+        orderBy: { created_at: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          order_id: true,
+          reason: true,
+          description: true,
+          status: true,
+          refund_amount: true,
+          created_at: true,
+        },
+      }),
       this.prisma.report.findMany({
         where: { reporter_id: id },
         orderBy: { created_at: 'desc' },
-        take: 10,
+        take: 15,
         select: {
           id: true,
           target_type: true,
@@ -1633,7 +1715,7 @@ export class AdminService {
         ? this.prisma.product.findMany({
             where: { seller_id: user.seller_profile.id },
             orderBy: { created_at: 'desc' },
-            take: 25,
+            take: 40,
             select: {
               id: true,
               title: true,
@@ -1652,8 +1734,24 @@ export class AdminService {
         ? this.prisma.orderItem.findMany({
             where: { seller_id: user.seller_profile.id },
             include: {
-              order: true,
-              product: { select: { title: true } },
+              order: {
+                include: {
+                  buyer: {
+                    select: {
+                      id: true,
+                      full_name: true,
+                      avatar_url: true,
+                    },
+                  },
+                  transaction: {
+                    select: {
+                      status: true,
+                      provider: true,
+                    },
+                  },
+                },
+              },
+              product: { select: { title: true, image_urls: true } },
             },
             orderBy: { order: { created_at: 'desc' } },
             take: 50,
@@ -1663,7 +1761,7 @@ export class AdminService {
         ? this.prisma.report.findMany({
             where: { seller_id: user.seller_profile.id },
             orderBy: { created_at: 'desc' },
-            take: 15,
+            take: 20,
             select: {
               id: true,
               target_type: true,
@@ -1671,6 +1769,100 @@ export class AdminService {
               status: true,
               resolution_action: true,
               created_at: true,
+            },
+          })
+        : Promise.resolve([]),
+      user.seller_profile
+        ? this.prisma.payout.findMany({
+            where: { seller_id: user.seller_profile.id },
+            orderBy: { created_at: 'desc' },
+            take: 25,
+            select: {
+              id: true,
+              reference: true,
+              amount: true,
+              currency: true,
+              mode: true,
+              status: true,
+              provider: true,
+              provider_ref: true,
+              failure_reason: true,
+              processed_at: true,
+              created_at: true,
+            },
+          })
+        : Promise.resolve([]),
+      user.seller_profile
+        ? this.prisma.paymentLedgerEntry.findMany({
+            where: { seller_id: user.seller_profile.id },
+            orderBy: { created_at: 'desc' },
+            take: 30,
+            select: {
+              id: true,
+              reference: true,
+              type: true,
+              source_type: true,
+              amount: true,
+              currency: true,
+              description: true,
+              created_at: true,
+            },
+          })
+        : Promise.resolve([]),
+      user.seller_profile
+        ? this.prisma.review.findMany({
+            where: { seller_id: user.seller_profile.id },
+            orderBy: { created_at: 'desc' },
+            take: 25,
+            select: {
+              id: true,
+              rating: true,
+              title: true,
+              body: true,
+              status: true,
+              seller_reply: true,
+              created_at: true,
+              product: {
+                select: {
+                  title: true,
+                },
+              },
+              buyer: {
+                select: {
+                  id: true,
+                  full_name: true,
+                  avatar_url: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      user.seller_profile
+        ? this.prisma.returnRequest.findMany({
+            where: {
+              order: {
+                items: {
+                  some: { seller_id: user.seller_profile.id },
+                },
+              },
+            },
+            orderBy: { created_at: 'desc' },
+            take: 20,
+            select: {
+              id: true,
+              order_id: true,
+              reason: true,
+              description: true,
+              status: true,
+              refund_amount: true,
+              created_at: true,
+              buyer: {
+                select: {
+                  id: true,
+                  full_name: true,
+                  avatar_url: true,
+                },
+              },
             },
           })
         : Promise.resolve([]),
@@ -1693,13 +1885,25 @@ export class AdminService {
         productCount,
         totalOrders: uniqueOrders,
         totalSales,
-        recentOrders: sellerOrderItems.slice(0, 12).map((item) => ({
+        recentOrders: sellerOrderItems.slice(0, 20).map((item) => ({
           id: item.order_id.toString(),
           product:
             item.product?.title || item.product_title || 'Removed product',
+          thumbnail: item.product?.image_urls?.[0] || null,
+          quantity: item.quantity,
           amount: Number(item.price) * item.quantity,
           date: item.order.created_at,
           status: item.order.status,
+          delivery_method: item.order.delivery_method,
+          delivery_location: item.order.delivery_location,
+          payment_status: item.order.transaction?.status || null,
+          payment_provider: item.order.transaction?.provider || null,
+          buyer_id: item.order.buyer?.id?.toString() || null,
+          buyer_name:
+            item.order.buyer?.full_name ||
+            item.order.customer_name ||
+            'Guest Buyer',
+          buyer_avatar_url: item.order.buyer?.avatar_url || null,
         })),
       };
     }
@@ -1708,12 +1912,28 @@ export class AdminService {
       user: {
         ...user,
         id: user.id.toString(),
+        addresses: Array.isArray(user.addresses)
+          ? user.addresses.map((a: any) => ({
+              ...a,
+              id: a.id.toString(),
+              latitude: a.latitude != null ? Number(a.latitude) : null,
+              longitude: a.longitude != null ? Number(a.longitude) : null,
+            }))
+          : [],
         seller_profile: user.seller_profile
           ? {
               ...user.seller_profile,
               id: user.seller_profile.id.toString(),
               user_id: user.seller_profile.user_id.toString(),
-              location_id: user.seller_profile.location_id?.toString(),
+              location_id: user.seller_profile.location_id?.toString() ?? null,
+              latitude:
+                user.seller_profile.latitude != null
+                  ? Number(user.seller_profile.latitude)
+                  : null,
+              longitude:
+                user.seller_profile.longitude != null
+                  ? Number(user.seller_profile.longitude)
+                  : null,
               balance_snapshot: user.seller_profile.balance_snapshot
                 ? {
                     available_balance: Number(
@@ -1738,24 +1958,110 @@ export class AdminService {
       buyerStats: {
         totalOrders: buyerOrderTotal._count._all,
         totalSpent: Number(buyerOrderTotal._sum.total_amount || 0),
-        recentOrders: buyerOrders.map((o) => ({
-          id: o.id.toString(),
-          total_amount: Number(o.total_amount || 0),
-          status: o.status,
-          delivery_method: o.delivery_method,
-          created_at: o.created_at,
-          items_summary: o.items
-            .map(
-              (i) =>
-                `${i.quantity}x ${i.product?.title || i.product_title || 'Item'}`,
-            )
-            .join(', '),
-        })),
+        favoritesCount: buyerFavoritesCount,
+        reviewsWrittenCount: buyerReviewsWritten.length,
+        returnRequestsCount: buyerReturnRequests.length,
+        recentOrders: buyerOrders.map((o) => {
+          const firstSeller = o.items[0]?.product?.seller ?? null;
+          return {
+            id: o.id.toString(),
+            total_amount: Number(o.total_amount || 0),
+            delivery_fee: Number(o.delivery_fee || 0),
+            status: o.status,
+            delivery_method: o.delivery_method,
+            delivery_location: o.delivery_location,
+            payment_status: o.transaction?.status || null,
+            payment_provider: o.transaction?.provider || null,
+            created_at: o.created_at,
+            thumbnail: o.items[0]?.product?.image_urls?.[0] || null,
+            seller_user_id: firstSeller?.user_id?.toString() || null,
+            seller_store_name: firstSeller?.store_name || null,
+            seller_store_link: firstSeller?.store_link || null,
+            seller_logo_url: firstSeller?.logo_url || null,
+            items_summary: o.items
+              .map(
+                (i) =>
+                  `${i.quantity}x ${i.product?.title || i.product_title || 'Item'}`,
+              )
+              .join(', '),
+          };
+        }),
       },
+      reviewsWritten: buyerReviewsWritten.map((r) => ({
+        id: r.id.toString(),
+        rating: r.rating,
+        title: r.title,
+        body: r.body,
+        status: r.status,
+        created_at: r.created_at,
+        product_title: r.product?.title || 'Product',
+        product_image: r.product?.image_urls?.[0] || null,
+        seller_user_id: r.seller?.user_id?.toString() || null,
+        store_name: r.seller?.store_name || null,
+        store_link: r.seller?.store_link || null,
+        store_logo_url: r.seller?.logo_url || null,
+      })),
+      returnRequests: buyerReturnRequests.map((r) => ({
+        id: r.id.toString(),
+        order_id: r.order_id.toString(),
+        reason: r.reason,
+        description: r.description,
+        status: r.status,
+        refund_amount: r.refund_amount != null ? Number(r.refund_amount) : null,
+        created_at: r.created_at,
+      })),
       products: sellerProducts.map((p) => ({
         ...p,
         id: p.id.toString(),
         price: Number(p.price || 0),
+      })),
+      payouts: sellerPayouts.map((p) => ({
+        id: p.id.toString(),
+        reference: p.reference,
+        amount: Number(p.amount || 0),
+        currency: p.currency,
+        mode: p.mode,
+        status: p.status,
+        provider: p.provider,
+        provider_ref: p.provider_ref,
+        failure_reason: p.failure_reason,
+        processed_at: p.processed_at,
+        created_at: p.created_at,
+      })),
+      ledgerEntries: sellerLedgerEntries.map((l) => ({
+        id: l.id.toString(),
+        reference: l.reference,
+        type: l.type,
+        source_type: l.source_type,
+        amount: Number(l.amount || 0),
+        currency: l.currency,
+        description: l.description,
+        created_at: l.created_at,
+      })),
+      reviewsReceived: sellerReviewsReceived.map((r) => ({
+        id: r.id.toString(),
+        rating: r.rating,
+        title: r.title,
+        body: r.body,
+        status: r.status,
+        seller_reply: r.seller_reply,
+        created_at: r.created_at,
+        product_title: r.product?.title || 'Product',
+        buyer_id: r.buyer?.id?.toString() || null,
+        buyer_name: r.buyer?.full_name || 'Buyer',
+        buyer_avatar_url: r.buyer?.avatar_url || null,
+      })),
+      sellerReturns: sellerReturnRequests.map((r) => ({
+        id: r.id.toString(),
+        order_id: r.order_id.toString(),
+        reason: r.reason,
+        description: r.description,
+        status: r.status,
+        refund_amount: r.refund_amount != null ? Number(r.refund_amount) : null,
+        created_at: r.created_at,
+        buyer_id: r.buyer?.id?.toString() || null,
+        buyer_name: r.buyer?.full_name || 'Guest Buyer',
+        buyer_avatar_url: r.buyer?.avatar_url || null,
       })),
       reportsFiled,
       reportsReceived: sellerReports,

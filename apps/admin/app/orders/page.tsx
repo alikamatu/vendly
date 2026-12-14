@@ -401,12 +401,28 @@ export default function OrdersPage() {
                       #{shortId(order.id, 8)}
                     </TableCell>
                     <TableCell>
-                      <p className="text-foreground font-medium">
-                        {order.customer_name || order.buyer?.full_name || 'Customer'}
-                      </p>
-                      <p className="text-muted-foreground text-[11px]">
-                        {order.buyer?.email || order.customer_phone || '—'}
-                      </p>
+                      {order.buyer?.id || order.buyer_id ? (
+                        <Link
+                          href={`/users/${order.buyer?.id || order.buyer_id}`}
+                          className="group block"
+                        >
+                          <p className="text-foreground group-hover:text-brand font-medium transition-colors">
+                            {order.customer_name || order.buyer?.full_name || 'Customer'}
+                          </p>
+                          <p className="text-muted-foreground text-[11px]">
+                            {order.buyer?.email || order.customer_phone || '—'}
+                          </p>
+                        </Link>
+                      ) : (
+                        <>
+                          <p className="text-foreground font-medium">
+                            {order.customer_name || order.buyer?.full_name || 'Customer'}
+                          </p>
+                          <p className="text-muted-foreground text-[11px]">
+                            {order.buyer?.email || order.customer_phone || '—'}
+                          </p>
+                        </>
+                      )}
                     </TableCell>
                     <TableCell className="text-foreground font-semibold">
                       {formatCurrency(order.total_amount)}
@@ -635,7 +651,16 @@ export default function OrdersPage() {
                 <div className="bg-card border-border space-y-1.5 rounded-xl border p-3.5">
                   <p className="text-foreground">
                     <strong className="text-muted-foreground">Name:</strong>{' '}
-                    {selectedOrder.customer_name || selectedOrder.buyer?.full_name || '—'}
+                    {selectedOrder.buyer?.id || selectedOrder.buyer_id ? (
+                      <Link
+                        href={`/users/${selectedOrder.buyer?.id || selectedOrder.buyer_id}`}
+                        className="text-brand font-medium hover:underline"
+                      >
+                        {selectedOrder.customer_name || selectedOrder.buyer?.full_name || '—'}
+                      </Link>
+                    ) : (
+                      selectedOrder.customer_name || selectedOrder.buyer?.full_name || '—'
+                    )}
                   </p>
                   <p className="text-foreground">
                     <strong className="text-muted-foreground">Email:</strong>{' '}
