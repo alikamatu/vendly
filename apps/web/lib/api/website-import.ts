@@ -14,6 +14,46 @@ export interface WebsitePreviewResponse {
   warnings: string[];
 }
 
+export interface WebsiteProductSyncItemResult {
+  productId: string;
+  title: string;
+  sourceUrl: string;
+  ok: boolean;
+  changed: boolean;
+  changes?: {
+    price?: { from: number; to: number };
+    original_price?: { from: number | null; to: number | null };
+    quantity?: { from: number; to: number };
+    markedOutOfStock?: boolean;
+    restocked?: boolean;
+    title?: boolean;
+    description?: boolean;
+  };
+  error?: string;
+  syncedAt: string;
+}
+
+export interface WebsiteStoreSyncResult {
+  synced: number;
+  updated: number;
+  unchanged: number;
+  markedOutOfStock: number;
+  restocked: number;
+  pricesUpdated: number;
+  failed: number;
+  newProductsCount: number;
+  newProductSamples: string[];
+  siteUrl: string | null;
+  syncedAt: string;
+  items: WebsiteProductSyncItemResult[];
+}
+
+export interface WebsiteSyncStatusResponse {
+  linkedCount: number;
+  sourceWebsiteUrl: string | null;
+  lastWebsiteSyncAt: string | null;
+}
+
 export const websiteImportApi = {
   async preview(
     token: string,
@@ -41,10 +81,46 @@ export const websiteImportApi = {
     return res.blob();
   },
 
-  async commit(token: string, items: WhatsAppCommitItemInput[]): Promise<WhatsAppCommitResult> {
+  async commit(
+    token: string,
+    items: WhatsAppCommitItemInput[],
+    meta?: { siteUrl?: string; source?: string },
+  ): Promise<WhatsAppCommitResult> {
     const res = await api.post<WhatsAppCommitResult>(
       '/products/website-import/commit',
-      { items },
+      { items, siteUrl: meta?.siteUrl, source: meta?.source },
+      { token },
+    );
+    return res.data;
+  },
+
+  async getSyncStatus(token: string): Promise<WebsiteSyncStatusResponse> {
+    const res = await api.get<WebsiteSyncStatusResponse>('/products/website-import/sync-status', {
+      token,
+    });
+    return res.data;
+  },
+
+  async syncProduct(
+    token: string,
+    productId: string,
+    opts?: { syncDetails?: boolean; sourceUrl?: string },
+  ): Promise<WebsiteProductSyncItemResult> {
+    const res = await api.post<WebsiteProductSyncItemResult>(
+      `/products/website-import/sync/${productId}`,
+      { syncDetails: Boolean(opts?.syncDetails), sourceUrl: opts?.sourceUrl },
+      { token },
+    );
+    return res.data;
+  },
+
+  async syncAll(
+    token: string,
+    opts?: { syncDetails?: boolean; siteUrl?: string },
+  ): Promise<WebsiteStoreSyncResult> {
+    const res = await api.post<WebsiteStoreSyncResult>(
+      '/products/website-import/sync-all',
+      { syncDetails: Boolean(opts?.syncDetails), siteUrl: opts?.siteUrl },
       { token },
     );
     return res.data;

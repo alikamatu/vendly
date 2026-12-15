@@ -748,7 +748,7 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
         data: {
           id: 1001,
           reference: checkout.reference,
-          amount: 10000,
+          amount: 10200,
           currency: 'GHS',
         },
       };
@@ -870,7 +870,7 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
             id: 3002,
             reference: retry.reference,
             status: 'success',
-            amount: 10000,
+            amount: 10200,
             currency: 'GHS',
           },
         },
@@ -933,7 +933,7 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
       data: {
         id: 4001,
         reference: a.reference,
-        amount: 10000,
+        amount: 10200,
         currency: 'GHS',
       },
     };
@@ -967,7 +967,7 @@ describe('Guest Checkout End-to-End Flows (T7.2)', () => {
       data: {
         id: 5001,
         reference: diff.reference,
-        amount: 10000,
+        amount: 10200,
         currency: 'GHS',
       },
     };

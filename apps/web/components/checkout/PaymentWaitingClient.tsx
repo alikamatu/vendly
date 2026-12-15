@@ -236,6 +236,7 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
           email: session.draftSnapshot.email || undefined,
           buyerLatitude: session.draftSnapshot.buyerLatitude,
           buyerLongitude: session.draftSnapshot.buyerLongitude,
+          escrowEnabled: session.draftSnapshot.escrowEnabled,
         },
         makeFreshIdempotencyKey(),
       );
@@ -343,7 +344,10 @@ export default function PaymentWaitingClient({ paymentId }: { paymentId: string 
                 GH₵ {status.amount.toFixed(2)}
               </p>
               <p className="text-muted-foreground mt-1 text-[11px]">
-                Merchant: Verndly · Escrow Protected
+                Merchant: Verndly ·{' '}
+                {session?.draftSnapshot?.escrowEnabled === false
+                  ? 'Direct Pay (No Escrow)'
+                  : 'Escrow Protected'}
               </p>
             </div>
 

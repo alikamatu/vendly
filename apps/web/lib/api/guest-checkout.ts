@@ -30,6 +30,7 @@ export interface GuestCheckoutPayload {
   buyerLongitude?: number;
   expectedTotal?: number;
   captchaToken?: string;
+  escrowEnabled?: boolean;
 }
 
 export interface GuestCheckoutOrderSummary {

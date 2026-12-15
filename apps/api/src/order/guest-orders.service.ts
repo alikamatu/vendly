@@ -154,9 +154,11 @@ export class GuestOrdersService {
     }
 
     const isCashOrder = isCashTransactionLike((order as any).transaction);
+    const isEscrowProtected =
+      !isCashOrder && (order as any).escrow_enabled !== false;
     const confirmedAt = new Date();
 
-    if (!isCashOrder) {
+    if (isEscrowProtected) {
       // Atomically claim the transaction, recheck disputes/refunds, create the
       // Payout intent, move balances, and mark Order COMPLETED in one DB txn.
       const releaseRes = await this.paymentsService.releaseEscrowForOrder(

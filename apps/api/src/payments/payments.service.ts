@@ -48,6 +48,7 @@ import {
   toPesewas,
   validateConfirmedOnlineCollection,
 } from './payment-custody.util';
+import { computeSellerGrossFromTx } from './escrow-fee.util';
 import type {
   PaymentNotificationJobType,
   PaymentNotificationOutboxDescriptor,
@@ -831,6 +832,21 @@ export class PaymentsService {
         });
 
       await this.dispatchSettlementNotifications(settled.outboxJobs);
+
+      // For any child order where the buyer opted out of Escrow Protection on a
+      // verified seller, release the seller's net payout immediately.
+      for (const directOrderId of settled.directReleaseOrderIds ?? []) {
+        await this.releaseEscrowForOrder(directOrderId, {
+          releaseReason: 'DIRECT_NO_ESCROW',
+          completeOrder: false,
+        }).catch((err: unknown) => {
+          this.logger.warn(
+            `Immediate direct payout release failed for guest order ${directOrderId} (will retry on sweep): ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        });
+      }
     } else {
       // Lightweight unit-test repoMock fallback (when settleGuestPaymentAtomically is not mocked)
       await this.paymentsRepository.updateGuestPayment(payment.id, {
@@ -1309,6 +1325,21 @@ export class PaymentsService {
       });
 
       await this.dispatchSettlementNotifications(settled.outboxJobs);
+
+      // When the buyer unticked Escrow Protection on a verified seller, release
+      // the seller's net payout immediately after confirmed online settlement.
+      if (settled.escrowEnabled === false) {
+        await this.releaseEscrowForOrder(orderId, {
+          releaseReason: 'DIRECT_NO_ESCROW',
+          completeOrder: false,
+        }).catch((err: unknown) => {
+          this.logger.warn(
+            `Immediate direct payout release failed for order ${orderId} (will retry on sweep): ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        });
+      }
       return;
     }
 
@@ -1604,7 +1635,10 @@ export class PaymentsService {
     );
     if (!sellerId) return;
 
-    const gross = new Prisma.Decimal(transaction.amount);
+    const gross = computeSellerGrossFromTx(
+      transaction.amount,
+      (transaction as any)?.order?.escrow_fee,
+    );
     const fee = gross.mul(this.platformFeePercent).div(100);
     const net = gross.sub(fee);
 

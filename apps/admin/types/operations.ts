@@ -369,12 +369,15 @@ export type AdminEscrowTrackingState =
   | 'BUYER_CONFIRMED'
   | 'AUTO_RELEASED'
   | 'ADMIN_RELEASED'
+  | 'DIRECT_PAY'
   | 'DISPUTE_HOLD'
   | 'HELD'
   | 'NONE';
 
 export interface AdminOrderEscrowTracking {
   state: AdminEscrowTrackingState;
+  escrow_enabled?: boolean;
+  escrow_fee?: number;
   is_escrow_protected: boolean;
   escrow_released: boolean;
   delivered_at?: string | null;

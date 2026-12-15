@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Param,
   Post,
   Query,
   Request,
@@ -44,8 +45,44 @@ export class WebsiteImportController {
   @Post('commit')
   async commit(
     @Request() req: { user: { id: string } },
-    @Body() body: { items?: WhatsAppCommitItemInput[] },
+    @Body()
+    body: {
+      items?: WhatsAppCommitItemInput[];
+      siteUrl?: string;
+      source?: string;
+    },
   ) {
-    return this.websiteImport.commitImport(req.user.id, body?.items || []);
+    return this.websiteImport.commitImport(req.user.id, body?.items || [], {
+      siteUrl: body?.siteUrl,
+      source: body?.source,
+    });
+  }
+
+  @Get('sync-status')
+  async syncStatus(@Request() req: { user: { id: string } }) {
+    return this.websiteImport.getSyncStatus(req.user.id);
+  }
+
+  @Post('sync/:productId')
+  async syncProduct(
+    @Request() req: { user: { id: string } },
+    @Param('productId') productId: string,
+    @Body() body: { syncDetails?: boolean; sourceUrl?: string },
+  ) {
+    return this.websiteImport.syncProduct(req.user.id, productId, {
+      syncDetails: Boolean(body?.syncDetails),
+      sourceUrl: body?.sourceUrl,
+    });
+  }
+
+  @Post('sync-all')
+  async syncAll(
+    @Request() req: { user: { id: string } },
+    @Body() body: { syncDetails?: boolean; siteUrl?: string },
+  ) {
+    return this.websiteImport.syncAllProducts(req.user.id, {
+      syncDetails: Boolean(body?.syncDetails),
+      siteUrl: body?.siteUrl,
+    });
   }
 }

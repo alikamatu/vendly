@@ -37,6 +37,10 @@ import { storeDeliversNearby, type DevicePoint } from '@/lib/location/device-loc
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 import { isGuestCheckoutEnabled } from '@/lib/feature-flags';
 import GuestCheckoutForm from '@/components/checkout/GuestCheckoutForm';
+import EscrowProtectionToggle, {
+  ESCROW_FEE_PERCENT,
+  calculateEscrowFee,
+} from '@/components/checkout/EscrowProtectionToggle';
 
 // ─── Input sanitizers ────────────────────────────────────────────────────────
 
@@ -64,6 +68,8 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingStore, setIsLoadingStore] = useState(false);
   const [storeAcceptsOrders, setStoreAcceptsOrders] = useState(true);
+  const [storeVerified, setStoreVerified] = useState(true);
+  const [escrowEnabled, setEscrowEnabled] = useState(true);
   const [isCheckingStock, setIsCheckingStock] = useState(true);
   const [liveStocks, setLiveStocks] = useState<Record<string, number | null>>({});
   const [paymentTiming, setPaymentTiming] = useState('BOTH');
@@ -213,6 +219,7 @@ export default function CheckoutPage() {
           bands: Array.isArray(store.delivery_bands) ? store.delivery_bands : [],
         });
         const isUnverified = store.is_seller_verified === false || store.is_verified === false;
+        setStoreVerified(!isUnverified);
         const isClosed = store.is_shop_open === false;
         const acceptsOrders = store.can_receive_orders !== false && !isUnverified && !isClosed;
         setStoreAcceptsOrders(acceptsOrders);
@@ -436,6 +443,8 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
     setError(null);
     try {
+      const isOnlinePayment = formData.paymentMethod === 'PAYSTACK';
+      const effectiveEscrow = isOnlinePayment && (!storeVerified || escrowEnabled);
       const orderPayload = {
         customerName: formData.customerName.trim(),
         customerPhone: formData.customerPhone.trim(),
@@ -446,6 +455,7 @@ export default function CheckoutPage() {
         addressId: selectedAddressId !== 'new' ? selectedAddressId : undefined,
         buyerLatitude: buyerPoint?.latitude,
         buyerLongitude: buyerPoint?.longitude,
+        escrowEnabled: effectiveEscrow,
       };
 
       const result = await orderApi.createOrder(
@@ -538,6 +548,7 @@ export default function CheckoutPage() {
           serviceArea={serviceArea}
           deliveryPricing={deliveryPricing}
           storeAcceptsOrders={storeAcceptsOrders}
+          storeVerified={storeVerified}
           storeError={error}
           stockIssues={stockIssues}
           onFixStockIssues={fixStockIssues}
@@ -566,7 +577,11 @@ export default function CheckoutPage() {
       ready: reach.delivery_ready !== false,
     };
   })();
-  const amountDue = subtotal + deliveryQuote.amount;
+  const baseDue = subtotal + deliveryQuote.amount;
+  const isOnlinePayment = formData.paymentMethod === 'PAYSTACK';
+  const effectiveEscrow = isOnlinePayment && (!storeVerified || escrowEnabled);
+  const escrowFee = calculateEscrowFee(baseDue, effectiveEscrow);
+  const amountDue = baseDue + escrowFee;
 
   return (
     <div className="bg-background text-foreground min-h-screen">
@@ -854,8 +869,7 @@ export default function CheckoutPage() {
                   onChange={handleMapLocationChange}
                   disabled={isSubmitting}
                   label="Delivery Location"
-                  helperText="Search places in Ghana, use your GPS, or tap/drag the pin on the map (switch to Satellite to pinpoint your exact building)."
-                  mapHeightClassName="h-56 sm:h-60"
+                  helperText="Search places in Ghana or use your current location to calculate delivery."
                   showLandmarkOption={false}
                   error={
                     formData.deliveryLocation
@@ -978,6 +992,16 @@ export default function CheckoutPage() {
                 </div>
               </button>
             </div>
+
+            {isOnlinePayment && (
+              <EscrowProtectionToggle
+                enabled={escrowEnabled}
+                onChange={setEscrowEnabled}
+                baseAmount={baseDue}
+                canOptOut={storeVerified}
+                disabled={isSubmitting}
+              />
+            )}
           </div>
 
           {/* 4. Financial Breakdown */}
@@ -1006,6 +1030,19 @@ export default function CheckoutPage() {
                     : deliveryQuote.label}
                 </span>
               </div>
+
+              {isOnlinePayment && (
+                <div className="text-muted-foreground flex justify-between gap-3">
+                  <span>Escrow Protection ({ESCROW_FEE_PERCENT}%)</span>
+                  <span
+                    className={`font-medium ${
+                      effectiveEscrow ? 'text-foreground' : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {effectiveEscrow ? `GH₵ ${escrowFee.toFixed(2)}` : 'GH₵ 0.00 (Direct Pay)'}
+                  </span>
+                </div>
+              )}
 
               <div className="border-border/60 flex items-center justify-between border-t pt-3 text-sm">
                 <span className="text-foreground font-bold">Total to Pay</span>

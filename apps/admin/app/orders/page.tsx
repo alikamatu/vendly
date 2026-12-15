@@ -454,6 +454,9 @@ export default function OrdersPage() {
                         {order.escrow_tracking?.state === 'DISPUTE_HOLD' && (
                           <Badge variant="danger">Dispute Hold</Badge>
                         )}
+                        {order.escrow_tracking?.state === 'DIRECT_PAY' && (
+                          <Badge variant="warning">Direct Pay (No Escrow)</Badge>
+                        )}
                         {!order.escrow_tracking && order.transaction?.payout && (
                           <Badge variant="success">Escrow paid</Badge>
                         )}
@@ -555,6 +558,11 @@ export default function OrdersPage() {
                         {selectedOrder.escrow_tracking.state === 'HELD' && (
                           <Badge variant="default">Held in Escrow (Pre-Delivery)</Badge>
                         )}
+                        {selectedOrder.escrow_tracking.state === 'DIRECT_PAY' && (
+                          <Badge variant="warning">
+                            Direct Pay (No Escrow — Released Immediately)
+                          </Badge>
+                        )}
                         {selectedOrder.escrow_tracking.state === 'NONE' && (
                           <Badge variant="default">Non-Escrow / Standard</Badge>
                         )}
@@ -562,6 +570,14 @@ export default function OrdersPage() {
                     </div>
 
                     <div className="border-border grid grid-cols-1 gap-2 border-t pt-2.5 sm:grid-cols-2">
+                      <p className="text-foreground">
+                        <strong className="text-muted-foreground">Escrow Protection Fee:</strong>{' '}
+                        {selectedOrder.escrow_tracking.escrow_enabled === false
+                          ? 'Opted out (GH₵ 0.00)'
+                          : selectedOrder.escrow_tracking.escrow_fee
+                            ? formatCurrency(selectedOrder.escrow_tracking.escrow_fee)
+                            : 'GH₵ 0.00'}
+                      </p>
                       <p className="text-foreground">
                         <strong className="text-muted-foreground">Marked Delivered:</strong>{' '}
                         {selectedOrder.escrow_tracking.delivered_at

@@ -19,6 +19,9 @@ export interface WhatsAppPreviewItem {
   image_urls: string[];
   status: 'active' | 'draft';
   source_url?: string;
+  source_platform?: string;
+  source_external_id?: string;
+  stock_is_exact?: boolean;
   source_screenshot_index?: number;
   image_box_2d?: [number, number, number, number] | null;
 }
@@ -45,6 +48,9 @@ export interface WhatsAppCommitItemInput {
   attributes?: StructuredProductAttributes;
   image_urls?: string[];
   status?: 'active' | 'draft';
+  source_url?: string;
+  source_platform?: string;
+  source_external_id?: string;
 }
 
 export interface WhatsAppCommitResult {

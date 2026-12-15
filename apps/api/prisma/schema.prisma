@@ -137,6 +137,8 @@ model SellerProfile {
   fulfillment_mode         FulfillmentMode           @default(BOTH)
   delivery_free            Boolean                   @default(false)
   delivery_bands           Json                      @default("[]")
+  source_website_url       String?
+  last_website_sync_at     DateTime?
   created_at               DateTime                  @default(now())
   updated_at               DateTime                  @updatedAt
   products                 Product[]
@@ -189,6 +191,12 @@ model Product {
   image_urls         String[]                  @default([])
   video_url          String?
   tags               String[]                  @default([])
+  source_url         String?
+  source_platform    String?                   @db.VarChar(32)
+  source_external_id String?                   @db.VarChar(128)
+  last_synced_at     DateTime?
+  last_sync_status   String?                   @db.VarChar(32)
+  last_sync_error    String?
   created_at         DateTime                  @default(now())
   updated_at         DateTime                  @updatedAt
   category_id        String?                   @db.Uuid
@@ -208,6 +216,7 @@ model Product {
   @@index([category])
   @@index([category_id])
   @@index([seller_id, title])
+  @@index([seller_id, source_url])
   @@index([attributes(ops: JsonbPathOps)], type: Gin)
   @@index([rating_avg])
   @@map("products")
@@ -254,6 +263,8 @@ model Order {
   delivery_method           String?
   delivery_notes            String?
   delivery_fee              Decimal        @default(0) @db.Decimal(10, 2)
+  escrow_enabled            Boolean        @default(true)
+  escrow_fee                Decimal        @default(0) @db.Decimal(10, 2)
   delivered_at              DateTime?
   buyer_confirmed_at        DateTime?
   escrow_hold_until         DateTime?

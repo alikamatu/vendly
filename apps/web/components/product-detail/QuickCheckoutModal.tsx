@@ -34,6 +34,10 @@ import {
   paymentSessionStorageKey,
   type StoredPaymentSession,
 } from '@/components/checkout/GuestCheckoutForm';
+import EscrowProtectionToggle, {
+  ESCROW_FEE_PERCENT,
+  calculateEscrowFee,
+} from '@/components/checkout/EscrowProtectionToggle';
 import { toast } from 'sonner';
 import Alert from '@/components/ui/Alert';
 import { isOwnStore } from '@/lib/utils/ownership';
@@ -114,7 +118,9 @@ export default function QuickCheckoutModal({
   const [quantity, setQuantity] = useState(1);
   const [deliveryMethod, setDeliveryMethod] = useState<'PICKUP' | 'DELIVERY'>('DELIVERY');
   const fulfillmentMode = product.seller?.fulfillment_mode || 'BOTH';
+  const storeVerified = product.seller?.is_seller_verified !== false;
   const [paymentMethod, setPaymentMethod] = useState<'PAYSTACK' | 'CASH'>('PAYSTACK');
+  const [escrowEnabled, setEscrowEnabled] = useState(true);
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -285,7 +291,11 @@ export default function QuickCheckoutModal({
       ready: reach.delivery_ready !== false,
     };
   })();
-  const totalAmount = subtotal + deliveryQuote.amount;
+  const baseAmount = subtotal + deliveryQuote.amount;
+  const isOnlinePayment = isGuestMode || paymentMethod === 'PAYSTACK';
+  const effectiveEscrow = isOnlinePayment && (!storeVerified || escrowEnabled);
+  const escrowFee = calculateEscrowFee(baseAmount, effectiveEscrow);
+  const totalAmount = baseAmount + escrowFee;
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -519,6 +529,7 @@ export default function QuickCheckoutModal({
             email: emailTrimmed || undefined,
             buyerLatitude: buyerPoint?.latitude,
             buyerLongitude: buyerPoint?.longitude,
+            escrowEnabled: effectiveEscrow,
           },
           guestIdempotencyKey,
         );
@@ -545,6 +556,7 @@ export default function QuickCheckoutModal({
               email: emailTrimmed,
               buyerLatitude: buyerPoint?.latitude,
               buyerLongitude: buyerPoint?.longitude,
+              escrowEnabled: effectiveEscrow,
             },
           };
           sessionStorage.setItem(
@@ -585,6 +597,7 @@ export default function QuickCheckoutModal({
         addressId: selectedAddressId !== 'new' ? selectedAddressId : undefined,
         buyerLatitude: buyerPoint?.latitude,
         buyerLongitude: buyerPoint?.longitude,
+        escrowEnabled: effectiveEscrow,
       };
 
       const itemsPayload = [
@@ -1082,7 +1095,7 @@ export default function QuickCheckoutModal({
                       compact
                       showLandmarkOption={false}
                       label="Delivery Location"
-                      helperText="Search places, use GPS, or tap/drag the pin on the map (Map or Satellite)."
+                      helperText="Search places in Ghana or use your current location."
                     />
                     <DeliveryReachNote reach={reach} checking={checking} />
 
@@ -1181,6 +1194,17 @@ export default function QuickCheckoutModal({
                     </div>
                   </>
                 )}
+
+                {isOnlinePayment && (
+                  <EscrowProtectionToggle
+                    enabled={escrowEnabled}
+                    onChange={setEscrowEnabled}
+                    baseAmount={baseAmount}
+                    canOptOut={storeVerified}
+                    disabled={isSubmitting}
+                    compact
+                  />
+                )}
               </div>
 
               <div className="bg-surface space-y-2.5 rounded-2xl border-0 p-4 text-xs shadow-none">
@@ -1204,6 +1228,20 @@ export default function QuickCheckoutModal({
                       : deliveryQuote.label}
                   </span>
                 </div>
+                {isOnlinePayment && (
+                  <div className="text-muted flex justify-between gap-3">
+                    <span>Escrow Protection ({ESCROW_FEE_PERCENT}%)</span>
+                    <span
+                      className={`font-medium ${
+                        effectiveEscrow ? 'text-foreground' : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {effectiveEscrow
+                        ? `GH₵ ${escrowFee.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                        : 'GH₵ 0.00 (Direct Pay)'}
+                    </span>
+                  </div>
+                )}
                 <div className="border-border/20 text-foreground flex items-center justify-between border-t pt-2 text-sm font-semibold">
                   <span>Total to Pay</span>
                   <span className="text-base font-bold">

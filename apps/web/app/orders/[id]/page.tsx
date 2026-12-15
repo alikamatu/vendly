@@ -702,6 +702,14 @@ export default function BuyerOrderDetailPage() {
                   </div>
                 </div>
 
+                {order.escrow_info?.is_direct_pay && (
+                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300">
+                    <strong>Direct Pay (No Escrow):</strong> Escrow protection was opted out at
+                    checkout, so payment was released directly to the seller. You can still report
+                    issues for Verndly review.
+                  </div>
+                )}
+
                 {canConfirmDelivery &&
                   order.escrow_info?.is_escrow_protected &&
                   !order.escrow_info?.escrow_released && (

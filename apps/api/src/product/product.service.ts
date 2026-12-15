@@ -36,6 +36,7 @@ import {
   applyCatalogProduct,
   parseSizeStocks,
 } from '../category/catalog-apply';
+import { assertPublicUrlSyntax } from '../common/network/safe-fetch.util';
 
 type Decimal = Prisma.Decimal;
 const Decimal = Prisma.Decimal;
@@ -360,6 +361,17 @@ export class ProductService {
       }
     }
 
+    let sanitizedSourceUrl: string | null = null;
+    if (dto.source_url?.trim()) {
+      try {
+        sanitizedSourceUrl = assertPublicUrlSyntax(
+          dto.source_url.trim(),
+        ).toString();
+      } catch {
+        sanitizedSourceUrl = null;
+      }
+    }
+
     // 7. Create product
     const product = await this.prisma.product.create({
       data: {
@@ -382,6 +394,17 @@ export class ProductService {
         is_featured: false,
         attributes: parsedAttributes,
         ...(dto.category_id ? { category_id: dto.category_id } : {}),
+        ...(sanitizedSourceUrl
+          ? {
+              source_url: sanitizedSourceUrl,
+              source_platform:
+                dto.source_platform?.trim().toLowerCase().slice(0, 32) || null,
+              source_external_id:
+                dto.source_external_id?.trim().slice(0, 128) || null,
+              last_synced_at: new Date(),
+              last_sync_status: 'SYNCED',
+            }
+          : {}),
       } as any,
     });
 

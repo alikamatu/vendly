@@ -22,6 +22,10 @@ import { useAuth, type User } from '@/lib/contexts/auth-context';
 import { offersDelivery, offersPickup } from '@/components/onboarding/FulfillmentSelect';
 import { resolveGuestErrorCopy } from '@/lib/guest-checkout/error-map';
 import { guestCheckoutAnalytics } from '@/lib/guest-checkout/analytics';
+import EscrowProtectionToggle, {
+  ESCROW_FEE_PERCENT,
+  calculateEscrowFee,
+} from '@/components/checkout/EscrowProtectionToggle';
 import clsx from '@/utils/clsx';
 
 export interface GuestCheckoutGroup {
@@ -46,6 +50,7 @@ interface GuestDraft {
   buyerLongitude?: number | null;
   deliveryNotes: string;
   email: string;
+  escrowEnabled?: boolean;
 }
 
 export interface StoredPaymentSession {
@@ -74,6 +79,7 @@ export interface StoredPaymentSession {
     email: string;
     buyerLatitude?: number;
     buyerLongitude?: number;
+    escrowEnabled?: boolean;
   };
 }
 
@@ -108,6 +114,7 @@ export default function GuestCheckoutForm({
   serviceArea = null,
   deliveryPricing = { free: false, bands: [] },
   storeAcceptsOrders,
+  storeVerified = true,
   storeError,
   stockIssues,
   onFixStockIssues,
@@ -117,6 +124,7 @@ export default function GuestCheckoutForm({
   serviceArea?: string | null;
   deliveryPricing?: { free: boolean; bands: DeliveryBand[] };
   storeAcceptsOrders: boolean;
+  storeVerified?: boolean;
   storeError: string | null;
   stockIssues: Array<{ key: string; title: string; requested: number; available: number }>;
   onFixStockIssues: () => void;
@@ -138,6 +146,7 @@ export default function GuestCheckoutForm({
     deliveryLocation: defaultDeliveryMethod === 'PICKUP' ? 'Store Pickup' : '',
     deliveryNotes: '',
     email: '',
+    escrowEnabled: true,
   }));
 
   const [hydrated, setHydrated] = useState(false);
@@ -316,7 +325,10 @@ export default function GuestCheckoutForm({
       ready: reach.delivery_ready !== false,
     };
   })();
-  const amountDue = subtotal + deliveryQuote.amount;
+  const baseDue = subtotal + deliveryQuote.amount;
+  const effectiveEscrow = !storeVerified || draft.escrowEnabled !== false;
+  const escrowFee = calculateEscrowFee(baseDue, effectiveEscrow);
+  const amountDue = baseDue + escrowFee;
 
   const nameValid = draft.name.trim().length >= 2;
   const locationValid =
@@ -416,6 +428,7 @@ export default function GuestCheckoutForm({
           email: emailTrimmed || undefined,
           buyerLatitude: buyerPoint?.latitude,
           buyerLongitude: buyerPoint?.longitude,
+          escrowEnabled: effectiveEscrow,
         },
         idempotencyKey,
       );
@@ -441,6 +454,7 @@ export default function GuestCheckoutForm({
             email: emailTrimmed,
             buyerLatitude: buyerPoint?.latitude,
             buyerLongitude: buyerPoint?.longitude,
+            escrowEnabled: effectiveEscrow,
           },
         };
         sessionStorage.setItem(paymentSessionStorageKey(result.paymentId), JSON.stringify(session));
@@ -766,12 +780,11 @@ export default function GuestCheckoutForm({
                 }}
                 disabled={submitting}
                 label="Delivery Location"
-                helperText="Search places in Ghana, use your GPS, or tap/drag the pin on the map (switch to Satellite to pinpoint your exact building)."
-                mapHeightClassName="h-56 sm:h-60"
+                helperText="Search places in Ghana or use your current location to calculate delivery."
                 showLandmarkOption={false}
                 error={
                   draft.deliveryLocation.trim().length > 0 && !locationValid
-                    ? 'Please pick a delivery location on the map'
+                    ? 'Please pick a delivery location'
                     : undefined
                 }
               />
@@ -908,6 +921,14 @@ export default function GuestCheckoutForm({
               }
             />
           )}
+
+          <EscrowProtectionToggle
+            enabled={draft.escrowEnabled !== false}
+            onChange={(next) => setDraft((prev) => ({ ...prev, escrowEnabled: next }))}
+            baseAmount={baseDue}
+            canOptOut={storeVerified}
+            disabled={submitting}
+          />
         </div>
 
         {/* 4. Order Total Breakdown */}
@@ -935,6 +956,18 @@ export default function GuestCheckoutForm({
                 {deliveryQuote.ready
                   ? `${deliveryQuote.label} · GH₵ ${deliveryQuote.amount.toFixed(2)}`
                   : deliveryQuote.label}
+              </span>
+            </div>
+
+            <div className="text-muted-foreground flex justify-between gap-3">
+              <span>Escrow Protection ({ESCROW_FEE_PERCENT}%)</span>
+              <span
+                className={clsx(
+                  'font-medium',
+                  effectiveEscrow ? 'text-foreground' : 'text-amber-600 dark:text-amber-400',
+                )}
+              >
+                {effectiveEscrow ? `GH₵ ${escrowFee.toFixed(2)}` : 'GH₵ 0.00 (Direct Pay)'}
               </span>
             </div>
 

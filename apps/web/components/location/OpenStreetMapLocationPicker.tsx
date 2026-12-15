@@ -56,6 +56,8 @@ interface OpenStreetMapLocationPickerProps {
   helperText?: string;
   searchPlaceholder?: string;
   mapHeightClassName?: string;
+  /** Show interactive Leaflet map preview. Defaults to false for fast mobile load. */
+  showMap?: boolean;
   showLandmarkOption?: boolean;
   compact?: boolean;
   error?: string;
@@ -66,13 +68,19 @@ export default function OpenStreetMapLocationPicker({
   onChange,
   disabled = false,
   label = 'Store Location',
-  helperText = 'Search places, use your GPS, or tap/drag the pin directly on the map. Your city, region, and coordinates stay automatically synced.',
+  helperText,
   searchPlaceholder = 'Search street, estate, area, or city in Ghana (e.g. East Legon, Spintex, Adum)',
   mapHeightClassName,
+  showMap = false,
   showLandmarkOption = true,
   compact = false,
   error,
 }: OpenStreetMapLocationPickerProps) {
+  const resolvedHelperText =
+    helperText ??
+    (showMap
+      ? 'Search places, use your GPS, or tap/drag the pin directly on the map. Your city, region, and coordinates stay automatically synced.'
+      : 'Search places in Ghana or use your current location. Your address, city, region, and coordinates stay automatically synced.');
   const resolvedMapHeight = mapHeightClassName ?? (compact ? 'h-44 sm:h-48' : 'h-60 sm:h-64');
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -287,7 +295,7 @@ export default function OpenStreetMapLocationPicker({
 
   return (
     <div className={compact ? 'space-y-2.5' : 'space-y-3'}>
-      {(label || helperText) && (
+      {(label || resolvedHelperText) && (
         <div>
           {label && (
             <label
@@ -300,13 +308,13 @@ export default function OpenStreetMapLocationPicker({
               {label}
             </label>
           )}
-          {helperText && (
+          {resolvedHelperText && (
             <p
               className={`mt-0.5 leading-relaxed text-[var(--color-muted)] ${
                 compact ? 'text-[11px]' : 'text-xs'
               }`}
             >
-              {helperText}
+              {resolvedHelperText}
             </p>
           )}
         </div>
@@ -365,8 +373,9 @@ export default function OpenStreetMapLocationPicker({
                 </div>
               ) : results.length === 0 ? (
                 <div className="px-3.5 py-3 text-xs text-[var(--color-muted)]">
-                  No places found for &ldquo;{searchQuery.trim()}&rdquo;. You can tap directly on
-                  the map below to drop your pin.
+                  No places found for &ldquo;{searchQuery.trim()}&rdquo;. Try a nearby neighborhood
+                  or click{' '}
+                  <strong className="text-foreground font-medium">Use current location</strong>.
                 </div>
               ) : (
                 <ul className="divide-[var(--color-border)]/60 divide-y">
@@ -419,36 +428,38 @@ export default function OpenStreetMapLocationPicker({
         </button>
       </div>
 
-      {/* Integrated Interactive Map (OpenMapTiles / Satellite) */}
-      <div className="relative overflow-hidden rounded-2xl border border-[var(--color-border)]">
-        <LeafletMapCanvas
-          point={pinPoint}
-          onPinChange={handleMapPinChange}
-          disabled={disabled}
-          heightClassName={resolvedMapHeight}
-        />
+      {/* Integrated Interactive Map (rendered only when showMap is explicitly enabled) */}
+      {showMap && (
+        <div className="relative overflow-hidden rounded-2xl border border-[var(--color-border)]">
+          <LeafletMapCanvas
+            point={pinPoint}
+            onPinChange={handleMapPinChange}
+            disabled={disabled}
+            heightClassName={resolvedMapHeight}
+          />
 
-        {/* Subtle instructional / resolving overlay */}
-        <div className="pointer-events-none absolute left-12 right-2.5 top-2.5 z-[400] flex justify-end">
-          <div className="bg-[var(--color-background)]/92 text-foreground inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-sm">
-            {resolvingPin ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin text-emerald-600" />
-                <span>Syncing address from map...</span>
-              </>
-            ) : (
-              <>
-                <Navigation className="h-3 w-3 text-emerald-600" />
-                <span>
-                  {pinPoint
-                    ? 'Tap map or drag pin to adjust'
-                    : 'Tap anywhere on the map to drop your pin'}
-                </span>
-              </>
-            )}
+          {/* Subtle instructional / resolving overlay */}
+          <div className="pointer-events-none absolute left-12 right-2.5 top-2.5 z-[400] flex justify-end">
+            <div className="bg-[var(--color-background)]/92 text-foreground inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-sm">
+              {resolvingPin ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin text-emerald-600" />
+                  <span>Syncing address from map...</span>
+                </>
+              ) : (
+                <>
+                  <Navigation className="h-3 w-3 text-emerald-600" />
+                  <span>
+                    {pinPoint
+                      ? 'Tap map or drag pin to adjust'
+                      : 'Tap anywhere on the map to drop your pin'}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Read-only Map-Synced Location Summary Card */}
       {hasSyncedLocation ? (
@@ -490,8 +501,17 @@ export default function OpenStreetMapLocationPicker({
         <div className="flex items-center gap-2 rounded-xl border border-dashed border-[var(--color-border)] px-3.5 py-2.5 text-xs text-[var(--color-muted)]">
           <MapPin className="h-3.5 w-3.5 shrink-0" />
           <span>
-            No pin selected yet. Search above, tap the map, or click{' '}
-            <strong className="text-foreground font-medium">Use current location</strong>.
+            {resolvingPin ? (
+              'Syncing your location...'
+            ) : (
+              <>
+                No location selected yet. Search above or click{' '}
+                <strong className="text-foreground font-medium">
+                  {compact ? 'My location' : 'Use current location'}
+                </strong>
+                .
+              </>
+            )}
           </span>
         </div>
       )}

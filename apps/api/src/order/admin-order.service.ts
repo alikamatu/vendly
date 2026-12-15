@@ -38,11 +38,14 @@ export class AdminOrderService {
 
   private buildAdminEscrowTracking(order: any, releaseDays: number) {
     const upper = String(order.status || '').toUpperCase();
-    const isEscrowOrder =
+    const isOnlinePaystack =
       order.transaction?.provider === 'PAYSTACK' &&
       !isCashTransactionLike(order.transaction) &&
       order.transaction?.status === 'SUCCESS';
-    const hasPayout = isEscrowOrder && Boolean(order.transaction?.payout);
+    const escrowEnabled = order.escrow_enabled !== false;
+    const isEscrowOrder = isOnlinePaystack && escrowEnabled;
+    const isDirectPay = isOnlinePaystack && !escrowEnabled;
+    const hasPayout = isOnlinePaystack && Boolean(order.transaction?.payout);
     const openReturn =
       order.return_request &&
       !['REJECTED'].includes(
@@ -62,11 +65,14 @@ export class AdminOrderService {
       | 'BUYER_CONFIRMED'
       | 'AUTO_RELEASED'
       | 'ADMIN_RELEASED'
+      | 'DIRECT_PAY'
       | 'DISPUTE_HOLD'
       | 'HELD'
       | 'NONE' = 'NONE';
 
-    if (isEscrowOrder && upper === 'DELIVERED' && openReturn) {
+    if (isDirectPay) {
+      state = 'DIRECT_PAY';
+    } else if (isEscrowOrder && upper === 'DELIVERED' && openReturn) {
       state = 'DISPUTE_HOLD';
     } else if (isEscrowOrder && upper === 'DELIVERED' && !hasPayout) {
       state = 'AWAITING_CONFIRMATION';
@@ -98,6 +104,8 @@ export class AdminOrderService {
 
     return {
       state,
+      escrow_enabled: escrowEnabled,
+      escrow_fee: Number(order.escrow_fee ?? 0),
       is_escrow_protected: isEscrowOrder,
       escrow_released: hasPayout,
       delivered_at: deliveredAt ? deliveredAt.toISOString() : null,

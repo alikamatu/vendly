@@ -210,13 +210,40 @@ describe('GuestCheckoutService (T2.3)', () => {
       'idem-multi-12345678',
     );
 
-    expect(res.amount).toBe(310); // 150 + 2*80
+    expect(res.amount).toBe(316.2); // (150 + 2*80) + 2% escrow fee
     expect(res.orders).toHaveLength(2);
     expect(txMock.order.create).toHaveBeenCalledTimes(2);
     expect(txMock.transaction.create).toHaveBeenCalledTimes(2);
     expect(chargeMock.chargeMobileMoney).toHaveBeenCalledTimes(1);
     expect(chargeMock.chargeMobileMoney).toHaveBeenCalledWith(
-      expect.objectContaining({ amountGhs: 310 }),
+      expect.objectContaining({ amountGhs: 316.2 }),
+    );
+  });
+
+  it('waives the 2% escrow fee when buyer opts out (escrowEnabled: false)', async () => {
+    prismaMock.product.findMany.mockResolvedValueOnce([productA]);
+
+    const res = await service.checkout(
+      {
+        ...baseDto,
+        items: [{ productId: 'prod-a', quantity: 1 }],
+        escrowEnabled: false,
+      },
+      'idem-direct-no-escrow-1',
+    );
+
+    expect(res.amount).toBe(150);
+    expect(txMock.order.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          escrow_enabled: false,
+          escrow_fee: new Prisma.Decimal('0.00'),
+          total_amount: new Prisma.Decimal(150),
+        }),
+      }),
+    );
+    expect(chargeMock.chargeMobileMoney).toHaveBeenCalledWith(
+      expect.objectContaining({ amountGhs: 150 }),
     );
   });
 

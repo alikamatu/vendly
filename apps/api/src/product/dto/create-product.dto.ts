@@ -67,4 +67,16 @@ export class CreateProductDto {
 
   @IsOptional()
   attributes?: string; // Will be parsed in service if sent as string
+
+  @IsString()
+  @IsOptional()
+  source_url?: string;
+
+  @IsString()
+  @IsOptional()
+  source_platform?: string;
+
+  @IsString()
+  @IsOptional()
+  source_external_id?: string;
 }

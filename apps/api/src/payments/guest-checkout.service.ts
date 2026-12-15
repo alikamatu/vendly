@@ -29,6 +29,7 @@ import {
   quoteDeliveryFee,
   toCoord,
 } from '../common/delivery-distance';
+import { computeEscrowFee } from './escrow-fee.util';
 import {
   PaymentState,
   PaymentStateMachineService,
@@ -300,9 +301,12 @@ export class GuestCheckoutService {
     const buyerLng = toCoord(dto.buyerLongitude);
     let grandTotal = new Prisma.Decimal(0);
 
+    const escrowEnabled = dto.escrowEnabled !== false;
+
     const sellerPlans: Array<{
       bucket: SellerBucket;
       deliveryFee: Prisma.Decimal;
+      escrowFee: Prisma.Decimal;
       orderTotal: Prisma.Decimal;
       guestToken: string;
       guestTokenHash: string;
@@ -334,7 +338,9 @@ export class GuestCheckoutService {
         km,
       });
       const deliveryFee = new Prisma.Decimal(quote.fee.toFixed(2));
-      const orderTotal = bucket.subtotal.add(deliveryFee);
+      const baseTotal = bucket.subtotal.add(deliveryFee);
+      const escrowFee = computeEscrowFee(baseTotal, escrowEnabled);
+      const orderTotal = baseTotal.add(escrowFee);
       grandTotal = grandTotal.add(orderTotal);
 
       const guestToken = generateOpaqueToken(32);
@@ -348,6 +354,7 @@ export class GuestCheckoutService {
       sellerPlans.push({
         bucket,
         deliveryFee,
+        escrowFee,
         orderTotal,
         guestToken,
         guestTokenHash,
@@ -436,6 +443,8 @@ export class GuestCheckoutService {
               payment_id: payment.id,
               total_amount: plan.orderTotal,
               delivery_fee: plan.deliveryFee,
+              escrow_enabled: escrowEnabled,
+              escrow_fee: plan.escrowFee,
               status: 'AWAITING_PAYMENT',
               customer_name: dto.name.trim(),
               customer_phone: contactPhoneRes.local,

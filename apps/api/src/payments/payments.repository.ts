@@ -8,6 +8,7 @@ import {
   isCashTransactionLike,
   validateConfirmedOnlineCollection,
 } from './payment-custody.util';
+import { computeSellerGrossFromTx } from './escrow-fee.util';
 import type { PaymentNotificationOutboxDescriptor } from './bullmq-redis.config';
 
 export type EscrowReleaseOutcome =
@@ -20,7 +21,11 @@ export type EscrowReleaseOutcome =
   | 'SKIPPED_UNELIGIBLE';
 
 export interface EscrowReleaseOptions {
-  releaseReason?: 'BUYER_CONFIRMED' | 'AUTO_RELEASED_3D' | 'ADMIN_RELEASED';
+  releaseReason?:
+    | 'BUYER_CONFIRMED'
+    | 'AUTO_RELEASED_3D'
+    | 'ADMIN_RELEASED'
+    | 'DIRECT_NO_ESCROW';
   buyerConfirmedAt?: Date;
   completeOrder?: boolean;
   mode?: 'AUTO' | 'MANUAL';
@@ -325,6 +330,7 @@ export class PaymentsRepository {
   ): Promise<{
     ledgerApplied: boolean;
     outboxJobs: PaymentNotificationOutboxDescriptor[];
+    escrowEnabled: boolean;
   }> {
     const existingTx = await tx.transaction.findUnique({
       where: { reference: params.reference },
@@ -451,7 +457,10 @@ export class PaymentsRepository {
 
     let ledgerApplied = false;
     if (sellerId) {
-      const gross = new Prisma.Decimal(updatedTx.amount);
+      const gross = computeSellerGrossFromTx(
+        updatedTx.amount,
+        (order as any)?.escrow_fee,
+      );
       const fee = gross.mul(params.platformFeePercent).div(100);
       const net = gross.sub(fee);
 
@@ -502,7 +511,11 @@ export class PaymentsRepository {
     // 4. Persist notification outbox jobs inside the same ACID transaction
     const outboxJobs = await this.enqueueOutboxJobsInTx(tx, params.outboxJobs);
 
-    return { ledgerApplied, outboxJobs };
+    return {
+      ledgerApplied,
+      outboxJobs,
+      escrowEnabled: (order as any)?.escrow_enabled !== false,
+    };
   }
 
   async settlePaidOrderAtomically(params: {
@@ -539,9 +552,11 @@ export class PaymentsRepository {
   }): Promise<{
     ordersSettled: number;
     outboxJobs: PaymentNotificationOutboxDescriptor[];
+    directReleaseOrderIds: string[];
   }> {
     return this.prisma.$transaction(async (tx) => {
       const allOutboxJobs: PaymentNotificationOutboxDescriptor[] = [];
+      const directReleaseOrderIds: string[] = [];
 
       // Settle every seller order first inside the same transaction so a failure
       // on seller #2 rolls back seller #1 and never leaves parent `paid`!
@@ -558,6 +573,9 @@ export class PaymentsRepository {
           outboxJobs: ord.outboxJobs,
         });
         allOutboxJobs.push(...res.outboxJobs);
+        if (res.escrowEnabled === false) {
+          directReleaseOrderIds.push(ord.orderId);
+        }
       }
 
       await tx.payment.update({
@@ -579,6 +597,7 @@ export class PaymentsRepository {
       return {
         ordersSettled: params.orders.length,
         outboxJobs: allOutboxJobs,
+        directReleaseOrderIds,
       };
     });
   }
@@ -1118,7 +1137,11 @@ export class PaymentsRepository {
   async claimAndReleaseEscrowAtomically(params: {
     orderId: string;
     platformFeePercent: number;
-    releaseReason?: 'BUYER_CONFIRMED' | 'AUTO_RELEASED_3D' | 'ADMIN_RELEASED';
+    releaseReason?:
+      | 'BUYER_CONFIRMED'
+      | 'AUTO_RELEASED_3D'
+      | 'ADMIN_RELEASED'
+      | 'DIRECT_NO_ESCROW';
     buyerConfirmedAt?: Date;
     completeOrder?: boolean;
     mode?: 'AUTO' | 'MANUAL';
@@ -1314,7 +1337,10 @@ export class PaymentsRepository {
         };
       }
 
-      const gross = new Prisma.Decimal(txn.amount);
+      const gross = computeSellerGrossFromTx(
+        txn.amount,
+        (order as any)?.escrow_fee,
+      );
       const fee = gross.mul(params.platformFeePercent).div(100);
       const net = gross.sub(fee);
 

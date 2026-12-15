@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import imageCompression from 'browser-image-compression';
 import {
   Globe,
@@ -49,14 +50,17 @@ const WEBSITE_IMPORT_DRAFT_PREFIX = 'verndly_website_import_draft_v1';
 
 export default function WebsiteImportPanel() {
   const { token, user } = useAuth();
+  const searchParams = useSearchParams();
+  const prefilledUrl = searchParams.get('url')?.trim() || '';
   const draftKey = `${WEBSITE_IMPORT_DRAFT_PREFIX}:${user?.id || 'guest'}`;
-  const [urlInput, setUrlInput] = useState('');
+  const [urlInput, setUrlInput] = useState(prefilledUrl);
   const [mode, setMode] = useState<WebsiteImportMode>('auto');
   const [categories, setCategories] = useState<CategoryOption[]>([]);
 
   const [isScanning, setIsScanning] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [detectedSource, setDetectedSource] = useState<string | null>(null);
+  const [detectedSiteUrl, setDetectedSiteUrl] = useState<string | null>(null);
 
   const [items, setItems] = useState<EditableWebsiteItem[]>([]);
   const [isCommitting, setIsCommitting] = useState(false);
@@ -72,12 +76,15 @@ export default function WebsiteImportPanel() {
       const raw = localStorage.getItem(draftKey);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (typeof parsed.urlInput === 'string') setUrlInput(parsed.urlInput);
+        if (!prefilledUrl && typeof parsed.urlInput === 'string') setUrlInput(parsed.urlInput);
         if (parsed.mode === 'auto' || parsed.mode === 'single' || parsed.mode === 'catalog') {
           setMode(parsed.mode);
         }
         if (typeof parsed.detectedSource === 'string' || parsed.detectedSource === null) {
           setDetectedSource(parsed.detectedSource);
+        }
+        if (typeof parsed.detectedSiteUrl === 'string' || parsed.detectedSiteUrl === null) {
+          setDetectedSiteUrl(parsed.detectedSiteUrl);
         }
         if (Array.isArray(parsed.warnings)) {
           setWarnings(parsed.warnings.filter((w: unknown): w is string => typeof w === 'string'));
@@ -97,7 +104,7 @@ export default function WebsiteImportPanel() {
     } finally {
       setDraftHydrated(true);
     }
-  }, [draftKey]);
+  }, [draftKey, prefilledUrl]);
 
   // Persist website import URL & scanned items to localStorage
   useEffect(() => {
@@ -121,6 +128,7 @@ export default function WebsiteImportPanel() {
             urlInput,
             mode,
             detectedSource,
+            detectedSiteUrl,
             warnings,
             items: serializableItems,
           }),
@@ -130,7 +138,7 @@ export default function WebsiteImportPanel() {
       }
     }, 250);
     return () => clearTimeout(timer);
-  }, [urlInput, mode, detectedSource, warnings, items, draftHydrated, draftKey]);
+  }, [urlInput, mode, detectedSource, detectedSiteUrl, warnings, items, draftHydrated, draftKey]);
 
   useEffect(() => {
     productApi
@@ -174,6 +182,7 @@ export default function WebsiteImportPanel() {
       const res = await websiteImportApi.preview(token, urlInput, mode);
       setWarnings(res.warnings);
       setDetectedSource(res.source);
+      setDetectedSiteUrl(res.siteUrl || null);
 
       if (res.items.length > 0) {
         const editable: EditableWebsiteItem[] = res.items.map((item) => ({
@@ -336,7 +345,14 @@ export default function WebsiteImportPanel() {
             attributes: item.attributes,
             image_urls: item.image_urls,
             status: item.status,
+            source_url: item.source_url,
+            source_platform: item.source_platform || detectedSource || undefined,
+            source_external_id: item.source_external_id || item.externalId || undefined,
           })),
+          {
+            siteUrl: detectedSiteUrl || urlInput.trim() || undefined,
+            source: detectedSource || undefined,
+          },
         );
         combinedResults.push(...res.results);
         created += res.summary.created;
@@ -405,6 +421,9 @@ export default function WebsiteImportPanel() {
                 ...(item.attributes || {}),
                 ...(item.subcategory ? { subcategory: item.subcategory } : {}),
               },
+              source_url: item.source_url,
+              source_platform: item.source_platform || detectedSource || undefined,
+              source_external_id: item.source_external_id || item.externalId || undefined,
             },
             compressedFiles,
           );

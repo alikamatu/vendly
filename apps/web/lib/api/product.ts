@@ -109,6 +109,9 @@ export interface CreateProductInput {
   tags?: string[];
   attributes?: Record<string, any>;
   is_featured?: boolean;
+  source_url?: string;
+  source_platform?: string;
+  source_external_id?: string;
 }
 
 export const productApi = {
@@ -142,6 +145,9 @@ export const productApi = {
     if (data.is_featured !== undefined) {
       formData.append('is_featured', String(data.is_featured));
     }
+    if (data.source_url) formData.append('source_url', data.source_url);
+    if (data.source_platform) formData.append('source_platform', data.source_platform);
+    if (data.source_external_id) formData.append('source_external_id', data.source_external_id);
 
     images.forEach((image) => {
       formData.append('images', image);
@@ -306,6 +312,9 @@ export const productApi = {
     if (data.is_featured !== undefined) {
       formData.append('is_featured', String(data.is_featured));
     }
+    if (data.source_url) formData.append('source_url', data.source_url);
+    if (data.source_platform) formData.append('source_platform', data.source_platform);
+    if (data.source_external_id) formData.append('source_external_id', data.source_external_id);
 
     if (existing_images) {
       existing_images.forEach((url) => formData.append('existing_images[]', url));

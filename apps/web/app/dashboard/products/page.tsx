@@ -26,12 +26,20 @@ import {
   Trash2,
   MessageCircle,
   Globe,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowRight,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/contexts/auth-context';
 import { productApi } from '@/lib/api/product';
+import {
+  websiteImportApi,
+  type WebsiteStoreSyncResult,
+  type WebsiteSyncStatusResponse,
+} from '@/lib/api/website-import';
 import { formatCurrencySymbol } from '@/lib/currency';
 import SellerProductCard from '@/components/products/SellerProductCard';
 import ShareProductCardModal from '@/components/dashboard/ShareProductCardModal';
@@ -84,6 +92,12 @@ export default function SellerProductsPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [shareCardProduct, setShareCardProduct] = useState<any | null>(null);
 
+  const [syncStatus, setSyncStatus] = useState<WebsiteSyncStatusResponse | null>(null);
+  const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const [syncingProductIds, setSyncingProductIds] = useState<Record<string, boolean>>({});
+  const [syncDetailsToo, setSyncDetailsToo] = useState(false);
+  const [lastSyncResult, setLastSyncResult] = useState<WebsiteStoreSyncResult | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusGroup, setStatusGroup] = useState<StatusGroup>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -96,8 +110,12 @@ export default function SellerProductsPage() {
     try {
       if (!silent) setIsLoading(true);
       else setRefreshing(true);
-      const data = await productApi.getSellerProducts(token);
+      const [data, status] = await Promise.all([
+        productApi.getSellerProducts(token),
+        websiteImportApi.getSyncStatus(token).catch(() => null),
+      ]);
       setProducts(data);
+      if (status) setSyncStatus(status);
       setError(null);
     } catch (err: any) {
       setError(err?.message || 'Failed to load products');
@@ -177,6 +195,72 @@ export default function SellerProductsPage() {
         prev.map((p) => (p.id === id ? { ...p, quantity_available: oldQty } : p)),
       );
       toast.error(err?.message || 'Failed to update stock');
+    }
+  };
+
+  const handleSyncSingleProduct = async (productId: string) => {
+    if (!token || syncingProductIds[productId]) return;
+    setSyncingProductIds((prev) => ({ ...prev, [productId]: true }));
+    try {
+      const res = await websiteImportApi.syncProduct(token, productId, {
+        syncDetails: syncDetailsToo,
+      });
+      await fetchProducts(true);
+      if (!res.ok) {
+        toast.error(res.error || 'Could not sync this product from its website.');
+        return;
+      }
+      if (!res.changed) {
+        toast.success(`"${res.title}" is already up to date with your website.`);
+        return;
+      }
+      const notes: string[] = [];
+      if (res.changes?.markedOutOfStock) notes.push('marked out of stock');
+      else if (res.changes?.restocked) notes.push('restocked');
+      else if (res.changes?.quantity)
+        notes.push(`stock ${res.changes.quantity.from} → ${res.changes.quantity.to}`);
+      if (res.changes?.price) {
+        notes.push(
+          `price GH₵${res.changes.price.from.toLocaleString()} → GH₵${res.changes.price.toLocaleString()}`,
+        );
+      }
+      if (res.changes?.title || res.changes?.description) notes.push('details updated');
+      toast.success(`Synced "${res.title}" (${notes.join(', ') || 'updated'}).`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to sync product from website.');
+    } finally {
+      setSyncingProductIds((prev) => ({ ...prev, [productId]: false }));
+    }
+  };
+
+  const handleSyncAllFromWebsite = async () => {
+    if (!token || isSyncingAll) return;
+    setIsSyncingAll(true);
+    try {
+      const summary = await websiteImportApi.syncAll(token, {
+        syncDetails: syncDetailsToo,
+      });
+      setLastSyncResult(summary);
+      await fetchProducts(true);
+      if (summary.synced === 0) {
+        toast.info('No website-linked products found to sync yet.');
+      } else if (summary.updated > 0) {
+        toast.success(
+          `Synced ${summary.synced} products: ${summary.updated} updated${
+            summary.markedOutOfStock > 0 ? `, ${summary.markedOutOfStock} out of stock` : ''
+          }.`,
+        );
+      } else if (summary.failed > 0 && summary.unchanged === 0) {
+        toast.error(
+          `Could not reach ${summary.failed} linked product page${summary.failed === 1 ? '' : 's'}.`,
+        );
+      } else {
+        toast.success(`All ${summary.synced} website-linked products are already up to date.`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to sync products from your website.');
+    } finally {
+      setIsSyncingAll(false);
     }
   };
 
@@ -272,6 +356,24 @@ export default function SellerProductsPage() {
     );
   }
 
+  const linkedProductsCount = Math.max(
+    products.filter((p) => Boolean(p.source_url)).length,
+    syncStatus?.linkedCount ?? 0,
+  );
+
+  const rawLinkedWebsite =
+    syncStatus?.sourceWebsiteUrl ||
+    products.find((p) => typeof p.source_url === 'string' && p.source_url)?.source_url ||
+    null;
+  let linkedWebsiteHost: string | null = null;
+  if (rawLinkedWebsite) {
+    try {
+      linkedWebsiteHost = new URL(rawLinkedWebsite).hostname.replace(/^www\./i, '');
+    } catch {
+      linkedWebsiteHost = rawLinkedWebsite;
+    }
+  }
+
   const anyFilterActive =
     statusGroup !== 'all' || categoryFilter !== 'all' || hotOnly || lowOnly || !!searchQuery.trim();
 
@@ -331,6 +433,18 @@ export default function SellerProductsPage() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
+            {linkedProductsCount > 0 && (
+              <button
+                type="button"
+                onClick={handleSyncAllFromWebsite}
+                disabled={isSyncingAll}
+                className="bg-sky-500/12 inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/20 disabled:opacity-60 dark:text-sky-400"
+                title="Sync stock & prices for all products imported from your website"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncingAll ? 'animate-spin' : ''}`} />
+                <span>{isSyncingAll ? 'Syncing…' : 'Sync Website'}</span>
+              </button>
+            )}
             <Link
               href="/dashboard/products/add?source=website"
               className="hover:bg-foreground/[0.06] inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--color-surface)] px-3.5 text-xs font-semibold text-[var(--color-foreground)] transition"
@@ -390,6 +504,130 @@ export default function SellerProductsPage() {
           hint="across all products"
         />
       </div>
+
+      {linkedProductsCount > 0 && (
+        <div className="space-y-3 rounded-3xl bg-[var(--color-surface)] p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="bg-sky-500/12 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-sky-600 dark:text-sky-400">
+                <Globe className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
+                    Website Inventory Sync
+                  </h2>
+                  <span className="rounded-full bg-[var(--color-background)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-muted)]">
+                    {linkedProductsCount} linked item{linkedProductsCount === 1 ? '' : 's'}
+                  </span>
+                  {linkedWebsiteHost && (
+                    <span className="truncate text-xs text-[var(--color-muted)]">
+                      · {linkedWebsiteHost}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+                  Keep Verndly stock and prices matched with your website. Auto-syncs daily at 3:00
+                  AM
+                  {syncStatus?.lastWebsiteSyncAt
+                    ? ` · Last synced ${new Date(syncStatus.lastWebsiteSyncAt).toLocaleString()}`
+                    : ''}
+                  .
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs text-[var(--color-muted)]">
+                <input
+                  type="checkbox"
+                  checked={syncDetailsToo}
+                  onChange={(e) => setSyncDetailsToo(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded accent-[var(--color-foreground)]"
+                />
+                <span>Also update title &amp; description</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={handleSyncAllFromWebsite}
+                disabled={isSyncingAll}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--color-foreground)] px-4 text-xs font-semibold text-[var(--color-background)] transition hover:opacity-90 disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncingAll ? 'animate-spin' : ''}`} />
+                <span>{isSyncingAll ? 'Syncing Website…' : 'Sync Now'}</span>
+              </button>
+            </div>
+          </div>
+
+          {lastSyncResult && (
+            <div className="flex flex-col gap-3 rounded-2xl bg-[var(--color-background)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                {lastSyncResult.failed > 0 && lastSyncResult.updated === 0 ? (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                ) : (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                )}
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold text-[var(--color-foreground)]">
+                    Checked {lastSyncResult.synced} product
+                    {lastSyncResult.synced === 1 ? '' : 's'}:{' '}
+                    {lastSyncResult.updated > 0
+                      ? `${lastSyncResult.updated} updated`
+                      : 'no stock or price changes'}
+                    {lastSyncResult.pricesUpdated > 0
+                      ? ` · ${lastSyncResult.pricesUpdated} price${lastSyncResult.pricesUpdated === 1 ? '' : 's'} updated`
+                      : ''}
+                    {lastSyncResult.markedOutOfStock > 0
+                      ? ` · ${lastSyncResult.markedOutOfStock} marked out of stock`
+                      : ''}
+                    {lastSyncResult.restocked > 0 ? ` · ${lastSyncResult.restocked} restocked` : ''}
+                    {lastSyncResult.failed > 0 ? ` · ${lastSyncResult.failed} unreachable` : ''}
+                  </p>
+                  {lastSyncResult.newProductsCount > 0 && (
+                    <p className="text-[var(--color-muted)]">
+                      Found{' '}
+                      <span className="font-semibold text-[var(--color-foreground)]">
+                        {lastSyncResult.newProductsCount} new product
+                        {lastSyncResult.newProductsCount === 1 ? '' : 's'}
+                      </span>{' '}
+                      on your website not yet listed on Verndly
+                      {lastSyncResult.newProductSamples.length > 0
+                        ? ` (e.g. ${lastSyncResult.newProductSamples.slice(0, 2).join(', ')})`
+                        : ''}
+                      .
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                {lastSyncResult.newProductsCount > 0 && (
+                  <Link
+                    href={`/dashboard/products/add?source=website${
+                      lastSyncResult.siteUrl
+                        ? `&url=${encodeURIComponent(lastSyncResult.siteUrl)}`
+                        : ''
+                    }`}
+                    className="bg-sky-500/12 inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/20 dark:text-sky-400"
+                  >
+                    <span>Import {lastSyncResult.newProductsCount} new</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLastSyncResult(null)}
+                  className="rounded-lg p-1 text-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+                  title="Dismiss summary"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="space-y-3 rounded-3xl bg-[var(--color-surface)] p-4">
         <div className="relative">
@@ -551,9 +789,11 @@ export default function SellerProductsPage() {
                   key={product.id}
                   product={product}
                   promotionState={promotionStates[product.id] || 'idle'}
+                  isSyncing={Boolean(syncingProductIds[product.id])}
                   index={idx}
                   onQuickStatusToggle={handleQuickStatusToggle}
                   onGenerateShareCard={() => setShareCardProduct(product)}
+                  onSyncFromWebsite={handleSyncSingleProduct}
                   onDelete={(id) => setDeletingProductId(id)}
                 />
               ))
@@ -626,8 +866,17 @@ export default function SellerProductsPage() {
                             >
                               {product.title}
                             </Link>
-                            <span className="block font-mono text-[10px] text-[var(--color-muted)]">
-                              #{product.id.slice(0, 8)}
+                            <span className="flex items-center gap-1.5 font-mono text-[10px] text-[var(--color-muted)]">
+                              <span>#{product.id.slice(0, 8)}</span>
+                              {product.source_url && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 rounded bg-sky-500/10 px-1.5 py-0.5 font-sans font-medium text-sky-600 dark:text-sky-400"
+                                  title={`Linked to ${product.source_url}`}
+                                >
+                                  <Globe className="h-2.5 w-2.5" />
+                                  Synced
+                                </span>
+                              )}
                             </span>
                           </div>
                         </div>
@@ -691,6 +940,21 @@ export default function SellerProductsPage() {
 
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
+                          {product.source_url && (
+                            <button
+                              type="button"
+                              onClick={() => handleSyncSingleProduct(product.id)}
+                              disabled={Boolean(syncingProductIds[product.id])}
+                              className="rounded-lg p-1.5 text-sky-600 transition-colors hover:bg-sky-500/10 disabled:opacity-60 dark:text-sky-400"
+                              title="Sync stock & price from website"
+                            >
+                              <RefreshCw
+                                className={`h-3.5 w-3.5 ${
+                                  syncingProductIds[product.id] ? 'animate-spin' : ''
+                                }`}
+                              />
+                            </button>
+                          )}
                           <Link
                             href={`/dashboard/products/${product.id}`}
                             className="hover:bg-[var(--color-border)]/20 rounded-lg p-1.5 text-[var(--color-muted)] transition-colors hover:text-[var(--color-foreground)]"
@@ -709,6 +973,23 @@ export default function SellerProductsPage() {
                               </button>
                             }
                             items={[
+                              ...(product.source_url
+                                ? [
+                                    {
+                                      label: syncingProductIds[product.id]
+                                        ? 'Syncing…'
+                                        : 'Sync from Website',
+                                      icon: (
+                                        <RefreshCw
+                                          className={`h-3.5 w-3.5 ${
+                                            syncingProductIds[product.id] ? 'animate-spin' : ''
+                                          }`}
+                                        />
+                                      ),
+                                      onClick: () => handleSyncSingleProduct(product.id),
+                                    },
+                                  ]
+                                : []),
                               {
                                 label: 'Manage Hub',
                                 icon: <Sliders className="h-3.5 w-3.5" />,

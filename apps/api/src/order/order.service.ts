@@ -38,6 +38,7 @@ import {
   isCashProvider,
   isCashTransactionLike,
 } from '../payments/payment-custody.util';
+import { computeEscrowFee } from '../payments/escrow-fee.util';
 
 export const DEFAULT_ESCROW_RELEASE_DAYS = 3;
 
@@ -61,6 +62,8 @@ export class OrderService {
       updated_at?: Date | null;
       delivered_at?: Date | null;
       buyer_confirmed_at?: Date | null;
+      escrow_enabled?: boolean | null;
+      escrow_fee?: Prisma.Decimal | number | string | null;
       escrow_hold_until?: Date | null;
       escrow_release_reason?: string | null;
       transaction?: {
@@ -73,11 +76,15 @@ export class OrderService {
     releaseDays: number,
   ) {
     const upperStatus = (order.status || '').toUpperCase();
-    const isEscrowOrder =
+    const isOnlinePaystackSuccess =
       order.transaction?.provider === 'PAYSTACK' &&
       !isCashTransactionLike(order.transaction) &&
       order.transaction?.status === 'SUCCESS';
-    const escrowReleased = isEscrowOrder && Boolean(order.transaction?.payout);
+    const escrowEnabled = order.escrow_enabled !== false;
+    const isEscrowOrder = isOnlinePaystackSuccess && escrowEnabled;
+    const isDirectPay = isOnlinePaystackSuccess && !escrowEnabled;
+    const escrowReleased =
+      isOnlinePaystackSuccess && Boolean(order.transaction?.payout);
     const hasOpenReturn = Boolean(
       order.return_request &&
       !['REJECTED'].includes((order.return_request.status || '').toUpperCase()),
@@ -106,6 +113,9 @@ export class OrderService {
 
     return {
       window_days: releaseDays,
+      escrow_enabled: escrowEnabled,
+      escrow_fee: Number(order.escrow_fee ?? 0),
+      is_direct_pay: isDirectPay,
       is_escrow_protected: isEscrowOrder,
       escrow_released: escrowReleased,
       delivered_at: deliveredAt ? deliveredAt.toISOString() : null,
@@ -114,7 +124,8 @@ export class OrderService {
         ? order.buyer_confirmed_at.toISOString()
         : null,
       escrow_release_reason: order.escrow_release_reason ?? null,
-      is_dispute_paused: upperStatus === 'DELIVERED' && hasOpenReturn,
+      is_dispute_paused:
+        isEscrowOrder && upperStatus === 'DELIVERED' && hasOpenReturn,
       awaiting_buyer_confirmation: awaitingBuyerConfirmation,
     };
   }
@@ -461,6 +472,18 @@ export class OrderService {
     const deliveryFee = new Prisma.Decimal(deliveryQuote.fee.toFixed(2));
     totalAmount = totalAmount.add(deliveryFee);
 
+    // Optional Buyer Escrow Protection (2% fee on online Paystack orders;
+    // unticking is permitted ONLY when buying from a verified seller).
+    const requestedEscrow = dto.escrowEnabled !== false;
+    if (requiresPaystack && !requestedEscrow && !seller.is_seller_verified) {
+      throw new BadRequestException(
+        'Escrow protection cannot be disabled for unverified stores.',
+      );
+    }
+    const escrowEnabled = requiresPaystack ? requestedEscrow : false;
+    const escrowFee = computeEscrowFee(totalAmount, escrowEnabled);
+    totalAmount = totalAmount.add(escrowFee);
+
     // 3. Create order in a transaction
     const order = await this.prisma.$transaction(async (tx) => {
       const newOrder = await tx.order.create({
@@ -468,6 +491,8 @@ export class OrderService {
           buyer_id: userId,
           total_amount: totalAmount,
           delivery_fee: deliveryFee,
+          escrow_enabled: escrowEnabled,
+          escrow_fee: escrowFee,
           status: requiresPaystack ? 'AWAITING_PAYMENT' : 'PENDING',
           customer_name: dto.customerName,
           customer_phone: dto.customerPhone,
@@ -630,6 +655,8 @@ export class OrderService {
         : 'Order placed successfully',
       orderId: order.id.toString(),
       total: order.total_amount.toString(),
+      escrow_enabled: escrowEnabled,
+      escrow_fee: escrowFee.toNumber(),
       authorization_url,
       access_code,
       reference,
@@ -893,6 +920,7 @@ export class OrderService {
 
     const releaseDays = await this.getEscrowReleaseDays();
     const isEscrowHeld =
+      order.escrow_enabled !== false &&
       order.transaction?.provider === 'PAYSTACK' &&
       !isCashTransactionLike(order.transaction) &&
       order.transaction?.status === 'SUCCESS' &&
@@ -953,9 +981,11 @@ export class OrderService {
       const updateData: Prisma.OrderUpdateInput = { status };
       if (status === 'DELIVERED' && order.status !== 'DELIVERED') {
         updateData.delivered_at = order.delivered_at ?? now;
-        updateData.escrow_hold_until =
-          order.escrow_hold_until ??
-          new Date(now.getTime() + releaseDays * 24 * 60 * 60 * 1000);
+        if (order.escrow_enabled !== false) {
+          updateData.escrow_hold_until =
+            order.escrow_hold_until ??
+            new Date(now.getTime() + releaseDays * 24 * 60 * 60 * 1000);
+        }
       }
 
       const updatedOrder = await this.prisma.order.update({
@@ -976,7 +1006,9 @@ export class OrderService {
         title: `Order ${orderNumber} is now ${status.replace(/_/g, ' ')}`,
         body:
           status === 'DELIVERED'
-            ? `Your order has been marked delivered. Please confirm you received it to release payment faster, or report an issue within ${releaseDays} days.`
+            ? order.escrow_enabled === false
+              ? 'Your order has been marked delivered. Confirm receipt or report any issue in your orders.'
+              : `Your order has been marked delivered. Please confirm you received it to release payment faster, or report an issue within ${releaseDays} days.`
             : `Your order status has been updated to ${status.replace(/_/g, ' ')}.`,
         link:
           status === 'DELIVERED'
@@ -1069,6 +1101,7 @@ export class OrderService {
     }
 
     const isOnlineEscrow =
+      order.escrow_enabled !== false &&
       order.transaction?.provider === 'PAYSTACK' &&
       !isCashTransactionLike(order.transaction) &&
       order.transaction?.status === 'SUCCESS';
@@ -1231,9 +1264,15 @@ export class OrderService {
       ? `${frontendUrl}/orders/${order.id}?confirm=1`
       : `${frontendUrl}/track/${order.id}`;
 
+    if (opts?.isReminder && order.escrow_enabled === false) {
+      return { sent: false };
+    }
+
     const body = opts?.isReminder
       ? `Verndly Reminder: Order ${orderNumber} from ${storeName} (GHc ${amount}) auto-releases to the seller tomorrow. Confirm you received it or report an issue now: ${actionLink}`
-      : `Verndly: Order ${orderNumber} from ${storeName} (GHc ${amount}) is marked delivered. Confirm item received to release payment faster, or report an issue within ${releaseDays} days: ${actionLink}`;
+      : order.escrow_enabled === false
+        ? `Verndly: Order ${orderNumber} from ${storeName} (GHc ${amount}) is marked delivered. Confirm you received it or report an issue: ${actionLink}`
+        : `Verndly: Order ${orderNumber} from ${storeName} (GHc ${amount}) is marked delivered. Confirm item received to release payment faster, or report an issue within ${releaseDays} days: ${actionLink}`;
 
     let sent = false;
     if (this.smsGateway) {
@@ -1327,6 +1366,7 @@ export class OrderService {
       const reminderCandidates = await this.prisma.order.findMany({
         where: {
           status: 'DELIVERED',
+          escrow_enabled: true,
           release_reminder_sent_at: null,
           escrow_hold_until: { gt: now, lte: in24Hours },
           delivered_at: { lte: minAgeForReminder },
@@ -1387,6 +1427,18 @@ export class OrderService {
               {
                 status: 'COMPLETED',
               },
+              {
+                escrow_enabled: false,
+                status: {
+                  in: [
+                    'PAID',
+                    'PROCESSING',
+                    'SHIPPED',
+                    'DELIVERED',
+                    'COMPLETED',
+                  ],
+                },
+              },
             ],
           },
           {
@@ -1424,19 +1476,22 @@ export class OrderService {
     let released = 0;
     for (const order of maturedOrders) {
       try {
-        const releaseReason =
-          (order.escrow_release_reason as
-            | 'BUYER_CONFIRMED'
-            | 'AUTO_RELEASED_3D'
-            | 'ADMIN_RELEASED'
-            | null) ||
-          (order.buyer_confirmed_at ? 'BUYER_CONFIRMED' : 'AUTO_RELEASED_3D');
+        const isDirectNoEscrow = order.escrow_enabled === false;
+        const releaseReason = isDirectNoEscrow
+          ? 'DIRECT_NO_ESCROW'
+          : (order.escrow_release_reason as
+              | 'BUYER_CONFIRMED'
+              | 'AUTO_RELEASED_3D'
+              | 'ADMIN_RELEASED'
+              | 'DIRECT_NO_ESCROW'
+              | null) ||
+            (order.buyer_confirmed_at ? 'BUYER_CONFIRMED' : 'AUTO_RELEASED_3D');
 
         const releaseRes = await this.paymentsService.releaseEscrowForOrder(
           order.id,
           {
             releaseReason,
-            completeOrder: true,
+            completeOrder: !isDirectNoEscrow,
           },
         );
         if (releaseRes.outcome !== 'RELEASED') {

@@ -1,4 +1,12 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GeminiService } from '../ai/gemini.service';
 import {
@@ -31,6 +39,116 @@ export interface WebsitePreviewResponse {
   items: WhatsAppPreviewItem[];
   warnings: string[];
 }
+
+export interface SyncedQuantityResolution {
+  nextQuantity: number;
+  changed: boolean;
+  markedOutOfStock: boolean;
+  restocked: boolean;
+}
+
+export interface WebsiteProductSyncItemResult {
+  productId: string;
+  title: string;
+  sourceUrl: string;
+  ok: boolean;
+  changed: boolean;
+  changes?: {
+    price?: { from: number; to: number };
+    original_price?: { from: number | null; to: number | null };
+    quantity?: { from: number; to: number };
+    markedOutOfStock?: boolean;
+    restocked?: boolean;
+    title?: boolean;
+    description?: boolean;
+  };
+  error?: string;
+  syncedAt: string;
+}
+
+export interface WebsiteStoreSyncResult {
+  synced: number;
+  updated: number;
+  unchanged: number;
+  markedOutOfStock: number;
+  restocked: number;
+  pricesUpdated: number;
+  failed: number;
+  newProductsCount: number;
+  newProductSamples: string[];
+  siteUrl: string | null;
+  syncedAt: string;
+  items: WebsiteProductSyncItemResult[];
+}
+
+export interface WebsiteSyncStatusResponse {
+  linkedCount: number;
+  sourceWebsiteUrl: string | null;
+  lastWebsiteSyncAt: string | null;
+}
+
+/**
+ * Pure helper computing the synced Verndly stock quantity from remote website
+ * stock signals without clobbering a seller's manual Verndly stock count when
+ * the remote storefront only reports boolean availability (`InStock`/`OutOfStock`).
+ */
+export function resolveSyncedQuantity(
+  currentQty: number,
+  incoming: { quantity: number; isExact: boolean },
+): SyncedQuantityResolution {
+  const safeCurrent = Math.max(0, Math.floor(Number(currentQty) || 0));
+  const safeIncoming = Math.max(0, Math.floor(Number(incoming.quantity) || 0));
+
+  if (incoming.isExact) {
+    return {
+      nextQuantity: safeIncoming,
+      changed: safeIncoming !== safeCurrent,
+      markedOutOfStock: safeCurrent > 0 && safeIncoming === 0,
+      restocked: safeCurrent === 0 && safeIncoming > 0,
+    };
+  }
+
+  if (safeIncoming <= 0) {
+    return {
+      nextQuantity: 0,
+      changed: safeCurrent !== 0,
+      markedOutOfStock: safeCurrent > 0,
+      restocked: false,
+    };
+  }
+
+  if (safeCurrent === 0) {
+    return {
+      nextQuantity: 1,
+      changed: true,
+      markedOutOfStock: false,
+      restocked: true,
+    };
+  }
+
+  return {
+    nextQuantity: safeCurrent,
+    changed: false,
+    markedOutOfStock: false,
+    restocked: false,
+  };
+}
+
+export function normalizeComparableUrl(raw: string | null | undefined): string {
+  if (!raw) return '';
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const path = u.pathname.replace(/\/+$/, '').toLowerCase();
+    return `${host}${path}`;
+  } catch {
+    return raw.trim().toLowerCase().replace(/\/+$/, '');
+  }
+}
+
+const SYNC_COOLDOWN_MS = 30_000;
+const MAX_SYNC_PRODUCTS_PER_RUN = 100;
+const DAILY_SYNC_BATCH_STORES = 25;
 
 const FETCH_TIMEOUT_MS = 12_000;
 const SUBPAGE_TIMEOUT_MS = 8_000;
@@ -743,6 +861,18 @@ export function extractStructuredProductsFromHtml(
 
         const avail = String(primaryOffer?.availability || '').toLowerCase();
         const isOut = avail.includes('outofstock') || avail.includes('soldout');
+        const rawInvLevel =
+          primaryOffer?.inventoryLevel?.value ??
+          primaryOffer?.inventoryLevel ??
+          node.inventoryLevel?.value;
+        const parsedInvNum =
+          rawInvLevel !== undefined &&
+          rawInvLevel !== null &&
+          rawInvLevel !== ''
+            ? Number(rawInvLevel)
+            : NaN;
+        const hasExactStock =
+          Number.isFinite(parsedInvNum) && parsedInvNum >= 0;
 
         const itemUrl =
           typeof node.url === 'string'
@@ -775,7 +905,12 @@ export function extractStructuredProductsFromHtml(
           condition: normalizeConditionValue(
             primaryOffer?.itemCondition || node.itemCondition,
           ),
-          quantity_available: isOut ? 0 : 1,
+          quantity_available: hasExactStock
+            ? Math.trunc(parsedInvNum)
+            : isOut
+              ? 0
+              : 1,
+          stock_is_exact: hasExactStock,
           brand: stripHtmlTags(brandName).slice(0, 60),
           tags: [],
           image_urls,
@@ -784,6 +919,8 @@ export function extractStructuredProductsFromHtml(
               ? 'active'
               : 'draft',
           source_url: itemUrl,
+          source_platform: 'html',
+          source_external_id: node.sku ? String(node.sku) : undefined,
         });
       };
 
@@ -1120,14 +1257,38 @@ export function mapShopifyProductToPreview(
   const anyAvailable =
     variants.length === 0 || variants.some((v: any) => v?.available !== false);
 
+  const variantInventoryNums = variants
+    .map((v: any) => v?.inventory_quantity)
+    .filter(
+      (q: unknown): q is number => typeof q === 'number' && Number.isFinite(q),
+    );
+  const hasExactShopifyQty =
+    variants.length > 0 && variantInventoryNums.length === variants.length;
+  const shopifyQty = hasExactShopifyQty
+    ? Math.max(
+        0,
+        variantInventoryNums.reduce(
+          (sum: number, q: number) => sum + Math.max(0, Math.trunc(q)),
+          0,
+        ),
+      )
+    : anyAvailable
+      ? 1
+      : 0;
+
   const description = stripHtmlTags(String(product.body_html || '')).slice(
     0,
     900,
   );
+  const externalId = product.id
+    ? String(product.id)
+    : product.handle
+      ? String(product.handle)
+      : undefined;
 
   return {
     tempId: `web_sh_${idx}_${Date.now()}`,
-    externalId: product.id ? String(product.id) : undefined,
+    externalId,
     title: title.slice(0, 120),
     description,
     price: priceObj.amount,
@@ -1141,7 +1302,8 @@ export function mapShopifyProductToPreview(
       url: product.handle ? `${origin}/products/${product.handle}` : origin,
     }),
     condition: 'new',
-    quantity_available: anyAvailable ? 1 : 0,
+    quantity_available: shopifyQty,
+    stock_is_exact: hasExactShopifyQty,
     brand: String(product.vendor || '')
       .trim()
       .slice(0, 60),
@@ -1154,6 +1316,8 @@ export function mapShopifyProductToPreview(
     source_url: product.handle
       ? `${origin}/products/${product.handle}`
       : origin,
+    source_platform: 'shopify',
+    source_external_id: externalId,
   };
 }
 
@@ -1210,9 +1374,34 @@ export function mapWooProductToPreview(
     String(product.short_description || product.description || ''),
   ).slice(0, 900);
 
+  const rawWooQty =
+    product.stock_quantity ??
+    product.low_stock_remaining ??
+    (typeof product.add_to_cart?.maximum === 'number' &&
+    product.add_to_cart.maximum > 0 &&
+    product.add_to_cart.maximum < 9999
+      ? product.add_to_cart.maximum
+      : null);
+  const parsedWooQty =
+    rawWooQty !== null && rawWooQty !== undefined && rawWooQty !== ''
+      ? Number(rawWooQty)
+      : NaN;
+  const hasExactWooStock = Number.isFinite(parsedWooQty) && parsedWooQty >= 0;
+  const wooQuantity =
+    product.is_in_stock === false
+      ? 0
+      : hasExactWooStock
+        ? Math.trunc(parsedWooQty)
+        : 1;
+  const wooExternalId = product.id
+    ? String(product.id)
+    : product.slug
+      ? String(product.slug)
+      : undefined;
+
   return {
     tempId: `web_wc_${idx}_${Date.now()}`,
-    externalId: product.id ? String(product.id) : undefined,
+    externalId: wooExternalId,
     title: title.slice(0, 120),
     description,
     price,
@@ -1226,7 +1415,8 @@ export function mapWooProductToPreview(
         typeof product.permalink === 'string' ? product.permalink : undefined,
     }),
     condition: 'new',
-    quantity_available: product.is_in_stock === false ? 0 : 1,
+    quantity_available: wooQuantity,
+    stock_is_exact: hasExactWooStock,
     brand: '',
     tags: [],
     image_urls,
@@ -1236,6 +1426,8 @@ export function mapWooProductToPreview(
         : 'draft',
     source_url:
       typeof product.permalink === 'string' ? product.permalink : undefined,
+    source_platform: 'woocommerce',
+    source_external_id: wooExternalId,
   };
 }
 
@@ -1449,17 +1641,23 @@ export function mapGenericJsonProductToPreview(
   const rawQty =
     raw.quantity_available ??
     raw.quantity ??
+    raw.stock_quantity ??
     raw.stock ??
     raw.inventory ??
     raw.countInStock;
-  const parsedQty =
-    typeof rawQty === 'number' && Number.isFinite(rawQty) && rawQty >= 0
-      ? Math.trunc(rawQty)
-      : raw.inStock === false ||
-          raw.in_stock === false ||
-          raw.available === false
-        ? 0
-        : 1;
+  const numericRawQty =
+    typeof rawQty === 'number'
+      ? rawQty
+      : typeof rawQty === 'string' && rawQty.trim() !== ''
+        ? Number(rawQty)
+        : NaN;
+  const hasExactGenericQty =
+    Number.isFinite(numericRawQty) && numericRawQty >= 0;
+  const parsedQty = hasExactGenericQty
+    ? Math.trunc(numericRawQty)
+    : raw.inStock === false || raw.in_stock === false || raw.available === false
+      ? 0
+      : 1;
 
   const rawTags = Array.isArray(raw.tags) ? raw.tags : [];
   const tags = rawTags
@@ -1499,6 +1697,7 @@ export function mapGenericJsonProductToPreview(
     }),
     condition: normalizeConditionValue(conditionHint),
     quantity_available: parsedQty,
+    stock_is_exact: hasExactGenericQty,
     brand: stripHtmlTags(brandRaw).slice(0, 60),
     tags,
     image_urls,
@@ -1507,6 +1706,8 @@ export function mapGenericJsonProductToPreview(
         ? 'active'
         : 'draft',
     source_url,
+    source_platform: 'html',
+    source_external_id: rawId || slugOrId || undefined,
   };
 }
 
@@ -1577,6 +1778,7 @@ export function extractProductsFromJsonPayload(
 @Injectable()
 export class WebsiteImportService {
   private readonly logger = new Logger(WebsiteImportService.name);
+  private readonly lastManualSyncBySeller = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -2758,7 +2960,684 @@ export class WebsiteImportService {
     }
   }
 
-  async commitImport(userId: string, items: WhatsAppCommitItemInput[]) {
-    return this.whatsappCatalog.commitImport(userId, items);
+  async commitImport(
+    userId: string,
+    items: WhatsAppCommitItemInput[],
+    meta?: { siteUrl?: string; source?: string },
+  ) {
+    const normalizedSource =
+      typeof meta?.source === 'string' && meta.source.trim()
+        ? meta.source.trim().toLowerCase().slice(0, 32)
+        : undefined;
+
+    const enrichedItems: WhatsAppCommitItemInput[] = (items || []).map(
+      (item) => ({
+        ...item,
+        source_platform: item.source_platform || normalizedSource,
+      }),
+    );
+
+    const result = await this.whatsappCatalog.commitImport(
+      userId,
+      enrichedItems,
+    );
+
+    // Save the seller's linked website URL for future one-click syncing
+    const candidateSiteUrl =
+      meta?.siteUrl ||
+      enrichedItems.find((i) => i.source_url)?.source_url ||
+      undefined;
+    if (candidateSiteUrl && result.summary.created > 0) {
+      try {
+        const parsed = assertPublicUrlSyntax(candidateSiteUrl);
+        await this.prisma.sellerProfile.updateMany({
+          where: { user_id: userId },
+          data: {
+            source_website_url: parsed.origin,
+            last_website_sync_at: new Date(),
+          },
+        });
+      } catch {
+        // Non-fatal: ignore malformed site URL
+      }
+    }
+
+    return result;
+  }
+
+  async getSyncStatus(userId: string): Promise<WebsiteSyncStatusResponse> {
+    const seller = await this.prisma.sellerProfile.findUnique({
+      where: { user_id: userId },
+      select: {
+        id: true,
+        source_website_url: true,
+        last_website_sync_at: true,
+      },
+    });
+    if (!seller) {
+      throw new ForbiddenException('Seller profile not found');
+    }
+
+    const linkedCount = await this.prisma.product.count({
+      where: {
+        seller_id: seller.id,
+        source_url: { not: null },
+        status: { not: 'archived' },
+      },
+    });
+
+    return {
+      linkedCount,
+      sourceWebsiteUrl: seller.source_website_url ?? null,
+      lastWebsiteSyncAt: seller.last_website_sync_at
+        ? seller.last_website_sync_at.toISOString()
+        : null,
+    };
+  }
+
+  private matchRemoteItem(
+    product: {
+      title: string;
+      source_url: string | null;
+      source_external_id: string | null;
+    },
+    candidates: WhatsAppPreviewItem[],
+    isSinglePageFetch: boolean,
+  ): WhatsAppPreviewItem | null {
+    if (candidates.length === 0) return null;
+
+    // 1. Match by external ID (Shopify product ID, WooCommerce product ID, SKU)
+    if (product.source_external_id) {
+      const targetExt = product.source_external_id.trim().toLowerCase();
+      const byExt = candidates.find(
+        (c) =>
+          (c.source_external_id || c.externalId || '').trim().toLowerCase() ===
+          targetExt,
+      );
+      if (byExt) return byExt;
+    }
+
+    // 2. Match by normalized source URL
+    if (product.source_url) {
+      const targetUrl = normalizeComparableUrl(product.source_url);
+      if (targetUrl) {
+        const byUrl = candidates.find(
+          (c) => normalizeComparableUrl(c.source_url) === targetUrl,
+        );
+        if (byUrl) return byUrl;
+      }
+    }
+
+    // 3. Match by case-insensitive exact title
+    const targetTitle = product.title.trim().toLowerCase();
+    const byTitle = candidates.find(
+      (c) => c.title.trim().toLowerCase() === targetTitle,
+    );
+    if (byTitle) return byTitle;
+
+    // 4. For a dedicated single-product page fetch, accept the sole extracted item
+    if (isSinglePageFetch && candidates.length === 1) {
+      return candidates[0];
+    }
+
+    return null;
+  }
+
+  private async applyProductSyncUpdate(
+    product: {
+      id: string;
+      title: string;
+      description: string | null;
+      price: Prisma.Decimal | number | string;
+      original_price: Prisma.Decimal | number | string | null;
+      quantity_available: number;
+      source_url: string | null;
+      source_platform: string | null;
+      source_external_id: string | null;
+    },
+    remote: WhatsAppPreviewItem,
+    syncDetails: boolean,
+    resolvedSourceUrl: string,
+    detectedPlatform?: string,
+  ): Promise<WebsiteProductSyncItemResult> {
+    const now = new Date();
+    const currentPrice = Number(product.price);
+    const currentOriginal =
+      product.original_price !== null && product.original_price !== undefined
+        ? Number(product.original_price)
+        : null;
+
+    const qtyResolution = resolveSyncedQuantity(product.quantity_available, {
+      quantity: remote.quantity_available,
+      isExact: Boolean(remote.stock_is_exact),
+    });
+
+    const changes: NonNullable<WebsiteProductSyncItemResult['changes']> = {};
+    const updateData: Prisma.ProductUpdateInput = {
+      source_url: resolvedSourceUrl,
+      source_platform:
+        remote.source_platform ||
+        detectedPlatform ||
+        product.source_platform ||
+        undefined,
+      source_external_id:
+        remote.source_external_id ||
+        remote.externalId ||
+        product.source_external_id ||
+        undefined,
+      last_synced_at: now,
+      last_sync_error: null,
+    };
+
+    // Stock update
+    if (qtyResolution.changed) {
+      updateData.quantity_available = qtyResolution.nextQuantity;
+      changes.quantity = {
+        from: product.quantity_available,
+        to: qtyResolution.nextQuantity,
+      };
+      if (qtyResolution.markedOutOfStock) changes.markedOutOfStock = true;
+      if (qtyResolution.restocked) changes.restocked = true;
+    }
+
+    // Price update (only when remote has a valid positive price)
+    const remotePrice =
+      typeof remote.price === 'number' &&
+      Number.isFinite(remote.price) &&
+      remote.price > 0
+        ? Number(remote.price.toFixed(2))
+        : null;
+    if (remotePrice !== null && Math.abs(remotePrice - currentPrice) >= 0.005) {
+      updateData.price = new Prisma.Decimal(remotePrice.toFixed(2));
+      changes.price = { from: currentPrice, to: remotePrice };
+    }
+
+    // Original / compare-at price update
+    const effectivePrice = remotePrice ?? currentPrice;
+    const remoteOriginal =
+      typeof remote.original_price === 'number' &&
+      Number.isFinite(remote.original_price) &&
+      remote.original_price > effectivePrice
+        ? Number(remote.original_price.toFixed(2))
+        : null;
+    const originalChanged =
+      (remoteOriginal === null && currentOriginal !== null) ||
+      (remoteOriginal !== null &&
+        (currentOriginal === null ||
+          Math.abs(remoteOriginal - currentOriginal) >= 0.005));
+    if (originalChanged && remotePrice !== null) {
+      updateData.original_price =
+        remoteOriginal !== null
+          ? new Prisma.Decimal(remoteOriginal.toFixed(2))
+          : null;
+      changes.original_price = { from: currentOriginal, to: remoteOriginal };
+    }
+
+    // Optional details sync (off by default to protect manual Verndly edits)
+    if (syncDetails) {
+      const nextTitle = (remote.title || '').trim().slice(0, 120);
+      if (nextTitle && nextTitle !== product.title.trim()) {
+        updateData.title = nextTitle;
+        changes.title = true;
+      }
+      const nextDesc = (remote.description || '').trim();
+      if (nextDesc && nextDesc !== (product.description || '').trim()) {
+        updateData.description = nextDesc;
+        changes.description = true;
+      }
+    }
+
+    const changed = Object.keys(changes).length > 0;
+    updateData.last_sync_status = changed ? 'SYNCED' : 'UNCHANGED';
+
+    await this.prisma.product.update({
+      where: { id: product.id },
+      data: updateData,
+    });
+
+    return {
+      productId: product.id,
+      title: (updateData.title as string | undefined) || product.title,
+      sourceUrl: resolvedSourceUrl,
+      ok: true,
+      changed,
+      changes: changed ? changes : undefined,
+      syncedAt: now.toISOString(),
+    };
+  }
+
+  async syncProduct(
+    userId: string,
+    productId: string,
+    opts?: { syncDetails?: boolean; sourceUrl?: string },
+  ): Promise<WebsiteProductSyncItemResult> {
+    const seller = await this.prisma.sellerProfile.findUnique({
+      where: { user_id: userId },
+      select: { id: true },
+    });
+    if (!seller) {
+      throw new ForbiddenException('Seller profile not found');
+    }
+
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        id: true,
+        seller_id: true,
+        title: true,
+        description: true,
+        price: true,
+        original_price: true,
+        quantity_available: true,
+        status: true,
+        source_url: true,
+        source_platform: true,
+        source_external_id: true,
+      },
+    });
+    if (!product || product.status === 'archived') {
+      throw new NotFoundException('Product not found');
+    }
+    if (product.seller_id !== seller.id) {
+      throw new ForbiddenException('You can only sync your own products');
+    }
+
+    let targetUrl = product.source_url;
+    if (opts?.sourceUrl?.trim()) {
+      targetUrl = assertPublicUrlSyntax(opts.sourceUrl.trim()).toString();
+    }
+    if (!targetUrl) {
+      throw new BadRequestException(
+        'This product is not linked to a website URL yet.',
+      );
+    }
+
+    // Re-validate stored URL before fetching (SSRF guard)
+    const safeUrl = assertPublicUrlSyntax(targetUrl).toString();
+    const now = new Date();
+
+    try {
+      const preview = await this.previewWebsite(safeUrl, 'single');
+      const matched = this.matchRemoteItem(
+        { ...product, source_url: safeUrl },
+        preview.items,
+        true,
+      );
+      if (!matched) {
+        const msg =
+          'Product could not be read from the website page. It may have been removed or moved.';
+        await this.prisma.product.update({
+          where: { id: product.id },
+          data: {
+            source_url: safeUrl,
+            last_synced_at: now,
+            last_sync_status: 'ERROR',
+            last_sync_error: msg,
+          },
+        });
+        return {
+          productId: product.id,
+          title: product.title,
+          sourceUrl: safeUrl,
+          ok: false,
+          changed: false,
+          error: msg,
+          syncedAt: now.toISOString(),
+        };
+      }
+
+      return await this.applyProductSyncUpdate(
+        product,
+        matched,
+        Boolean(opts?.syncDetails),
+        safeUrl,
+        preview.source,
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to reach product website';
+      await this.prisma.product
+        .update({
+          where: { id: product.id },
+          data: {
+            source_url: safeUrl,
+            last_synced_at: now,
+            last_sync_status: 'ERROR',
+            last_sync_error: msg.slice(0, 240),
+          },
+        })
+        .catch(() => {});
+
+      return {
+        productId: product.id,
+        title: product.title,
+        sourceUrl: safeUrl,
+        ok: false,
+        changed: false,
+        error: msg,
+        syncedAt: now.toISOString(),
+      };
+    }
+  }
+
+  async syncAllProducts(
+    userId: string,
+    opts?: { syncDetails?: boolean; siteUrl?: string; skipCooldown?: boolean },
+  ): Promise<WebsiteStoreSyncResult> {
+    const seller = await this.prisma.sellerProfile.findUnique({
+      where: { user_id: userId },
+      select: { id: true, source_website_url: true },
+    });
+    if (!seller) {
+      throw new ForbiddenException('Seller profile not found');
+    }
+
+    if (!opts?.skipCooldown) {
+      const lastRun = this.lastManualSyncBySeller.get(seller.id) ?? 0;
+      const elapsed = Date.now() - lastRun;
+      if (elapsed < SYNC_COOLDOWN_MS) {
+        const waitSec = Math.ceil((SYNC_COOLDOWN_MS - elapsed) / 1000);
+        throw new BadRequestException(
+          `Please wait ${waitSec}s before syncing from your website again.`,
+        );
+      }
+      this.lastManualSyncBySeller.set(seller.id, Date.now());
+    }
+
+    const linkedProducts = await this.prisma.product.findMany({
+      where: {
+        seller_id: seller.id,
+        source_url: { not: null },
+        status: { not: 'archived' },
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        price: true,
+        original_price: true,
+        quantity_available: true,
+        source_url: true,
+        source_platform: true,
+        source_external_id: true,
+      },
+      orderBy: { created_at: 'desc' },
+      take: MAX_SYNC_PRODUCTS_PER_RUN,
+    });
+
+    const syncedAt = new Date();
+    if (linkedProducts.length === 0) {
+      return {
+        synced: 0,
+        updated: 0,
+        unchanged: 0,
+        markedOutOfStock: 0,
+        restocked: 0,
+        pricesUpdated: 0,
+        failed: 0,
+        newProductsCount: 0,
+        newProductSamples: [],
+        siteUrl: seller.source_website_url ?? null,
+        syncedAt: syncedAt.toISOString(),
+        items: [],
+      };
+    }
+
+    // Load all existing titles/urls so we accurately detect truly new products on the store
+    const allSellerProducts = await this.prisma.product.findMany({
+      where: { seller_id: seller.id, status: { not: 'archived' } },
+      select: { title: true, source_url: true, source_external_id: true },
+    });
+    const existingExternalIds = new Set(
+      allSellerProducts
+        .map((p) => (p.source_external_id || '').trim().toLowerCase())
+        .filter(Boolean),
+    );
+    const existingUrls = new Set(
+      allSellerProducts
+        .map((p) => normalizeComparableUrl(p.source_url))
+        .filter(Boolean),
+    );
+    const existingTitles = new Set(
+      allSellerProducts
+        .map((p) => p.title.trim().toLowerCase())
+        .filter(Boolean),
+    );
+
+    // Group linked products by website origin for efficient catalog batching
+    const byOrigin = new Map<string, typeof linkedProducts>();
+    for (const prod of linkedProducts) {
+      try {
+        const parsed = assertPublicUrlSyntax(prod.source_url || '');
+        const list = byOrigin.get(parsed.origin) || [];
+        list.push(prod);
+        byOrigin.set(parsed.origin, list);
+      } catch {
+        const list = byOrigin.get('__invalid__') || [];
+        list.push(prod);
+        byOrigin.set('__invalid__', list);
+      }
+    }
+
+    const syncDetails = Boolean(opts?.syncDetails);
+    const results: WebsiteProductSyncItemResult[] = [];
+    const newProductSamples: string[] = [];
+    let newProductsCount = 0;
+    let primarySiteUrl = seller.source_website_url ?? null;
+
+    if (opts?.siteUrl?.trim()) {
+      try {
+        primarySiteUrl = assertPublicUrlSyntax(opts.siteUrl.trim()).origin;
+      } catch {
+        // ignore invalid override
+      }
+    }
+
+    for (const [origin, group] of byOrigin.entries()) {
+      if (origin === '__invalid__') {
+        for (const prod of group) {
+          results.push({
+            productId: prod.id,
+            title: prod.title,
+            sourceUrl: prod.source_url || '',
+            ok: false,
+            changed: false,
+            error: 'Invalid or private product URL',
+            syncedAt: syncedAt.toISOString(),
+          });
+        }
+        continue;
+      }
+
+      if (!primarySiteUrl) primarySiteUrl = origin;
+
+      const shouldTryCatalog =
+        group.length >= 2 ||
+        group.some(
+          (p) =>
+            p.source_platform === 'shopify' ||
+            p.source_platform === 'woocommerce',
+        );
+
+      let catalogPreview: WebsitePreviewResponse | null = null;
+      if (shouldTryCatalog) {
+        try {
+          catalogPreview = await this.previewWebsite(origin, 'catalog');
+        } catch {
+          catalogPreview = null;
+        }
+      }
+
+      const unmatchedForSingleFetch: typeof group = [];
+
+      if (catalogPreview && catalogPreview.items.length > 0) {
+        // Detect new products present in the storefront catalog but not yet on Verndly
+        for (const remoteItem of catalogPreview.items) {
+          const extId = (
+            remoteItem.source_external_id ||
+            remoteItem.externalId ||
+            ''
+          )
+            .trim()
+            .toLowerCase();
+          const normUrl = normalizeComparableUrl(remoteItem.source_url);
+          const normTitle = remoteItem.title.trim().toLowerCase();
+          const alreadyExists =
+            (extId && existingExternalIds.has(extId)) ||
+            (normUrl && existingUrls.has(normUrl)) ||
+            existingTitles.has(normTitle);
+          if (!alreadyExists) {
+            newProductsCount++;
+            if (newProductSamples.length < 5) {
+              newProductSamples.push(remoteItem.title);
+            }
+          }
+        }
+
+        for (const prod of group) {
+          const matched = this.matchRemoteItem(
+            prod,
+            catalogPreview.items,
+            false,
+          );
+          if (matched) {
+            try {
+              const itemRes = await this.applyProductSyncUpdate(
+                prod,
+                matched,
+                syncDetails,
+                prod.source_url || matched.source_url || origin,
+                catalogPreview.source,
+              );
+              results.push(itemRes);
+            } catch (err) {
+              results.push({
+                productId: prod.id,
+                title: prod.title,
+                sourceUrl: prod.source_url || origin,
+                ok: false,
+                changed: false,
+                error:
+                  err instanceof Error
+                    ? err.message
+                    : 'Failed to update product',
+                syncedAt: syncedAt.toISOString(),
+              });
+            }
+          } else {
+            unmatchedForSingleFetch.push(prod);
+          }
+        }
+      } else {
+        unmatchedForSingleFetch.push(...group);
+      }
+
+      // Fallback to individual product page fetches (bounded concurrency of 3)
+      const CONCURRENCY = 3;
+      for (let i = 0; i < unmatchedForSingleFetch.length; i += CONCURRENCY) {
+        const slice = unmatchedForSingleFetch.slice(i, i + CONCURRENCY);
+        const batchResults = await Promise.all(
+          slice.map((prod) =>
+            this.syncProduct(userId, prod.id, { syncDetails }),
+          ),
+        );
+        results.push(...batchResults);
+      }
+    }
+
+    await this.prisma.sellerProfile
+      .update({
+        where: { id: seller.id },
+        data: {
+          last_website_sync_at: syncedAt,
+          ...(primarySiteUrl ? { source_website_url: primarySiteUrl } : {}),
+        },
+      })
+      .catch(() => {});
+
+    let updated = 0;
+    let unchanged = 0;
+    let markedOutOfStock = 0;
+    let restocked = 0;
+    let pricesUpdated = 0;
+    let failed = 0;
+
+    for (const r of results) {
+      if (!r.ok) {
+        failed++;
+      } else if (r.changed) {
+        updated++;
+        if (r.changes?.markedOutOfStock) markedOutOfStock++;
+        if (r.changes?.restocked) restocked++;
+        if (r.changes?.price) pricesUpdated++;
+      } else {
+        unchanged++;
+      }
+    }
+
+    return {
+      synced: results.length,
+      updated,
+      unchanged,
+      markedOutOfStock,
+      restocked,
+      pricesUpdated,
+      failed,
+      newProductsCount,
+      newProductSamples,
+      siteUrl: primarySiteUrl,
+      syncedAt: syncedAt.toISOString(),
+      items: results,
+    };
+  }
+
+  /**
+   * Daily background sync (3 AM) for stores with website-linked products.
+   * Updates stock and prices only (`syncDetails: false`) so seller edits stay intact.
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async syncLinkedStoresDaily(): Promise<void> {
+    if (process.env.DISABLE_WEBSITE_AUTO_SYNC === 'true') return;
+
+    try {
+      const sellers = await this.prisma.sellerProfile.findMany({
+        where: {
+          products: {
+            some: {
+              source_url: { not: null },
+              status: { not: 'archived' },
+            },
+          },
+        },
+        select: { id: true, user_id: true, store_name: true },
+        orderBy: { last_website_sync_at: 'asc' },
+        take: DAILY_SYNC_BATCH_STORES,
+      });
+
+      if (sellers.length === 0) return;
+      this.logger.log(
+        `Starting daily website product sync for ${sellers.length} store(s)`,
+      );
+
+      for (const seller of sellers) {
+        try {
+          const summary = await this.syncAllProducts(seller.user_id, {
+            syncDetails: false,
+            skipCooldown: true,
+          });
+          this.logger.log(
+            `Daily website sync for "${seller.store_name}": synced=${summary.synced}, updated=${summary.updated}, outOfStock=${summary.markedOutOfStock}, failed=${summary.failed}`,
+          );
+        } catch (err) {
+          this.logger.warn(
+            `Daily website sync failed for "${seller.store_name}": ${(err as Error)?.message}`,
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.error(
+        `Daily website sync job failed: ${(err as Error)?.message}`,
+      );
+    }
   }
 }

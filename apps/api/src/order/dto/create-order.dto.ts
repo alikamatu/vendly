@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsNumber,
   IsUUID,
+  IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -83,4 +84,12 @@ export class CreateOrderDto {
   @Max(180)
   @IsOptional()
   buyerLongitude?: number;
+
+  /**
+   * Optional buyer Escrow Protection toggle (defaults to true on online Paystack orders).
+   * Unticking is permitted only for verified sellers; when enabled a 2% buyer protection fee applies.
+   */
+  @IsOptional()
+  @IsBoolean()
+  escrowEnabled?: boolean;
 }

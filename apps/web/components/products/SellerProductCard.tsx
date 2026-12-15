@@ -15,6 +15,8 @@ import {
   Copy,
   Trash2,
   CircleDot,
+  RefreshCw,
+  Globe,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -38,12 +40,32 @@ interface SellerProductCardProps {
     brand?: string | null;
     created_at: string;
     views_count?: number;
+    source_url?: string | null;
+    source_platform?: string | null;
+    last_synced_at?: string | null;
+    last_sync_status?: string | null;
+    last_sync_error?: string | null;
   };
   promotionState?: 'idle' | 'verifying' | 'payment_required' | 'failed';
+  isSyncing?: boolean;
   index: number;
   onQuickStatusToggle?: (id: string, currentStatus: string) => void;
   onGenerateShareCard?: (product: SellerProductCardProps['product']) => void;
+  onSyncFromWebsite?: (id: string) => void;
   onDelete?: (id: string) => void;
+}
+
+function formatRelativeSyncTime(iso?: string | null): string {
+  if (!iso) return 'Linked';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 0) return 'Synced just now';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return 'Synced just now';
+  if (mins < 60) return `Synced ${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `Synced ${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `Synced ${days}d ago`;
 }
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || 'https://verndly.com';
@@ -51,9 +73,11 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || 'https:
 export default function SellerProductCard({
   product,
   promotionState = 'idle',
+  isSyncing = false,
   index,
   onQuickStatusToggle,
   onGenerateShareCard,
+  onSyncFromWebsite,
   onDelete,
 }: SellerProductCardProps) {
   const router = useRouter();
@@ -107,6 +131,17 @@ export default function SellerProductCard({
         router.push(`/dashboard/products/edit/${product.id}`);
       },
     },
+    ...(product.source_url && onSyncFromWebsite
+      ? [
+          {
+            label: isSyncing ? 'Syncing…' : 'Sync from Website',
+            icon: <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />,
+            onClick: () => {
+              if (!isSyncing) onSyncFromWebsite(product.id);
+            },
+          },
+        ]
+      : []),
     ...(onGenerateShareCard
       ? [
           {
@@ -250,6 +285,26 @@ export default function SellerProductCard({
                 {isOutOfStock ? 'Sold Out' : `${qty} in stock`}
               </span>
 
+              {product.source_url && (
+                <span
+                  title={
+                    product.last_sync_status === 'ERROR' && product.last_sync_error
+                      ? `Last website sync failed: ${product.last_sync_error}`
+                      : `Linked to ${product.source_url}`
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-medium ${
+                    product.last_sync_status === 'ERROR'
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                      : 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                  }`}
+                >
+                  <Globe className="h-3 w-3" />
+                  {product.last_sync_status === 'ERROR'
+                    ? 'Sync issue'
+                    : formatRelativeSyncTime(product.last_synced_at)}
+                </span>
+              )}
+
               {promotionState === 'verifying' && (
                 <span className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-500">
                   <Sparkles className="h-3 w-3 animate-spin" />
@@ -286,6 +341,18 @@ export default function SellerProductCard({
                 <Edit2 className="h-3.5 w-3.5" />
                 Edit
               </Link>
+              {product.source_url && onSyncFromWebsite && (
+                <button
+                  type="button"
+                  onClick={() => onSyncFromWebsite(product.id)}
+                  disabled={isSyncing}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-600 transition-colors hover:bg-sky-500/15 disabled:opacity-60 dark:text-sky-400"
+                  title="Sync stock & price from your website"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                  {isSyncing ? 'Syncing…' : 'Sync'}
+                </button>
+              )}
               <Link
                 href={`/product/${product.id}`}
                 target="_blank"

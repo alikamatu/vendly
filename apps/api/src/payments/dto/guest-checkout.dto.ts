@@ -1,6 +1,7 @@
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
@@ -118,4 +119,12 @@ export class GuestCheckoutDto {
   @IsOptional()
   @IsString()
   captchaToken?: string;
+
+  /**
+   * Optional buyer Escrow Protection toggle (defaults to true).
+   * When true a 2% escrow protection fee is added to the buyer's total.
+   */
+  @IsOptional()
+  @IsBoolean()
+  escrowEnabled?: boolean;
 }

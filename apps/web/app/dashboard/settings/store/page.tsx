@@ -878,7 +878,7 @@ export default function StoreSettingsPage() {
               value={syncedLocation}
               onChange={setSyncedLocation}
               label="Store Location"
-              helperText="Search OpenStreetMap, use your GPS, or tap/drag the pin directly on the map. This pin is your pickup spot and the start of delivery distance."
+              helperText="Search places in Ghana or use your current location. This sets your pickup spot and the start of delivery distance."
             />
 
             {formData.fulfillment_mode !== 'PICKUP_ONLY' && (

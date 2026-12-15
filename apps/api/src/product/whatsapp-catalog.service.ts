@@ -14,6 +14,7 @@ import {
   normalizeProductAttributes,
   type StructuredProductAttributes,
 } from './category-taxonomy';
+import { assertPublicUrlSyntax } from '../common/network/safe-fetch.util';
 
 type Decimal = Prisma.Decimal;
 const Decimal = Prisma.Decimal;
@@ -57,6 +58,9 @@ export interface WhatsAppPreviewItem {
   image_urls: string[];
   status: 'active' | 'draft';
   source_url?: string;
+  source_platform?: string;
+  source_external_id?: string;
+  stock_is_exact?: boolean;
   source_screenshot_index?: number;
   image_box_2d?: [number, number, number, number] | null;
 }
@@ -87,6 +91,9 @@ export interface WhatsAppCommitItemInput {
   attributes?: StructuredProductAttributes;
   image_urls?: string[];
   status?: 'active' | 'draft';
+  source_url?: string;
+  source_platform?: string;
+  source_external_id?: string;
 }
 
 const ALLOWED_WHATSAPP_HOSTS = new Set([
@@ -1193,6 +1200,25 @@ export class WhatsAppCatalogService {
           { title, description, tags },
         );
 
+        let sanitizedSourceUrl: string | null = null;
+        if (typeof raw?.source_url === 'string' && raw.source_url.trim()) {
+          try {
+            sanitizedSourceUrl = assertPublicUrlSyntax(
+              raw.source_url.trim(),
+            ).toString();
+          } catch {
+            sanitizedSourceUrl = null;
+          }
+        }
+        const sanitizedPlatform =
+          sanitizedSourceUrl && typeof raw?.source_platform === 'string'
+            ? raw.source_platform.trim().toLowerCase().slice(0, 32) || null
+            : null;
+        const sanitizedExternalId =
+          sanitizedSourceUrl && typeof raw?.source_external_id === 'string'
+            ? raw.source_external_id.trim().slice(0, 128) || null
+            : null;
+
         const product = await this.prisma.product.create({
           data: {
             seller_id: seller.id,
@@ -1210,6 +1236,15 @@ export class WhatsAppCatalogService {
             tags,
             is_featured: false,
             attributes: attributes as unknown as Prisma.InputJsonValue,
+            ...(sanitizedSourceUrl
+              ? {
+                  source_url: sanitizedSourceUrl,
+                  source_platform: sanitizedPlatform,
+                  source_external_id: sanitizedExternalId,
+                  last_synced_at: new Date(),
+                  last_sync_status: 'SYNCED',
+                }
+              : {}),
           } as any,
         });
 

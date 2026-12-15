@@ -15,6 +15,7 @@ export const orderApi = {
       addressId?: string;
       buyerLatitude?: number;
       buyerLongitude?: number;
+      escrowEnabled?: boolean;
     },
   ) {
     const res = await api.post<any>('/orders', { storeLink, items, ...checkoutDetails }, { token });
